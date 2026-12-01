@@ -11,6 +11,7 @@ const requestUrl = request => String(request.url ?? request);
 const appPath = request => requestUrl(request).slice(scope.length).split('?')[0] || 'index.html';
 let networkStatus = 200;
 let claimed = false;
+let skippedWaiting = false;
 
 async function fetchFile(request) {
   if (networkStatus === 0) throw new TypeError('Network unavailable');
@@ -64,6 +65,7 @@ vm.runInNewContext(worker, {
   self: {
     registration: { scope },
     clients: { async claim() { claimed = true; } },
+    skipWaiting: () => { skippedWaiting = true; },
     addEventListener: (type, handler) => handlers.set(type, handler),
   },
   fetch: fetchFile, caches, Request, Response, URL, AbortController,
@@ -104,6 +106,10 @@ async function get(route, mode = 'navigate', destination = 'document', clients =
   await dispatch('install');
   await dispatch('activate');
   assert.ok(claimed);
+  assert.ok(skippedWaiting, 'a new version takes over without waiting for every window to close');
+  // The saved set is named by the fingerprint of its files, which verify-project.cjs keeps current.
+  const shellVersion = worker.match(/const shellVersion = '([^']*)';/)[1];
+  assert.ok(cacheData.has(`workout-optimizer:/workout/:shell-${shellVersion}`), 'shell cache named by its fingerprint');
   assert.ok(cacheData.has('unrelated-cache'));
   assert.ok(cacheData.has('workout-optimizer:/another-site/:shell-v0'));
   assert.ok(!cacheData.has('workout-optimizer:/workout/:shell-v0'));
@@ -154,34 +160,36 @@ async function get(route, mode = 'navigate', destination = 'document', clients =
     assert.match(fallback, /href="workout.html"/);
   }
 
-  // Weak signal: a saved page is shown after the wait, and the late reply refreshes the saved copy.
   const savedFile = name => fs.readFileSync(path.join(root, name), 'utf8');
   // The network takes 400 ms here and the worker's wait is shortened to 15 ms.
   const quick = label => assert.ok(lastAnswerMs < 200, `${label}: answered in ${lastAnswerMs} ms, before the network`);
   const waitedForNetwork = label => assert.ok(lastAnswerMs >= 300, `${label}: answered in ${lastAnswerMs} ms`);
+  // The app's own pages, scripts and styles open from the saved set at once, on any signal,
+  // and a reply from the network never replaces them (only a new version of the worker does).
+  for (const status of ['slow', 200]) {
+    networkStatus = status;
+    for (const [route, mode, destination] of [['program.html', 'navigate', 'document'], ['library.html?tag=muscle-group:chest', 'navigate', 'document'],
+      ['program.js', 'no-cors', 'script'], ['styles.css', 'no-cors', 'style']]) {
+      assert.equal(await (await get(route, mode, destination)).text(), savedFile(appPath(new URL(route, scope))), `${route} from the saved set`);
+      quick(`${route} on ${status} signal`);
+    }
+  }
+  networkStatus = 'stall';
+  assert.equal(await (await get('workout.html')).text(), savedFile('workout.html'));
+  quick('app page on a stalled connection');
+  // Weak signal: a saved exercise page is shown after the wait, and the late reply refreshes it.
   networkStatus = 'slow';
-  assert.equal(await (await get('program.html', 'navigate', 'document', { resultingClientId: 'saved-page' })).text(), savedFile('program.html'));
-  quick('saved page');
-  // That page's own files come from the saved copy at once, matching the saved page.
-  assert.equal(await (await get('program.js', 'no-cors', 'script', { clientId: 'saved-page' })).text(), savedFile('program.js'));
-  quick('saved page script');
-  // A page that came from the network waits for the network for its files.
-  assert.equal(await (await get('coach.js', 'no-cors', 'script', { clientId: 'network-page' })).text(), 'fresh coach.js');
-  waitedForNetwork('network page script');
+  assert.equal(await (await get(cachedProfile, 'navigate', 'document', { resultingClientId: 'saved-page' })).text(), savedFile(cachedProfile));
+  quick('saved exercise page');
   networkStatus = 0;
-  assert.equal(await (await get('program.html')).text(), 'fresh program.html');
-  assert.equal(await (await get('program.js', 'no-cors', 'script')).text(), 'fresh program.js', 'the late reply refreshed the saved script');
+  assert.equal(await (await get(cachedProfile)).text(), `fresh ${cachedProfile}`, 'the late reply refreshed the saved exercise page');
   // Weak signal on a page never saved: wait for the network instead of failing.
   networkStatus = 'slow';
   assert.equal(await (await get('barbell-curls.html')).text(), 'fresh barbell-curls.html');
   waitedForNetwork('unsaved page');
-  // A download that stalls after the first bytes still falls back to the saved page in time.
+  // A visited exercise page keeps its saved copy until the new one has fully arrived.
   networkStatus = 'stall';
-  assert.equal(await (await get('workout.html')).text(), savedFile('workout.html'));
-  quick('stalled page');
-  // The same for a visited exercise page: its saved copy stays until the new one has fully arrived.
-  networkStatus = 'stall';
-  assert.equal(await (await get(cachedProfile)).text(), savedFile(cachedProfile));
+  assert.equal(await (await get(cachedProfile)).text(), `fresh ${cachedProfile}`, 'the saved copy from the last full reply');
   quick('stalled profile');
   // Pictures come from the saved copy at once on any page.
   networkStatus = 'slow';

@@ -1687,12 +1687,23 @@
     // New code with an older cached copy of this page or its scripts can't work; say so instead of failing silently.
     // (An old catalog script defines the loader but not the shared section helper; a missing one
     // defines neither and falls through to the 'library could not load' path below.)
-    if (['#effort-nudge', '#entry-restored', '#set-effort', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
-      '#next-exercise', '.summary-badge'].some(selector => !$(selector)) ||
+    const outdated = () => {
+      const missing = ['#effort-nudge', '#entry-restored', '#set-effort', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
+        '#next-exercise', '.summary-badge'].find(selector => !$(selector));
+      if (missing) return `page ${missing}`;
       // An older cached styles.css lacks the completion green, which would hide the checks.
-      !getComputedStyle(document.documentElement).getPropertyValue('--green') ||
-      (typeof window.loadExerciseCatalog === 'function' && typeof window.exerciseTagSection !== 'function')) {
-      showError('This page is out of date. Reload it to get the latest version.', true);
+      if (!getComputedStyle(document.documentElement).getPropertyValue('--green')) return 'styles';
+      if (typeof window.loadExerciseCatalog === 'function' && typeof window.exerciseTagSection !== 'function') return 'catalog';
+      return '';
+    };
+    let problem = outdated();
+    // A phone can run this before the styles have finished loading. Check again once they have.
+    if (problem && document.readyState !== 'complete') {
+      await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+      problem = outdated();
+    }
+    if (problem) {
+      showError(`This page is out of date. Reload it to get the latest version. (${problem})`, true);
       return;
     }
     try {

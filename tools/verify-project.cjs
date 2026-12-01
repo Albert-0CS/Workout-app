@@ -42,6 +42,12 @@ for (const file of sourceFiles) {
     refs++;
   }
 }
+// Phones open the app's own files from the saved set named by this fingerprint.
+{
+  const current = require('./stamp-offline.cjs').shellFingerprint();
+  const stamped = read('service-worker.js').match(/const shellVersion = '([^']*)';/)?.[1];
+  assert.equal(stamped, current, 'The app files changed: run node tools/stamp-offline.cjs so phones get the new version');
+}
 // The offline worker saves every thumbnail in this list, so it must match the folder.
 {
   const listed = JSON.parse(read('thumbs/offline-images.json'));

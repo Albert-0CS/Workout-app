@@ -1,4 +1,18 @@
 (() => {
+  // The fade between pages (styles.css) is skipped when a page changes its address straight away
+  // or opts out. The browser reports that as an error; it is expected, so it is ignored here.
+  const quietTransition = event => {
+    const transition = event.viewTransition;
+    if (!transition) return;
+    for (const step of [transition.ready, transition.finished, transition.updateCallbackDone]) step?.catch(() => {});
+  };
+  window.addEventListener('pageswap', quietTransition);
+  window.addEventListener('pagereveal', quietTransition);
+  // The page can show before this script runs, so its fade is not always reachable above.
+  window.addEventListener('unhandledrejection', event => {
+    if (event.reason?.name === 'InvalidStateError' && /Transition/.test(event.reason.message)) event.preventDefault();
+  });
+
   const header = document.querySelector('.site-header .header-inner');
   if (!header) return;
 

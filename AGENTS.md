@@ -24,6 +24,10 @@ Use Front Delts, Rear Delts, or Side Delts for shoulder tagging. Tag Lats and Up
 
 The PNGs at the project root are masters. They stay on this computer and are not published (`.gitignore`). Pages, scripts and CSS use WebP copies only: `<name>.webp` (up to 1200 px) on profiles and the anatomy figure, and `thumbs/<name>.webp` (up to 480 px) on library cards, the logger and the picker. After adding or replacing a PNG, run `node tools/make-images.cjs`. It converts only new or changed masters with headless Edge or Chrome, points the references at the copies and rewrites `thumbs/offline-images.json`, the list the offline worker saves at install. `verify-project.cjs` fails on any PNG reference outside `assets/` and on an out-of-date thumbnail list. The app icons in `assets/` stay PNG.
 
+# Offline and publishing
+
+`service-worker.js` serves the app's own pages, scripts and styles (its `shellFiles` list) from a saved set at once, with no network wait, so tab switches are instant. The set is named by `shellVersion`, a fingerprint of those files. **After changing any of them, run `node tools/stamp-offline.cjs` before publishing**, or phones keep the old set; `verify-project.cjs` fails until you do. A new fingerprint makes phones download the whole new set in the background and use it from the next page opened. Exercise pages and pictures keep the network-first behavior with the 3 s weak-signal fallback. Pages fade into each other (`@view-transition` in `styles.css`), and `app-navigation.js` is `blocking="render"` so the tab bar is there at first paint. Publishing is a commit and push of `main`; GitHub Pages redeploys in about a minute.
+
 # Homepage
 
 `index.html` is the homepage (`home.css`, `home.js`), the first screen users see. Keep it welcoming and beginner-friendly, with useful detail for experienced lifters. Keep the sections in this order: **Workout** (Start new workout, Last workout, Exercise history), **Recent stats**, then **Exercise library**. Last workout and Exercise history sit side by side on desktop and stack on phones.

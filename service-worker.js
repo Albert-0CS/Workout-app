@@ -1,6 +1,12 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `workout-optimizer:${scope.pathname}:`;
-const shellCache = `${cachePrefix}shell-v1`;
+// The app's own pages, scripts and styles open from this saved copy at once, so switching tabs
+// never waits for the network. The version is a fingerprint of those files, written by
+// `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
+// makes this file change, so the phone downloads the whole new set in the background, and the
+// next page opened uses it. Old and new files are never mixed.
+const shellVersion = 'e2f6543fea';
+const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
 // v2: the images are phone-sized WebP copies now (tools/make-images.cjs), so the old PNG entries go.
@@ -67,6 +73,8 @@ async function saveThumbnails() {
 }
 
 self.addEventListener('install', event => {
+  // Take over as soon as the new set is saved, instead of waiting for every app window to close.
+  self.skipWaiting();
   event.waitUntil(caches.open(shellCache).then(cache => cache.addAll(shellFiles.map(file => (
     new Request(new URL(file, scope), { cache: 'reload' })
   )))).then(saveThumbnails));
@@ -124,6 +132,19 @@ self.addEventListener('fetch', event => {
 
   // Query parameters like summary and tag are read by the page. The static file is shared.
   const key = new URL(path, scope);
+  // The app's own files: always the saved set of this version, with no network wait.
+  if (name === shellCache) {
+    event.respondWith((async () => {
+      const saved = await readCached(shellCache, key);
+      if (saved) return saved;
+      // The saved set is missing (storage cleared): use the network, and fall back for pages.
+      const response = await fetch(request).catch(() => undefined);
+      if (response?.status === 200 && !response.redirected) event.waitUntil(remember(shellCache, key, response.clone()).catch(() => {}));
+      if (response) return response;
+      return request.mode === 'navigate' ? (await readCached(shellCache, new URL('offline.html', scope))) ?? Response.error() : Response.error();
+    })());
+    return;
+  }
   const network = fetch(request).catch(() => undefined);
   event.waitUntil(network.then(response => {
     if (response?.status === 200 && !response.redirected) return remember(name, key, response.clone(), limit);
