@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Seated Leg Curl · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:knee-flexion">Knee Flexion</a></li>
+            <li><a href="library.html?tag=muscle-group:hamstrings" aria-label="Hamstrings, primary muscle group">Hamstrings</a></li>
+            <li><a href="library.html?tag=muscle-group:calves" data-muscle-role="secondary" aria-label="Calves, secondary muscle group. Browse exercises that primarily target Calves.">Calves</a></li>
+          </ul>
+          <h1 id="exercise-name">Seated Leg Curl</h1>
+          <p class="intro">Sit against the backrest with the roller behind your lower legs. Bend your knees to draw your heels down and back, then return with control.</p>
+        </header>
+
+        <div class="rotation-figures rotation-figures--wide" style="--movement-ratio: 1.094245; --movement-content: 0.973311; --movement-bottom: 0.989158;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 43%; --action-y: 62.5%">
+              <figcaption class="movement-action">Knee Flexion</figcaption>
+              <img src="seated-leg-curl-movement.webp" width="1312" height="1199" alt="Side view of the seated leg curl start position. The heel roller sits under the ankles, with the hamstrings highlighted in amber and the calves in cyan.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="43,62.5" data-muscle="Hamstrings" data-role="Primary" aria-label="Hamstrings, primary" aria-pressed="false" style="--area: inset(60% 53% 35% 39%); --touch-area: inset(54.1% 49.33% 29.1% 35.33%); --tip-y: 62.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="56.5,63.5" data-muscle="Hamstrings" data-role="Primary" aria-label="Hamstrings, primary" aria-pressed="false" style="--area: inset(61% 39% 34% 52%); --touch-area: inset(55.1% 35.83% 28.1% 48.83%); --tip-y: 63.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="29,64" data-muscle="Calves" data-role="Secondary" aria-label="Calves, secondary" aria-pressed="false" style="--area: inset(62% 65% 34% 23%); --touch-area: inset(55.6% 63.33% 27.6% 21.33%); --tip-y: 64%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Hamstrings","Primary"],["Calves","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Line up your knees with the machine’s pivot and set the thigh pad just above your knees.</li>
+          <li>Keep your hips against the seat as you pull the roller back.</li>
+          <li>Slow down on the return so the stack stays under control.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

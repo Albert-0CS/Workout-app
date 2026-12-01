@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Single-Leg Leg Press · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a href="library.html?tag=movement-action:knee-extension" class="movement-action-tag">Knee Extension</a></li>
+            <li><a href="library.html?tag=movement-action:hip-extension" class="movement-action-tag">Hip Extension</a></li>
+            <li><a href="library.html?tag=muscle-group:quads" aria-label="Quads, primary muscle group">Quads</a></li>
+            <li><a href="library.html?tag=muscle-group:glutes" aria-label="Glutes, primary muscle group">Glutes</a></li>
+            <li><a href="library.html?tag=muscle-group:adductors" data-muscle-role="secondary" aria-label="Adductors, secondary muscle group. Browse exercises that primarily target Adductors.">Adductors</a></li>
+          </ul>
+          <h1 id="exercise-name">Single-Leg Leg Press</h1>
+          <p class="intro">Set one foot flat near the center of the platform. Lower the sled with that leg, then press it away without rotating your hips.</p>
+        </header>
+
+        <div class="rotation-figures rotation-figures--wide" style="--movement-ratio: 1.500000; --movement-content: 0.995117; --movement-bottom: 0.999023;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 40.86%; --action-y: 41.71%">
+              <figcaption class="movement-action">Knee Extension and Hip Extension</figcaption>
+              <img src="single-leg-leg-press-movement-v2.webp" width="1536" height="1024" alt="A one-leg press on a 45-degree sled with the other foot off the platform.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="40.86,41.71" data-muscle="Quads" data-role="Primary" data-muscle-description="Straighten the working knee as you press." aria-label="Quads, primary" aria-description="Straighten the working knee as you press." aria-pressed="false" style="--area: ellipse(3.69% 8.08% at 40.86% 41.71%); --touch-area: ellipse(max(3.69%, 22px) max(8.08%, 22px) at clamp(22px, 40.86%, calc(100% - 22px)) clamp(22px, 41.71%, calc(100% - 22px))); --tip-y: 41.71%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="43.28,48.96" data-muscle="Adductors" data-role="Secondary" data-muscle-description="Help keep the working thigh steady through the press." aria-label="Adductors, secondary" aria-description="Help keep the working thigh steady through the press." aria-pressed="false" style="--area: ellipse(2.17% 6.23% at 43.28% 48.96%); --touch-area: ellipse(max(2.17%, 22px) max(6.23%, 22px) at clamp(22px, 43.28%, calc(100% - 22px)) clamp(22px, 48.96%, calc(100% - 22px))); --tip-y: 48.96%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span><p class="muscle-tooltip-description"></p></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Quads","Primary"],["Gluteus maximus","Primary"],["Adductors","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Set safeties and use a load you can control with one leg.</li>
+          <li>Keep the spare foot clear of the sled and both hips against the pad.</li>
+          <li>Track the working knee over the middle of the foot.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

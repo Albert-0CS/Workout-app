@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Barbell Rollout · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a href="library.html?tag=movement-action:trunk-anti-extension" class="movement-action-tag">Trunk Anti-Extension</a></li>
+            <li><a href="library.html?tag=muscle-group:abs" aria-label="Abs, primary muscle group">Abs</a></li>
+            <li><a href="library.html?tag=muscle-group:obliques" data-muscle-role="secondary" aria-label="Obliques, secondary muscle group. Browse exercises that primarily target Obliques.">Obliques</a></li>
+            <li><a href="library.html?tag=muscle-group:lats" data-muscle-role="secondary" aria-label="Lats, secondary muscle group. Browse exercises that primarily target Lats.">Lats</a></li>
+          </ul>
+          <h1 id="exercise-name">Barbell Rollout</h1>
+          <p class="intro">Kneel behind a barbell with round plates. Roll it forward and stop before your lower back starts to arch, then pull it back.</p>
+        </header>
+
+        <div class="rotation-figures rotation-figures--wide" style="--movement-ratio: 3.000000; --movement-content: 0.982044; --movement-bottom: 0.998619;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 50.86%; --action-y: 52.06%">
+              <figcaption class="movement-action">Trunk Anti-Extension</figcaption>
+              <img src="barbell-rollout-movement.webp" width="2172" height="724" alt="A kneeling barbell rollout with the loaded bar forward and the abdomen braced.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="50.86,52.06" data-muscle="Abs" data-role="Primary" data-muscle-description="Resist the pull to extend your lower back." aria-label="Abs, primary" aria-description="Resist the pull to extend your lower back." aria-pressed="false" style="--area: ellipse(3.8% 4.36% at 50.86% 52.06%); --touch-area: ellipse(max(3.8%, 22px) max(4.36%, 22px) at clamp(22px, 50.86%, calc(100% - 22px)) clamp(22px, 52.06%, calc(100% - 22px))); --tip-y: 52.06%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="50.52,41.75" data-muscle="Obliques" data-role="Secondary" data-muscle-description="Help keep your trunk steady through the reach." aria-label="Obliques, secondary" aria-description="Help keep your trunk steady through the reach." aria-pressed="false" style="--area: ellipse(4.89% 10.39% at 50.52% 41.75%); --touch-area: ellipse(max(4.89%, 22px) max(10.39%, 22px) at clamp(22px, 50.52%, calc(100% - 22px)) clamp(22px, 41.75%, calc(100% - 22px))); --tip-y: 41.75%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span><p class="muscle-tooltip-description"></p></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Abs","Primary"],["Obliques","Secondary"],["Lats","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Place your hands about shoulder-width apart.</li>
+          <li>Keep your ribs drawn toward your pelvis while the bar moves away.</li>
+          <li>Return by staying braced and drawing the bar back smoothly.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

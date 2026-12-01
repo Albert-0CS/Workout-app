@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Pec Deck Fly · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:horizontal-adduction">Horizontal Adduction</a></li>
+            <li><a href="library.html?tag=muscle-group:chest" aria-label="Chest, primary muscle group">Chest</a></li>
+            <li><a href="library.html?tag=muscle-group:front-delts" data-muscle-role="secondary" aria-label="Front Delts, secondary muscle group. Browse exercises that primarily target Front Delts.">Front Delts</a></li>
+          </ul>
+          <h1 id="exercise-name">Pec Deck Fly</h1>
+          <p class="intro">Sit with your back on the pad and your arms open. With a slight elbow bend, bring the handles together in a wide arc, then let them return slowly.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.824765; --movement-content: 0.984794; --movement-bottom: 0.991311;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 52%; --action-y: 32%">
+              <figcaption class="movement-action">Horizontal Adduction</figcaption>
+              <img src="pec-deck-fly-movement.webp" width="1139" height="1381" alt="Seated pec deck fly with the handles partway toward the chest with primary muscles in amber and secondary muscles in cyan.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="52,32" data-muscle="Chest" data-role="Primary" aria-label="Chest, primary" aria-pressed="false" style="--area: inset(27% 36% 62% 40%); --touch-area: inset(25.67% 36% 61.67% 40%); --tip-y: 32%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="38,29" data-muscle="Front Delts" data-role="Secondary" aria-label="Front Delts, secondary" aria-pressed="false" style="--area: inset(25% 56% 67% 33%); --touch-area: inset(22.67% 54.33% 64.67% 30.33%); --tip-y: 29%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="68,29.5" data-muscle="Front Delts" data-role="Secondary" aria-label="Front Delts, secondary" aria-pressed="false" style="--area: inset(25% 28% 66% 60%); --touch-area: inset(23.17% 24% 64.17% 60%); --tip-y: 29.5%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Chest","Primary"],["Front Delts","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Set the seat so the handles are near shoulder height.</li>
+          <li>Keep the same soft bend in your elbows as you bring your upper arms inward.</li>
+          <li>Choose a starting position that lets you open your arms comfortably.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

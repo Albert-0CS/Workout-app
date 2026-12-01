@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Multi-Hip Machine Hip Flexion · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a href="library.html?tag=movement-action:hip-flexion" class="movement-action-tag">Hip Flexion</a></li>
+            <li><a href="library.html?tag=muscle-group:hip-flexors" aria-label="Hip Flexors, primary muscle group">Hip Flexors</a></li>
+            <li><a href="library.html?tag=muscle-group:quads" data-muscle-role="secondary" aria-label="Quads, secondary muscle group. Browse exercises that primarily target Quads.">Quads</a></li>
+          </ul>
+          <h1 id="exercise-name">Multi-Hip Machine Hip Flexion</h1>
+          <p class="intro">Set the lever pad in front of your working thigh. Hold the supports and lift that knee against the pad while keeping your trunk upright.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.666667; --movement-content: 0.975911; --movement-bottom: 0.994141;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 25.65%; --action-y: 49.48%">
+              <figcaption class="movement-action">Hip Flexion</figcaption>
+              <img src="multi-hip-machine-hip-flexion-movement-v3.webp" width="1024" height="1536" alt="A standing multi-hip machine hip flexion with the roller above the working knee and a frame-mounted pivot beside the hip.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="25.65,49.48" data-muscle="Hip Flexors" data-role="Primary" data-muscle-description="Lift your thigh against the pad." aria-label="Hip Flexors, primary" aria-description="Lift your thigh against the pad." aria-pressed="false" style="--area: ellipse(0.98% 1.79% at 25.65% 49.48%); --touch-area: ellipse(max(0.98%, 22px) max(1.79%, 22px) at clamp(22px, 25.65%, calc(100% - 22px)) clamp(22px, 49.48%, calc(100% - 22px))); --tip-y: 49.48%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="36.01,51.55" data-muscle="Quads" data-role="Secondary" data-muscle-description="The rectus femoris helps flex the hip while the knee stays bent." aria-label="Quads, secondary" aria-description="The rectus femoris helps flex the hip while the knee stays bent." aria-pressed="false" style="--area: ellipse(5.39% 1.79% at 36.01% 51.55%); --touch-area: ellipse(max(5.39%, 22px) max(1.79%, 22px) at clamp(22px, 36.01%, calc(100% - 22px)) clamp(22px, 51.55%, calc(100% - 22px))); --tip-y: 51.55%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span><p class="muscle-tooltip-description"></p></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Hip Flexors","Primary"],["Quads","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Position the machine pivot near the working hip.</li>
+          <li>Press into the pad with the front of your thigh.</li>
+          <li>Lower the thigh without moving your standing foot.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

@@ -1,0 +1,195 @@
+/* Homepage. Shared tokens, header, buttons and type come from styles.css. */
+.home h1 { margin-bottom: var(--space-4); }
+/* Sections sit 40 apart so each reads as its own group; a heading sits 12 above its card. */
+.home-section { margin-top: 40px; }
+.home-section > h2 { margin-bottom: var(--space-3); }
+.home h3 { margin: 0 0 var(--space-3); font-size: 1rem; font-weight: 500; }
+.home-empty { margin-bottom: var(--space-4); color: var(--muted); }
+.home-empty:last-child { margin-bottom: 0; }
+
+/* Text links and row chevrons use the interface accent. */
+.home p a, .home .history-link { color: var(--primary); }
+.home p a:hover { color: var(--primary-hover); }
+.home .exercise-list :is(a, .exercise-row)::after { content: '›'; flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
+/* Rows that open nothing keep the › slot (so details line up) but don't show it. */
+.home .exercise-list .exercise-row::after { visibility: hidden; }
+.home .exercise-list a { justify-content: flex-start; }
+.home .exercise-list .exercise-detail { margin-inline-start: auto; }
+.home .exercise-list a:hover .exercise-name { color: var(--primary-hover); }
+
+.home-preview-banner {
+  margin-bottom: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-tonal);
+  color: var(--primary);
+  font-size: var(--font-label);
+}
+
+/* A single feature card keeps the main action ahead of the day's details. */
+.workout-feature {
+  padding: clamp(20px, 4vw, 36px);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+.workout-feature--rest { border-color: var(--border); background: var(--surface); }
+.workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: var(--font-label); font-weight: 650; }
+.workout-feature h2 { font-size: clamp(1.625rem, 4vw, 2.5rem); font-weight: 650; line-height: 1.12; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.workout-feature-detail { max-width: 54ch; margin-top: var(--space-2); color: var(--muted); }
+.start-workout-button { gap: var(--space-2); min-height: 48px; margin-top: var(--space-4); padding-inline: var(--space-4); text-align: center; }
+[data-storage-error] { margin-top: var(--space-3); }
+
+/* Last workout + exercise history */
+.workout-grid { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.workout-grid article { min-width: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.workout-grid h2 { margin-bottom: var(--space-2); font-size: 1.125rem; }
+@media (min-width: 768px) {
+  .workout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.last-workout-name { color: var(--text); font-size: 1.125rem; font-weight: 500; overflow-wrap: anywhere; }
+.workout-summary { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
+.exercise-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.exercise-list a, .exercise-list .exercise-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  text-decoration: none;
+}
+.exercise-name { font-weight: 500; overflow-wrap: anywhere; }
+.exercise-detail { color: var(--muted); font-size: var(--font-label); text-align: right; overflow-wrap: anywhere; }
+
+/* Recent stats */
+.stats-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.stats-heading h2 { margin-bottom: 0; }
+.segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
+.segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.stats-period { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--font-label); }
+/* Three lead figures, then one strip of supporting counts. Numbers only, no glyphs. */
+.stat-groups { display: grid; gap: var(--space-3); }
+.stat-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; }
+@media (min-width: 560px) { .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.stat { display: grid; align-content: space-between; gap: var(--space-2); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
+.stat dt { color: var(--muted); font-size: var(--font-label); }
+.stat dd { margin: 0; font-size: 2rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat dd small { margin-inline-start: 2px; color: var(--muted); font-size: .875rem; font-weight: 400; }
+@media (max-width: 559px) {
+  .stat-grid .stat { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding-block: var(--space-4); }
+  .stat-grid .stat dd { font-size: 1.5rem; text-align: end; }
+}
+.stat-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: var(--space-3) 0; border-radius: var(--radius-lg); background: var(--surface); }
+.stat-strip .stat { align-content: start; gap: var(--space-1); padding: var(--space-1) var(--space-5); border-radius: 0; background: none; }
+.stat-strip .stat + .stat { border-inline-start: 1px solid var(--border); }
+.stat-strip dt { font-size: .75rem; }
+.stat-strip dd { font-size: 1.125rem; }
+
+.stats-chart { margin-top: var(--space-4); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
+.chart-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.chart-toolbar h3 { margin: 0; }
+.stats-sessions { margin-top: var(--space-2); }
+.stats-session-status { color: var(--muted); font-size: var(--font-label); }
+.stats-sessions .exercise-list:empty { display: none; }
+.home .pb-title { margin: var(--space-4) 0 0; }
+.pb-list { margin: var(--space-2) 0 0; padding-left: 20px; color: var(--muted); font-size: var(--font-label); }
+.pb-list li + li { margin-top: var(--space-1); }
+
+/* Library */
+.home-library { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); padding: var(--space-3) var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
+.home-library p { color: var(--text-soft); }
+
+/* Body weight and Your data (home-data.js, 2026-11-28): one card each, plain labeled controls. */
+.home-data-card { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
+.home-data-card > * { margin: 0; }
+.bodyweight-latest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.bodyweight-value { font-size: 1.75rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bodyweight-date, .home-data-note { color: var(--muted); font-size: var(--font-label); }
+.home-data-note { max-width: 60ch; }
+.home-data-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.home-data-field { display: grid; gap: var(--space-1); color: var(--text-soft); font-size: var(--font-label); }
+.home-data-inline { display: flex; gap: var(--space-2); }
+.home-data-card :is(input:not([type="checkbox"]), select) {
+  min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-raised); color: var(--text); font: inherit; font-variant-numeric: tabular-nums;
+}
+.home-data-card input[type="number"] { width: 7.5em; }
+.home-data-card .button-primary { min-height: 44px; padding-block: 8px; }
+.home-data-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.home-data-status { color: var(--text-soft); font-size: var(--font-label); }
+.home-data-status:empty { display: none; }
+.home-data-history summary { min-height: 44px; display: flex; align-items: center; color: var(--primary); font-size: var(--font-label); cursor: pointer; }
+.home-data-list { margin: 0; padding: 0; list-style: none; }
+.home-data-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 44px; border-top: 1px solid var(--border); font-size: var(--font-label); }
+.home-data-amount { margin-inline-end: auto; color: var(--text); font-variant-numeric: tabular-nums; }
+.home-data-list .button-quiet { padding-inline: var(--space-2); color: var(--primary); font-weight: 400; }
+.home-data-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); }
+.home-data-confirm > * { margin: 0; }
+.home-data-confirm .home-data-actions { margin-top: var(--space-1); }
+.home-data-check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-label); }
+.home-data-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); flex-shrink: 0; }
+.home-data-check:has(input:disabled) { color: var(--muted); }
+
+/* Stats for one split: a plain labeled select above the numbers. */
+.stats-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--text-soft); font-size: var(--font-label); }
+.stats-scope select { max-width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+
+/* Calendar strip: the current month, at the very top. Added with the program work on 2026-11-27. */
+.home-calendar { margin-bottom: var(--space-6); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.home-calendar-heading { margin-bottom: var(--space-2); color: var(--text); font-size: var(--font-label); font-weight: 600; }
+.home-calendar-days { display: flex; padding-block: 2px var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) var(--bg); }
+.home-calendar-day {
+  display: grid;
+  flex: 0 0 clamp(44px, calc(100% / 7), 84px);
+  grid-template-rows: auto 32px 6px;
+  justify-items: center;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.home-calendar-day:focus-visible { outline-offset: 0; }
+/* The first days of next month, shown only while they are within the 7 days that carry targets. */
+.home-calendar-day--next .home-calendar-number { color: var(--text-soft); }
+.home-calendar-weekday { color: var(--muted); font-size: .75rem; }
+.home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); }
+.home-calendar-day[aria-current="date"] .home-calendar-number { color: var(--primary); }
+.home-calendar-day[aria-pressed="true"] .home-calendar-number { background: var(--primary); color: var(--on-primary); }
+.home-calendar-dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); }
+
+/* Workout panel: the selected day's exercises, and what can be done about it. */
+.workout-feature h3 { margin: var(--space-4) 0 0; font-size: 1.125rem; }
+.workout-preview { margin-top: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
+.workout-preview summary { min-height: 44px; padding-block: var(--space-3); color: var(--primary); font-size: var(--font-label); cursor: pointer; }
+.workout-preview-list { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.workout-preview .workout-preview-list { margin-top: 0; }
+.workout-preview-list li { display: grid; gap: 2px; padding-block: var(--space-2); border-top: 1px solid var(--border); }
+.workout-preview-list .exercise-name { overflow-wrap: anywhere; }
+.workout-preview-detail, .workout-preview-note { font-size: var(--font-label); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.workout-preview-detail { color: var(--text-soft); }
+.workout-preview-note { color: var(--muted); }
+.workout-feature-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+.workout-feature-actions .start-workout-button { margin-top: 0; }
+.workout-feature-actions .button:not(.button-primary) { min-height: 48px; }
+.workout-feature-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin-top: var(--space-2); }
+.workout-feature-links .button-quiet { padding-inline: 0; color: var(--primary); font-size: var(--font-label); font-weight: 400; }
+
+/* The coach switch (home-data.js, 2026-11-28): two plain choices and a notice of what the coach may do. */
+.coach-modes { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.coach-modes legend { margin-bottom: var(--space-2); padding: 0; color: var(--text-soft); font-size: var(--font-label); }
+.coach-modes .home-data-check { min-height: 44px; align-items: center; }
+.coach-modes .home-data-check input { margin: 0; }
+.coach-notice { display: grid; gap: var(--space-1); padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--primary-border); }
+.coach-notice p { margin: 0; }

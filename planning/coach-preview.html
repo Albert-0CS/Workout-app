@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="data:,">
+  <title>Coach preview · Workout Optimizer</title>
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="../program.css">
+  <link rel="stylesheet" href="coach-preview.css">
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="../index.html"><span class="brand-mark" aria-hidden="true"><i></i></span>Workout Optimizer</a>
+      <a class="history-link" href="../index.html">Home</a>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell coach-preview program-setup" tabindex="-1">
+    <p class="eyebrow">Design preview · Sample data</p>
+    <h1>Coach</h1>
+    <p class="program-lead">Choose how the app suggests your next workout targets.</p>
+
+    <fieldset class="program-split-picker coach-modes">
+      <legend>Coaching mode</legend>
+      <label class="program-split-option">
+        <input type="radio" name="coach-mode" value="off">
+        <span class="program-split-copy"><span class="program-split-name">Off</span><span class="program-split-detail">Use the progression rules for every target.</span></span>
+      </label>
+      <label class="program-split-option">
+        <input type="radio" name="coach-mode" value="table" checked>
+        <span class="program-split-copy"><span class="program-split-name">On-device coach</span><span class="program-split-detail">Use the coaching rules on this device.</span></span>
+      </label>
+      <label class="program-split-option">
+        <input type="radio" name="coach-mode" value="model">
+        <span class="program-split-copy"><span class="program-split-name">Coach with an AI model</span><span class="program-split-detail">Ask a model to choose between eligible targets.</span></span>
+      </label>
+      <div class="coach-model-note">
+        <h2>Connection setup</h2>
+        <p>AI mode will need your consent and API key. The on-device coach can still set targets while the model is unavailable.</p>
+        <details><summary>What the AI service would receive</summary><p>A compact exercise card with recent set numbers and eligible choices. The design calls for a review screen before connecting.</p></details>
+      </div>
+    </fieldset>
+
+    <section class="coach-card" aria-labelledby="coach-example">
+      <div class="coach-card-heading">
+        <span class="icon-tile" aria-hidden="true"><span class="app-icon" data-icon="sparkle"></span></span>
+        <div><p class="eyebrow">Sample target</p><h2 id="coach-example">Dumbbell bench press</h2></div>
+      </div>
+      <div class="coach-target">
+        <p class="coach-last">Last time · 40 lb per dumbbell × 8</p>
+        <p class="coach-target-value" role="status">Target · 40 lb per dumbbell × 9</p>
+        <p class="coach-target-reason">You had reps left last time. Try one more at the same weight.</p>
+      </div>
+      <button type="button" class="button coach-compare">Use the rule’s target instead</button>
+    </section>
+
+    <details class="coach-card">
+      <summary>See what was sent</summary>
+      <p>Example card for review. The options on a real card come from the current progression rules.</p>
+      <dl class="coach-example-log">
+        <dt>Rep range</dt><dd>6–10</dd>
+        <dt>Last working set</dt><dd>40 lb per dumbbell × 8</dd>
+        <dt>Eligible options</dt><dd>Repeat 8 reps or try 9 reps</dd>
+      </dl>
+    </details>
+  </main>
+  <script>
+    const compare = document.querySelector('.coach-compare');
+    const target = document.querySelector('.coach-target-value');
+    const reason = document.querySelector('.coach-target-reason');
+    let rule = false;
+    compare.addEventListener('click', () => {
+      rule = !rule;
+      target.textContent = `Target · 40 lb per dumbbell × ${rule ? 8 : 9}`;
+      reason.hidden = rule;
+      compare.textContent = rule ? 'Show the coach’s target' : 'Use the rule’s target instead';
+    });
+  </script>
+</body>
+</html>

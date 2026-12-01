@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Clamshell · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a href="library.html?tag=movement-action:hip-external-rotation" class="movement-action-tag">Hip External Rotation</a></li>
+            <li><a href="library.html?tag=muscle-group:abductors" aria-label="Abductors, primary muscle group">Abductors</a></li>
+            <li><a href="library.html?tag=muscle-group:glutes" data-muscle-role="secondary" aria-label="Glutes, secondary muscle group. Browse exercises that primarily target Glutes.">Glutes</a></li>
+          </ul>
+          <h1 id="exercise-name">Clamshell</h1>
+          <p class="intro">Lie on your side with your knees bent and hips stacked. Keep your feet together as you lift and lower the top knee.</p>
+        </header>
+
+        <div class="rotation-figures rotation-figures--wide" style="--movement-ratio: 3.000000; --movement-content: 0.866022; --movement-bottom: 0.954420;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 51.55%; --action-y: 26.29%">
+              <figcaption class="movement-action">Hip External Rotation</figcaption>
+              <img src="clamshell-movement-v2.webp" width="2172" height="724" alt="A side-lying clamshell with bent knees and the top knee raised.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="51.55,26.29" data-muscle="Abductors" data-role="Primary" data-muscle-description="The posterior fibers of gluteus medius help turn the upper thigh outward." aria-label="Abductors, primary" aria-description="The posterior fibers of gluteus medius help turn the upper thigh outward." aria-pressed="false" style="--area: ellipse(3.26% 4.69% at 51.55% 26.29%); --touch-area: ellipse(max(3.26%, 22px) max(4.69%, 22px) at clamp(22px, 51.55%, calc(100% - 22px)) clamp(22px, 26.29%, calc(100% - 22px))); --tip-y: 26.29%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span><p class="muscle-tooltip-description"></p></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Abductors","Primary"],["Gluteus maximus","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Set your heels behind the line of your hips so you can keep the feet together.</li>
+          <li>Open from the upper hip without rolling your pelvis backward.</li>
+          <li>Lower the knee slowly before repeating.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

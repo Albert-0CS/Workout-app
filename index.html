@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Home · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="home.css">
+  <script src="exercise-catalog-data.js" defer></script>
+  <script src="exercise-catalog.js" defer></script>
+  <script src="workout-storage.js" defer></script>
+  <script src="progression.js" defer></script>
+  <script src="program.js" defer></script>
+  <link rel="stylesheet" href="chart.css" data-wo-chart>
+  <script src="chart.js" defer></script>
+  <script src="home.js" defer></script>
+  <script src="home-data.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body class="home-page">
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html" aria-current="page">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell home" tabindex="-1">
+    <section class="home-calendar" aria-label="This month" data-calendar hidden>
+      <p class="home-calendar-heading" data-calendar-month aria-hidden="true"></p>
+      <div class="home-calendar-days" data-calendar-days></div>
+    </section>
+    <p class="home-preview-banner" data-preview-banner hidden>Showing sample stats. Workout logging uses your own data. <a href="index.html">Leave preview</a></p>
+
+    <section aria-labelledby="workout-title">
+      <h1 id="workout-title">Workout</h1>
+      <div class="workout-feature" id="workout-day">
+        <div class="workout-feature-copy" data-workout-panel>
+          <h2>Ready to train?</h2>
+          <p class="workout-feature-detail">Pick your first exercise and log sets as you go.</p>
+          <div class="workout-feature-actions">
+            <a class="button button-primary start-workout-button" href="workout.html?quick=1"><span>Start new workout</span><span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </div>
+      <p class="home-empty" data-storage-error role="status" hidden>Saved workouts could not be read from this browser.</p>
+
+      <div class="workout-grid">
+        <article aria-labelledby="last-workout-title">
+          <h2 id="last-workout-title">Last workout</h2>
+          <div data-last-workout>
+            <p class="home-empty">No workouts yet. Your first one will show up here.</p>
+          </div>
+        </article>
+        <article aria-labelledby="exercise-history-title">
+          <h2 id="exercise-history-title">Exercise history</h2>
+          <div data-exercise-history>
+            <p class="home-empty">Your exercise history will appear here after you log a workout.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="home-section" aria-labelledby="stats-title">
+      <div class="stats-heading">
+        <h2 id="stats-title">Recent stats</h2>
+        <div class="segmented" role="group" aria-label="Time frame" data-period-control hidden>
+          <button class="button" type="button" data-period="week" aria-pressed="true">Week</button>
+          <button class="button" type="button" data-period="2weeks" aria-pressed="false">2 weeks</button>
+          <button class="button" type="button" data-period="month" aria-pressed="false">Month</button>
+          <button class="button" type="button" data-period="year" aria-pressed="false">Year</button>
+        </div>
+      </div>
+      <div data-stats>
+        <p class="home-empty">Your stats will appear after your first workout.</p>
+      </div>
+    </section>
+
+    <section class="home-section" aria-labelledby="bodyweight-title" data-bodyweight hidden>
+      <h2 id="bodyweight-title">Body weight</h2>
+      <div class="home-data-card" data-bodyweight-panel></div>
+    </section>
+
+    <section class="home-section" aria-labelledby="library-title">
+      <h2 id="library-title">Exercise library</h2>
+      <div class="home-library">
+        <p data-library-summary>Explore the exercises and the muscles they work.</p>
+        <a class="history-link" href="library.html">Browse the library <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+
+    <section class="home-section" aria-labelledby="coach-title" data-coach hidden>
+      <h2 id="coach-title">Coach</h2>
+      <div class="home-data-card" data-coach-panel></div>
+    </section>
+
+    <section class="home-section" aria-labelledby="backup-title" data-backup hidden>
+      <h2 id="backup-title">Your data</h2>
+      <div class="home-data-card" data-backup-panel></div>
+    </section>
+  </main>
+</body>
+</html>

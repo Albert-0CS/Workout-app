@@ -1,0 +1,101 @@
+# Workout Optimizer interface foundations
+
+Use the Stiff-Legged Deadlift profile and AGENTS.md as the profile contract. The product vision board is planning material, separate from the exercise experience.
+
+## Shared foundations
+
+`styles.css` owns the Deep Teal Console tokens, buttons, tags, skip navigation, header and typography. Feature styles live in their own stylesheets. Plus Jakarta Sans and the filled Phosphor glyphs ship as local assets with their licenses. [Font source](https://github.com/google/fonts/tree/main/ofl/plusjakartasans) · [Icon source](https://github.com/phosphor-icons/core)
+
+Use a 4px spacing scale, 16px phone gutters and card padding, and a 44px minimum control target. On phones, use 24px page titles and numerals, 18px section headings, 14px labels and body copy, and 12px supporting metadata. Keep editable inputs at 16px. Preserve visible focus, native controls, reduced-motion behavior and useful empty states. Skip links target the focusable main content.
+
+Use `--bg`, `--surface`, `--surface-raised` and `--surface-tonal` for the four levels of teal depth. Use teal for actions and focus, amber for primary muscles, cyan for secondary muscles, violet for joint actions and green for workout completion. Optional selection surfaces stay teal. Keep the exercise figures unframed, equally scaled and aligned at their shared desktop baseline.
+
+### Navigation and data color
+
+`app-navigation.js` adds **Home**, **Log**, **Program** and **Library** on every product page. On phones, `.app-tabs` is a floating translucent bar with an inset active tab. The opaque surface serves browsers where blur is unavailable and people who prefer reduced transparency. `--app-tabs-offset` also positions the workout footer above the tabs. On desktop, the same destinations sit in the header.
+
+Home stat glyphs and charts share `data-metric` colors. Weight lifted and volume are teal, workouts blue, sets violet, reps amber, and strength and personal bests coral. Keep the week streak glyph neutral. Use those colors for data ink and marks. Charts continue to use `WorkoutChart`.
+
+## Adding interfaces
+
+1. Start with a semantic main landmark, a clear title and one primary task. Put secondary detail behind disclosure controls.
+2. Reuse the shared header, buttons, tags, form labels and spacing. Keep implementation details in this planning area, not in workout screens.
+3. Check at 320, 375, 430, 768 and 1280 CSS pixels. Test keyboard access, empty states and long labels. Phone-sized browser testing does not establish physical touch or mobile Safari behavior.
+4. Run `node tools/verify-project.cjs`. It discovers the catalog count and compares profile/card facet links, labels, roles and ordering. It also checks assets, source syntax, turntables, script order, JSON and skip navigation.
+
+## Home training journal · November 25, 2026
+
+Give the Start workout or Resume workout action the strongest emphasis. Place it in `.workout-feature` with a filled barbell or moon icon in the top corner. Use Your next workout for the baseline unscheduled state. A draft shows Workout in progress, its workout name, start date, exercise count, and logged set count. For scheduled and rest-day states, follow the Home workout panel notes below.
+
+Group Last workout and Exercise history in tonal cards below the workout panel. Put them side by side on desktop and stack them on phones. Give Recent stats metric tiles, aligned numerals and the shared bar chart. Keep the Exercise library entry last.
+
+The Home view is in `index.html`, `home.css`, and `home.js`. It reads workouts and drafts through `workoutStorage` and uses the existing labeled `?preview=sample` mode for sample stats. Coordinate edits to the Home view files with the intelligence workstream if it needs to surface information there.
+
+## Interface layout · November 25, 2026
+
+- The shared header uses a filled barbell mark. Teal links, focus rings and actions use their own tokens, while muscle highlights retain their role colors.
+- The logger uses a raised surface for setup, the active exercise and the next-exercise decision. Keep the previous-set text next to the set editor, with prominent weight and reps and a clear **Log set** button. Group the exercise list, picker results and closed exercises with dividers. The green completion checklist follows the flow documented in the [logger roadmap](<../../Vision Board/2 Roadmap/Phase 3 - Workout Logger.md>).
+- The library groups the active filter path and controls near the results. Illustrations and exercise names lead the list rows, with the role tags above each name. Keep mobile filters collapsible so results remain easy to reach.
+- Exercise profiles give the paired movement and anatomy illustrations more visual emphasis. History uses quieter rows and controls, tabular figures and the shared chart. Keep the square daily set cards and the existing chart drill-down.
+
+The November 25 browser review covered Home, library filters, profile interactions and workout completion, including all 47 profiles at 320 and 1280 CSS pixels. See the vault work log for later console verification.
+
+## Split templates and progression UI handoff · November 25, 2026
+
+The [progression handoff](PROGRESSION_HANDOFF.md) describes the program and progression interfaces. Its November 27 look and placement entry records the owner’s latest scheduling and rest-day decisions.
+
+| Surface | Placement in the interface |
+| --- | --- |
+| Target and previous set | Place **Last time** and any **Target** together near weight and reps. Let the values wrap on phones. Keep **Log set** the primary action and keep the entered weight and reps editable. |
+| Effort and warm-up | Place the optional RIR choices **0, 1, 2, 3, 4+** below weight and reps and above **Log set**. Use tonal controls with teal selection and at least 44px tap targets. An untouched effort control has no selection. Keep the warm-up marker a separate labeled toggle. |
+| Reminders and decisions | Use inline supporting text for the effort reminder. Put a recommendation that needs confirmation next to the related exercise with explicit choices. Keep green for the completion checklist. |
+
+### Home calendar strip
+
+Place `.home-calendar` at the top of Home before the workout heading. `.home-calendar-heading` shows today's date. `.home-calendar-days` scrolls through the current month and next-month dates in the preview window. Each `.home-calendar-day` has a weekday above its number. Fill the selected date's circle with `--primary` and use that same teal for a `.home-calendar-dot` below a logged or scheduled workout date. A missed workout keeps its dot while pending. Rest days and skipped workouts show a dot only if a workout was logged that day. Use the full date and status as the accessible name. `aria-current="date"` means today and `aria-pressed` means selected.
+
+Center today on arrival where space permits. Tapping another date updates the panel. Use the shared program schedule and saved workout start dates for the day states. Keep the dates on one horizontal row and allow both touch and keyboard access to every date. On a flexible schedule the panel shows the next workout in sequence.
+
+### Home workout panel
+
+Keep `.workout-feature-actions` ahead of `.workout-preview`. **View exercises** opens by default for the scheduled workout. Use `.workout-preview-list` for the exercises in template order, `.workout-preview-detail` for known targets or planned set count and rep range, and `.workout-preview-note` for the date a repeat exercise's target can be calculated. A past day can show its logged sets and link to the saved summary.
+
+| State | Wording and placement |
+| --- | --- |
+| Draft | **Workout in progress**, the draft name and its original start date, exercise count and logged set count. Keep **Resume workout** as the primary action, including when another date is being previewed. |
+| Today's scheduled workout | **Today's workout** above the program day name, for example **Pull A**. Show the exercise preview and **Start workout**. |
+| Another date | Use the full date above the workout name or day status. Show the preview for that date and **Back to today** as a quiet control. Starting a scheduled workout belongs to today's panel. |
+| Rest day | Use `.workout-feature--rest`, a moon icon, **Rest day**, and the next scheduled workout when available. On today's rest day the primary action is **Start a custom workout**. |
+| Missed workout | Show the missed workout's date and name with **Start workout**, **Skip**, and the option to skip all missed workouts when several are pending. |
+| No program | Use **Your next workout** with **Set up a program** and **Just log a workout**. |
+
+### Split picker
+
+Use **Which split fits your schedule?** before choosing training days. `.program-frequency` groups **1× a week**, **2× a week**, **3× a week** and **Custom**. The frequency tells users how often a muscle is trained. Use `.program-split-picker` for the native radio group, `.program-split-option` for the full-width row, `.program-split-name` for the preset and `.program-split-detail` for its workout frequency and day names. Keep a visible radio indicator, teal selection, and **Continue** below the options.
+
+Render all 17 options from `workoutProgram.splits`. Any split can use **On your own schedule** at the schedule step. Fixed weekdays and rotations show the controls relevant to their cadence. [Preset catalog](<../../Vision Board/2 Roadmap/Phase 3 Programs/Programs - Split Templates.md>)
+
+### Muscle buttons in the template builder
+
+Under each `.program-day` heading and schedule detail, place the `.program-day-muscles` button group labeled **Find exercises by muscle**. Put it above the day's exercise list and **Add exercise** action. Use the existing catalog muscle labels, the split day's muscle list and the shared Abs and Obliques options. Use `.button.program-muscle-tag` for the buttons. Keep them neutral, wrap them on phones and give them at least 44px hit areas. Example labels for **Push A** are **Chest**, **Upper Chest**, **Front Delts**, **Side Delts** and **Triceps**, followed by **Abs** and **Obliques**.
+
+Selecting a muscle opens the inline picker inside that day. `.program-picker-filter` shows the applied muscles, and the buttons can select several at once. Match any selected muscle, with results grouped as **Main muscle** and **Also works it**. Keep **Equipment** as a separate filter. **Add exercise** opens the picker with all muscles available. **Done adding** closes it and restores focus to the originating control.
+
+### Decisions reflected in the interface
+
+- **Locked template.** Keep **Edit program** available after confirmation. Use **Changes apply from your next workout.** Saved workout history stays as recorded. A swap offers **Just this workout** or **My whole split**.
+- **Dumbbells.** Label the weight input **Weight per dumbbell**. Use **Enter the weight printed on one dumbbell.** as help text if needed.
+- **Stall.** Three consecutive flat sessions count as a stall, including a repeat called for by the rules. A flat session has no rep gained in any working set at the same weights and rep range. Show the back-off suggestion as a weight and ask before applying it, or let the user choose a swap. See the [stall decision](<../../Vision Board/4 Decisions/Decision - Stall Handling.md>).
+- **Rest days and free workouts.** On a scheduled rest day, **Start a custom workout** opens free logging. Saved workouts outside the program can inform exercise targets.
+
+### Coach preview
+
+Use the separate [Coach design preview](coach-preview.html) to review the settings modes, model privacy disclosure, target and rule comparison, and example activity. When the coach runtime is ready, place its reason and **Use the rule’s target instead** immediately below the target. Put questions that need a decision in `.exercise-question`, in the related exercise card. The preview uses example data and local controls.
+
+## Data direction
+
+The current catalog is still HTML driven. For logging, introduce stable exercise IDs and a storage boundary before writing session records. Keep samples separate from saved user data. A future shared exercise manifest should own tags and metadata and generate both cards and profile data. This migration is proposed in organizer R18; it is not implemented by this visual refinement.
+
+## Quality review
+
+Review usability, visual clarity, accessibility, consistency and maintainability against a 90/100 target. Scores are reviewer judgments about the current reference experience, not a claim that the future logging product is complete. Keep device, anatomical-accuracy and assistive-technology verification gaps visible in the workbook.

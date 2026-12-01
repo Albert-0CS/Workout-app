@@ -1,0 +1,38 @@
+/* Shared bar chart (chart.js): homepage stats and exercise profile history. */
+.wo-chart { position: relative; }
+.wo-chart-svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+.wo-chart-svg:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 4px; }
+.wo-chart-grid { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 4; }
+.wo-chart-baseline { stroke: var(--border-strong, #454b59); stroke-width: 1; }
+.wo-chart-axis, .wo-chart-label { fill: var(--muted); font-size: 11px; }
+.wo-chart-empty { fill: var(--muted); font-size: 13px; }
+.wo-chart-bar { fill: var(--metric-color, var(--chart-weight)); opacity: .82; transition: opacity 120ms ease; }
+.wo-chart-bar.is-empty { fill: var(--border); opacity: 1; }
+.wo-chart-bar.is-active { opacity: 1; }
+.wo-chart-bar.is-empty.is-active { fill: var(--border-strong, #454b59); }
+/* With a current bar (homepage stats), only that bar carries the metric color; the others sit in a neutral step. */
+.has-current .wo-chart-bar:not(.is-current):not(.is-empty) { fill: color-mix(in srgb, var(--text) 38%, var(--surface)); opacity: 1; } /* 3.2:1 on the card */
+.has-current .wo-chart-bar.is-active:not(.is-current):not(.is-empty) { fill: color-mix(in srgb, var(--text) 55%, var(--surface)); }
+.has-current .wo-chart-bar.is-current { opacity: 1; }
+.wo-chart-hit { fill: transparent; }
+
+.wo-chart-tip {
+  position: absolute;
+  z-index: 2;
+  width: max-content; /* Pinned at the right edge, the tip would otherwise shrink and wrap "185 lb ×" / "8". */
+  min-width: 160px;
+  max-width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong, #454b59);
+  border-radius: var(--radius-md, 12px);
+  background: var(--surface-raised, #1c1f27);
+  color: var(--text);
+  font-size: .8125rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.wo-chart-tip strong { display: block; margin-bottom: 6px; color: var(--primary); font-size: .875rem; }
+.wo-chart-tip dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 0; }
+.wo-chart-tip dt { color: var(--muted); }
+.wo-chart-tip dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+@media (prefers-reduced-motion: reduce) { .wo-chart-bar { transition: none; } }

@@ -1,0 +1,143 @@
+/* Program setup and the template builder. Shared tokens, header, buttons and type come from styles.css.
+   Class names follow planning/DESIGN_SYSTEM.md ("Split picker", "Muscle buttons in the template builder"). */
+.program-setup { max-width: 760px; }
+.program-setup h1 { margin-bottom: var(--space-2); }
+.program-setup h1:focus { outline: none; }
+.program-setup h2 { margin: var(--space-6) 0 var(--space-2); }
+.program-setup h3 { margin: 0 0 var(--space-2); font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+.program-lead, .program-hint { max-width: 60ch; color: var(--text-soft); }
+.program-hint { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); }
+.program-step-count { display: inline-block; margin-bottom: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--surface-raised); color: var(--muted); font-size: .75rem; }
+
+/* Frequency and muscle filters share the tonal selection treatment. */
+.program-setup .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.program-chips, .program-day-muscles, .program-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.program-frequency { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); margin-block: var(--space-4); padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface); }
+.program-frequency .button { background: var(--surface-raised); }
+
+/* Split picker: a fieldset of native radios, each option a full-width label. */
+.program-split-picker, .program-custom-day, .program-choice { min-width: 0; margin: 0; padding: 0; border: 0; }
+.program-split-picker { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface); }
+.program-split-picker legend, .program-choice legend, .program-custom-day legend { margin-bottom: var(--space-2); padding: 0; color: var(--text-soft); font-size: var(--font-label); font-weight: 650; }
+.program-split-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+.program-split-option:hover { border-color: var(--border-strong); }
+.program-split-option:has(input:checked) { border-color: var(--primary-border); background: var(--surface-tonal); }
+.program-split-option:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+.program-split-option input { flex-shrink: 0; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); }
+.program-split-copy { display: grid; gap: 2px; min-width: 0; }
+.program-split-name { font-weight: 600; overflow-wrap: anywhere; }
+.program-split-detail { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+
+/* Form fields */
+.program-field { display: grid; gap: var(--space-1); margin-top: var(--space-3); color: var(--text-soft); font-size: var(--font-label); }
+.program-field :is(input, select), .program-inline input {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.program-field :is(input[type="text"], input[type="search"], input[type="date"], select) { width: min(100%, 360px); }
+.program-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.program-inline input { width: 96px; }
+.program-check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-top: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
+.program-check input { width: 20px; height: 20px; accent-color: var(--primary); }
+.program-question { margin-top: var(--space-6); }
+.program-question > h2 { margin-top: 0; }
+.program-custom-day { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+.program-custom-day .program-day-muscles { margin-top: var(--space-3); }
+
+/* Problems that stop a step, and status lines */
+.program-problems { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8); border-inline-start: 3px solid var(--error); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); font-size: var(--font-label); }
+.program-actions { align-items: center; margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* Template builder */
+.program-workout-mode { margin-top: var(--space-4); }
+.program-day { margin-top: var(--space-5); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.program-day > h2 { margin: 0; }
+.program-day-schedule { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--font-label); }
+.program-day-muscles .button { border-radius: var(--radius-full); background: var(--surface-raised); color: var(--muted); font-size: .75rem; font-weight: 500; }
+.program-muscle-label { margin-bottom: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
+.program-exercises { display: grid; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
+.program-exercise { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.program-exercise-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
+.program-exercise-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.program-exercise-name { font-weight: 650; overflow-wrap: anywhere; }
+.program-exercise-detail { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
+.program-exercise-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.program-exercise-actions .button { min-width: 44px; padding-inline: var(--space-2); }
+.program-exercise-actions .button:disabled { opacity: .4; cursor: default; }
+.program-exercise-settings { margin-top: var(--space-2); }
+.program-exercise-settings summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); cursor: pointer; }
+/* The whole-week check before a new program starts. */
+.program-week-day, .program-week-rest { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.program-week-day h2 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.program-week-rest { color: var(--muted); }
+.program-week-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.program-week-list li { display: grid; gap: 2px; }
+.program-day-schedule .program-field { margin-top: var(--space-1); }
+.program-day-weekdays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--space-2); }
+.program-day-empty { margin-block: var(--space-3); color: var(--muted); }
+.program-day-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+.program-day-tools .program-field { margin-top: 0; }
+
+/* One picker opens inside the day being edited. */
+.program-picker { margin-top: var(--space-4); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
+.program-picker > .program-hint { margin-bottom: var(--space-3); }
+.program-picker-controls { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: var(--space-3); align-items: end; }
+.program-picker-controls .program-field { min-width: 0; margin: 0; }
+.program-picker-controls :is(input, select) { width: 100%; }
+.program-picker-disclosure { margin-top: var(--space-3); background: var(--surface); border-radius: var(--radius-md); }
+.program-picker-disclosure > summary { padding: var(--space-3); min-height: 44px; color: var(--primary); font-weight: 650; cursor: pointer; }
+.program-picker-matches { max-height: min(40vh, 20rem); overflow-y: auto; padding: 0 var(--space-3); }
+.program-picker-group { margin: var(--space-2) 0; color: var(--text-soft); font-size: var(--font-label); font-weight: 650; }
+.program-picker .program-actions { margin-top: var(--space-3); padding-top: 0; border-top: 0; }
+.program-picker-results { margin: 0; padding: 0; list-style: none; }
+.program-picker-results li { border-top: 1px solid var(--border); }
+.program-picker-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.program-picker-result:hover .program-exercise-name { color: var(--primary-hover); }
+.program-picker-result[aria-disabled="true"] { cursor: default; }
+.program-picker-result[aria-disabled="true"] .program-exercise-name { color: var(--muted); }
+.program-picker-add { flex-shrink: 0; color: var(--primary); font-size: var(--font-label); }
+.program-picker-result[aria-disabled="true"] .program-picker-add { color: var(--muted); }
+
+@media (max-width: 640px) {
+  .program-picker-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .program-picker-controls .program-field:first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 460px) {
+  .program-picker-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 430px) {
+  .program-frequency { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .program-actions .button { flex: 1 1 100%; }
+}

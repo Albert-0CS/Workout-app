@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Lat Pulldown · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:shoulder-extension">Shoulder Extension</a></li>
+            <li><a href="library.html?tag=muscle-group:lats" aria-label="Lats, primary muscle group">Lats</a></li>
+            <li><a href="library.html?tag=muscle-group:biceps" data-muscle-role="secondary" aria-label="Biceps, secondary muscle group. Browse exercises that primarily target Biceps.">Biceps</a></li>
+          </ul>
+          <h1 id="exercise-name">Lat Pulldown</h1>
+          <p class="intro">Pull the bar down toward your upper chest, keeping your elbows close to your ribs and squeezing your shoulder blades.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.833333; --movement-content: 0.983988; --movement-bottom: 0.991994;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 23.5%; --action-y: 51.5%">
+              <figcaption class="movement-action">Shoulder Extension</figcaption>
+              <img src="lat-pulldown-movement-v2.webp" width="1145" height="1374" alt="Lat Pulldown movement with primary muscles in amber and secondary muscles in cyan.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="23.5,51.5" data-muscle="Lats" data-role="Primary" aria-label="Lats, primary" aria-pressed="false" style="--area: inset(45% 73% 42% 20%); --touch-area: inset(45% 68.86% 42% 15.86%); --tip-y: 51.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="38.5,51.5" data-muscle="Lats" data-role="Primary" aria-label="Lats, primary" aria-pressed="false" style="--area: inset(45% 57% 42% 34%); --touch-area: inset(45% 53.86% 42% 30.86%); --tip-y: 51.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="14,45.5" data-muscle="Biceps" data-role="Secondary" aria-label="Biceps, secondary" aria-pressed="false" style="--area: inset(42% 83% 51% 11%); --touch-area: inset(39.13% 78.36% 48.13% 6.36%); --tip-y: 45.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="49.5,44" data-muscle="Biceps" data-role="Secondary" aria-label="Biceps, secondary" aria-pressed="false" style="--area: inset(40% 47% 52% 46%); --touch-area: inset(37.63% 42.86% 49.63% 41.86%); --tip-y: 44%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Lats","Primary"],["Biceps","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Pull with your elbows, not your hands.</li>
+          <li>Keep your torso steady with a slight backward lean as you pull.</li>
+          <li>Pause briefly at the bottom of the movement to maximize contraction.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

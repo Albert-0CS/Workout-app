@@ -1,0 +1,436 @@
+// Tests for backup, restore and the body-weight log in workout-storage.js. Run: node tools/test-backup.cjs
+// workout-storage.js is a browser script, so it runs here in a sandbox with a stand-in for localStorage.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'workout-storage.js'), 'utf8');
+const KEY = name => `workout-optimizer:${name}`;
+
+// A fresh browser: its own storage, no Locks API. failOn: a storage key whose next write throws, like a full disk.
+function browser(seed = {}) {
+  const data = new Map(Object.entries(seed).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
+  const control = { failOn: null };
+  const localStorage = {
+    getItem: key => data.has(key) ? data.get(key) : null,
+    setItem: (key, value) => {
+      if (control.failOn === key) { control.failOn = null; throw new Error('QuotaExceededError'); }
+      if (control.full?.(key, data)) throw new Error('QuotaExceededError');
+      data.set(key, String(value));
+    },
+    removeItem: key => data.delete(key),
+  };
+  const window = {};
+  vm.runInNewContext(source, { window, localStorage, navigator: {}, JSON, Date, Number, Math, Map, Set, Array, Object, String, Promise, Error, RangeError, TypeError });
+  return { storage: window.workoutStorage, data, control, get: name => data.get(KEY(name)), json: name => JSON.parse(data.get(KEY(name)) ?? 'null') };
+}
+
+const p = value => JSON.parse(JSON.stringify(value)); // a sandbox array or object, made plain for comparing
+const set = (weight, reps, extra = {}) => ({ weight, unit: 'lb', reps, ...extra });
+const workout = (id, date, sets = [set(135, 8)]) => ({ id, date, name: 'Legs', exercises: [{ exerciseId: 'barbell-back-squat', sets }] });
+const PROGRAM = { id: 'p1', name: 'Push Pull Legs', days: [] };
+const passed = [];
+const test = async (name, run) => { await run(); passed.push(name); };
+
+(async () => {
+  await test('a backup round-trips: export, wipe, restore, and everything is back', async () => {
+    const workouts = [workout('a', '2026-11-20', [set(95, 10, { warmup: true }), set(135, 8, { rir: 1 })]), { ...workout('b', '2026-11-22'), programDayId: 'legs-a', note: 'hotel gym', format: 2 }];
+    const answers = { confirmed: ['a'], setAside: [], oldWarmups: { 'leg-press': false }, stallReset: {} };
+    const first = browser({ [KEY('workouts')]: workouts, [KEY('program')]: PROGRAM, [KEY('answers')]: answers, [KEY('weight-unit')]: '"kg"',
+      [KEY('bodyweight')]: [{ date: '2026-11-21', weight: 82.4, unit: 'kg' }] });
+    const file = JSON.stringify(first.storage.exportAll(new Date('2026-11-28T10:00:00Z')));
+    const exported = JSON.parse(file);
+    assert.equal(exported.app, 'workout-optimizer');
+    assert.equal(exported.version, 1);
+    assert.equal(exported.exportedAt, '2026-11-28T10:00:00.000Z');
+
+    const wiped = browser();
+    const read = wiped.storage.readBackup(file);
+    assert.equal(read.ok, true);
+    assert.deepEqual({ ...read.summary }, { workouts: 2, newWorkouts: 2, skipped: 0, weighIns: 1, newWeighIns: 1, program: 'Push Pull Legs', unit: 'kg', exportedAt: '2026-11-28T10:00:00.000Z' });
+    const done = await wiped.storage.restoreBackup(read.backup, { useProgram: true });
+    assert.deepEqual({ ...done }, { workouts: 2, weighIns: 1, program: true, skipped: 0, deletions: 0 });
+    assert.deepEqual(wiped.json('workouts'), workouts, 'every field of every workout comes back, the new ones too');
+    assert.deepEqual(wiped.json('program'), PROGRAM);
+    assert.equal(wiped.storage.readUnit(), 'kg');
+    assert.deepEqual(wiped.json('answers'), answers);
+    assert.deepEqual(JSON.parse(JSON.stringify(wiped.storage.readBodyweight())), [{ date: '2026-11-21', weight: 82.4, unit: 'kg' }]);
+  });
+
+  await test('a backup never holds the unfinished workout or a coach key', async () => {
+    const one = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')], [KEY('draft')]: workout('d', '2026-11-28'), [KEY('coach-key')]: 'sk-ant-secret' });
+    const file = JSON.stringify(one.storage.exportAll());
+    assert.ok(!file.includes('sk-ant-secret'));
+    assert.ok(!file.includes('"d"'));
+    assert.deepEqual(Object.keys(JSON.parse(file)).sort(), ['answers', 'app', 'bodyweight', 'deleted', 'exportedAt', 'kind', 'program', 'unit', 'version', 'workouts']);
+  });
+
+  await test('restoring merges: what is only in this browser stays, and the browser wins on a shared id', async () => {
+    const mine = workout('shared', '2026-11-20', [set(140, 8)]);
+    const here = browser({ [KEY('workouts')]: [mine, workout('mine-only', '2026-11-25')], [KEY('bodyweight')]: [{ date: '2026-11-21', weight: 180, unit: 'lb' }] });
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('shared', '2026-11-20', [set(999, 1)]), workout('file-only', '2026-11-10')],
+      bodyweight: [{ date: '2026-11-21', weight: 200, unit: 'lb' }, { date: '2026-11-01', weight: 185, unit: 'lb' }], program: null, answers: null, unit: 'lb' });
+    const read = here.storage.readBackup(file);
+    assert.equal(read.summary.newWorkouts, 1);
+    assert.equal(read.summary.newWeighIns, 1);
+    const done = await here.storage.restoreBackup(read.backup);
+    assert.deepEqual({ ...done }, { workouts: 1, weighIns: 1, program: false, skipped: 0, deletions: 0 });
+    assert.deepEqual(here.json('workouts').map(saved => saved.id), ['shared', 'mine-only', 'file-only']);
+    assert.deepEqual(here.json('workouts')[0], mine, 'the browser keeps its own copy');
+    assert.deepEqual(p(here.storage.readBodyweight().map(entry => [entry.date, entry.weight])), [['2026-11-01', 185], ['2026-11-21', 180]]);
+    const again = await here.storage.restoreBackup(here.storage.readBackup(file).backup);
+    assert.deepEqual({ ...again }, { workouts: 0, weighIns: 0, program: false, skipped: 0, deletions: 0 }, 'restoring the same file twice adds nothing');
+  });
+
+  await test('the program and unit come from the file only when asked, and never while a workout is unfinished', async () => {
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [], program: PROGRAM, unit: 'kg', bodyweight: [] });
+    const keep = browser({ [KEY('program')]: { id: 'mine', name: 'Mine', days: [] } });
+    await keep.storage.restoreBackup(keep.storage.readBackup(file).backup);
+    assert.equal(keep.json('program').id, 'mine');
+    assert.equal(keep.storage.readUnit(), 'lb');
+
+    const busy = browser({ [KEY('program')]: { id: 'mine', name: 'Mine', days: [] }, [KEY('draft')]: workout('d', '2026-11-28') });
+    assert.equal(busy.storage.hasDraft(), true);
+    await assert.rejects(busy.storage.restoreBackup(busy.storage.readBackup(file).backup, { useProgram: true }), /unfinished-workout/);
+    assert.equal(busy.json('program').id, 'mine', 'nothing is changed');
+  });
+
+  await test('answers merge, and the browser\'s answer about a workout stands', async () => {
+    const here = browser({ [KEY('answers')]: { confirmed: ['x'], setAside: [], oldWarmups: { squat: false }, stallReset: { bench: 'w1' } } });
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('a', '2026-11-20')], program: null, unit: null, bodyweight: [],
+      answers: { confirmed: ['y'], setAside: ['x', 'z'], oldWarmups: { squat: true, press: false }, stallReset: { bench: 'w0', row: 'w2' } } });
+    await here.storage.restoreBackup(here.storage.readBackup(file).backup);
+    const merged = here.json('answers');
+    assert.deepEqual(merged.confirmed, ['x', 'y']);
+    assert.deepEqual(merged.setAside, ['z'], 'x stays confirmed: this browser answered it');
+    assert.deepEqual(merged.oldWarmups, { squat: false, press: false });
+    assert.deepEqual(merged.stallReset, { bench: 'w1', row: 'w2' });
+    assert.deepEqual(JSON.parse(JSON.stringify(here.storage.readAnswers())), { confirmed: ['x', 'y'], setAside: ['z'], oldWarmups: { squat: false, press: false }, stallReset: { bench: 'w1', row: 'w2' } });
+  });
+
+  await test('a restore that runs out of space changes nothing', async () => {
+    const here = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')], [KEY('answers')]: { confirmed: ['a'] } });
+    const before = new Map(here.data);
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('b', '2026-11-21')], program: PROGRAM, unit: 'kg',
+      bodyweight: [{ date: '2026-11-21', weight: 180, unit: 'lb' }], answers: { confirmed: ['b'] } });
+    here.control.failOn = KEY('program');
+    await assert.rejects(here.storage.restoreBackup(here.storage.readBackup(file).backup, { useProgram: true }), /QuotaExceeded/);
+    assert.deepEqual([...here.data], [...before]);
+  });
+
+  await test('a file that isn\'t a usable backup is turned away with a reason', () => {
+    const { storage } = browser();
+    const reason = text => { const read = storage.readBackup(text); assert.equal(read.ok, false); return read.error; };
+    assert.match(reason(''), /empty/);
+    assert.match(reason('{not json'), /isn't a backup/);
+    assert.match(reason(JSON.stringify({ app: 'something-else', kind: 'backup', version: 1 })), /isn't a backup/);
+    assert.match(reason(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [workout('a', '2026-11-20')] })), /newer version/);
+    assert.match(reason(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [] })), /nothing in it/);
+    const junk = [{ id: 'bad-date', date: '2026-02-30', exercises: [] }, { date: '2026-11-20', exercises: [] }, workout('no-sets', '2026-11-20', [set('x', 8)]),
+      { id: 'bad-exercise', date: '2026-11-20', exercises: [{ exerciseId: 'Not An Id', sets: [set(100, 5)] }] }, workout('good', '2026-11-20'), workout('good', '2026-11-21')];
+    const read = storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: junk }));
+    assert.equal(read.ok, true);
+    assert.deepEqual(p(read.backup.workouts.map(saved => saved.id)), ['good'], 'only readable workouts, and one per id');
+    assert.equal(read.backup.workouts[0].date, '2026-11-20');
+  });
+
+  await test('body weight: one weigh-in per date, checked, and deletable', async () => {
+    const { storage, json } = browser();
+    assert.deepEqual([...storage.readBodyweight()], []);
+    await storage.saveBodyweight({ date: '2026-11-27', weight: 181.25, unit: 'lb' });
+    await storage.saveBodyweight({ date: '2026-11-20', weight: '182', unit: 'lb' });
+    await storage.saveBodyweight({ date: '2026-11-27', weight: 180.5, unit: 'lb' });
+    assert.deepEqual(JSON.parse(JSON.stringify(storage.readBodyweight())), [{ date: '2026-11-20', weight: 182, unit: 'lb' }, { date: '2026-11-27', weight: 180.5, unit: 'lb' }]);
+    assert.equal((await storage.saveBodyweight({ date: '2026-11-26', weight: 81.26, unit: 'kg' })).weight, 81.3, 'kept to one decimal');
+    for (const bad of [{ date: '2026-11-27', weight: 0, unit: 'lb' }, { date: '2026-11-27', weight: -5, unit: 'lb' }, { date: '2026-11-27', weight: 1500, unit: 'lb' },
+      { date: '2026-11-27', weight: 1499.99, unit: 'lb' }, { date: '2026-11-27', weight: 0.04, unit: 'lb' },
+      { date: '2026-11-27', weight: 681, unit: 'kg' }, { date: '2026-13-01', weight: 180, unit: 'lb' }, { date: '2026-02-30', weight: 180, unit: 'lb' },
+      { date: '2026-11-27', weight: 180, unit: 'stone' }, { date: '2026-11-27', weight: NaN, unit: 'lb' }]) {
+      await assert.rejects(storage.saveBodyweight(bad), RangeError, JSON.stringify(bad));
+    }
+    assert.equal(storage.readBodyweight().length, 3, 'nothing refused was saved');
+    await storage.removeBodyweight('2026-11-20');
+    assert.deepEqual(p(storage.readBodyweight().map(entry => entry.date)), ['2026-11-26', '2026-11-27']);
+    assert.equal(json('bodyweight').length, 2);
+  });
+
+  await test('damaged weigh-ins are passed over, never a crash, in storage or in a file', () => {
+    const damaged = '[{"date":"2026-11-20","weight":180,"unit":"lb"},null,{"date":"x"},{"date":"2026-11-21","weight":"lots","unit":"lb"},' +
+      '{"date":"2026-13-01","weight":180,"unit":"lb"},{"date":"2026-11-22","weight":1499.99,"unit":"lb"}]';
+    const { storage } = browser({ [KEY('bodyweight')]: damaged, [KEY('workouts')]: [workout('a', '2026-11-20')] });
+    assert.deepEqual(p(storage.readBodyweight().map(entry => entry.date)), ['2026-11-20']);
+    assert.deepEqual([...browser({ [KEY('bodyweight')]: '{broken' }).storage.readBodyweight()], []);
+    // A backup can still be made, and a file holding the same can still be read.
+    const exported = storage.exportAll();
+    assert.equal(exported.bodyweight.length, 1);
+    const read = browser().storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [], bodyweight: JSON.parse(damaged) }));
+    assert.equal(read.ok, true);
+    assert.equal(read.summary.weighIns, 1);
+  });
+
+  await test('a file workout with an id this app would never make is left out', () => {
+    const { storage } = browser();
+    const ids = ['\ud800', 'has space', 'a/b', '', 'x'.repeat(201), '8f0c2a1e-1b2c-4d5e-9f00-123456789abc', 'sample-3', 'lq2x9a-0k3j4h'];
+    const read = storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: ids.map((id, i) => workout(id, `2026-11-${String(i + 1).padStart(2, '0')}`)) }));
+    assert.deepEqual(p(read.backup.workouts.map(saved => saved.id)), ['8f0c2a1e-1b2c-4d5e-9f00-123456789abc', 'sample-3', 'lq2x9a-0k3j4h']);
+  });
+
+  await test('a restore never adds a workout with the unfinished workout\'s id', async () => {
+    const here = browser({ [KEY('draft')]: workout('open', '2026-11-28', [set(135, 8), set(135, 8)]) });
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('open', '2026-11-28'), workout('other', '2026-11-27')] });
+    const read = here.storage.readBackup(file);
+    assert.equal(read.summary.newWorkouts, 1);
+    const done = await here.storage.restoreBackup(read.backup);
+    assert.equal(done.workouts, 1);
+    assert.deepEqual(here.json('workouts').map(saved => saved.id), ['other']);
+    assert.equal(here.json('draft').exercises[0].sets.length, 2, 'the draft is untouched');
+    // A draft the logger can't read holds nothing back.
+    const damaged = browser({ [KEY('draft')]: '{"id":"open"}' });
+    assert.equal((await damaged.storage.restoreBackup(damaged.storage.readBackup(file).backup)).workouts, 2);
+  });
+
+  await test('a file that answers both ways about one workout gives neither answer', async () => {
+    const here = browser();
+    await here.storage.restoreBackup(here.storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('a', '2026-11-20')],
+      answers: { confirmed: ['shared', 'yes'], setAside: ['shared', 'no'] } })).backup);
+    assert.deepEqual(here.json('answers').confirmed, ['yes']);
+    assert.deepEqual(here.json('answers').setAside, ['no']);
+  });
+
+  await test('commit still saves the draft with the program all or nothing', async () => {
+    const here = browser({ [KEY('program')]: PROGRAM, [KEY('draft')]: workout('d', '2026-11-28') });
+    const previous = here.get('draft');
+    here.control.failOn = KEY('draft');
+    await assert.rejects(here.storage.commit(previous, () => ({ draft: workout('d', '2026-11-28', [set(150, 5)]), program: { ...PROGRAM, name: 'Changed' } })), /QuotaExceeded/);
+    assert.equal(here.json('program').name, 'Push Pull Legs');
+    assert.equal(here.get('draft'), previous);
+    const snapshot = await here.storage.commit(previous, () => ({ draft: workout('d', '2026-11-28', [set(150, 5)]), program: { ...PROGRAM, name: 'Changed' } }));
+    assert.equal(here.json('program').name, 'Changed');
+    assert.equal(here.get('draft'), snapshot);
+  });
+
+  await test('edit a finished workout: sets and note change, everything else is kept, the typo answer is dropped', async () => {
+    const old = { ...workout('a', '2026-11-20', [set(95, 10, { warmup: true }), set(315, 8, { rir: 1 }), set(225, 8, { rir: 1 })]),
+      programId: 'p1', programDayId: 'legs-a', programDate: '2026-11-20', finishedAt: '2026-11-20T18:00:00.000Z', format: 2, note: 'hotel gym',
+      exercises: [{ exerciseId: 'barbell-back-squat', repRange: [6, 8], plannedSets: 2, sets: [set(95, 10, { warmup: true }), set(315, 8, { rir: 1 }), set(225, 8, { rir: 1 })] },
+        { exerciseId: 'leg-press', sets: [set(400, 10, { rir: 2 })] }] };
+    const here = browser({ [KEY('workouts')]: [old, workout('b', '2026-11-22')],
+      [KEY('answers')]: { confirmed: ['b'], setAside: ['a'], oldWarmups: { 'leg-press': false }, stallReset: { squat: 'a', bench: 'b' } } });
+    const saved = await here.storage.updateWorkout('a', { exercises: [{ exerciseId: 'barbell-back-squat',
+      sets: [set(95, 10, { warmup: true }), set(225, 8, { rir: 1 }), set(225, 8, { rir: 2 }), set(225, 7, { rir: 0 })] },
+      { exerciseId: 'leg-press', sets: [set(400, 10, { rir: 2 })] }], note: '  fixed the 315  ' },
+      new Date('2026-11-28T09:00:00Z'));
+    const [after, other] = here.json('workouts');
+    assert.deepEqual(after, p(saved));
+    assert.deepEqual(after.exercises[0].sets.map(s => s.weight), [95, 225, 225, 225], 'a set can be changed and one added');
+    assert.deepEqual([after.exercises[0].repRange, after.exercises[0].plannedSets], [[6, 8], 2], 'the exercise keeps its plan fields');
+    assert.deepEqual(after.exercises[1], old.exercises[1], 'an exercise not edited is left as it was');
+    assert.deepEqual([after.id, after.date, after.name, after.programId, after.programDayId, after.programDate, after.finishedAt, after.format],
+      ['a', '2026-11-20', 'Legs', 'p1', 'legs-a', '2026-11-20', '2026-11-20T18:00:00.000Z', 2]);
+    assert.equal(after.note, 'fixed the 315');
+    assert.equal(after.editedAt, '2026-11-28T09:00:00.000Z');
+    assert.deepEqual(other, workout('b', '2026-11-22'), 'another workout is untouched');
+    assert.deepEqual(here.json('answers'), { confirmed: ['b'], setAside: [], oldWarmups: { 'leg-press': false }, stallReset: { bench: 'b' } },
+      'the answers about it go, so the typo question is judged again on the new numbers');
+
+    await here.storage.updateWorkout('a', { exercises: [{ exerciseId: 'barbell-back-squat', sets: after.exercises[0].sets }, { exerciseId: 'leg-press', sets: [] }], note: '' });
+    const twice = here.json('workouts')[0];
+    assert.deepEqual(twice.exercises.map(e => e.exerciseId), ['barbell-back-squat'], 'an exercise left with no sets is dropped');
+    assert.equal('note' in twice, false, 'an emptied note is removed');
+  });
+
+  await test('an edit that can\'t be saved is refused whole', async () => {
+    const legacy = workout('old', '2026-10-01', [set(135, 8), set(135, 7)]);   // saved before ratings were required
+    const here = browser({ [KEY('workouts')]: [workout('a', '2026-11-20', [set(135, 8, { rir: 1 })]), legacy], [KEY('answers')]: { setAside: ['a'] } });
+    const before = new Map(here.data);
+    const squat = sets => ({ exercises: [{ exerciseId: 'barbell-back-squat', sets }] });
+    await assert.rejects(here.storage.updateWorkout('a', squat([])), /no-sets/, 'nothing left: delete it instead');
+    await assert.rejects(here.storage.updateWorkout('a', squat([set(140, 8)])), /bad-set/, 'a working set needs its rating');
+    await assert.rejects(here.storage.updateWorkout('a', squat([set(140, 8, { rir: 7 })])), /bad-set/);
+    await assert.rejects(here.storage.updateWorkout('a', squat([set(-5, 8, { rir: 1 })])), /bad-set/);
+    await assert.rejects(here.storage.updateWorkout('a', squat([set(140, 0, { rir: 1 })])), /bad-set/);
+    await assert.rejects(here.storage.updateWorkout('a', squat([{ weight: 140, unit: 'stone', reps: 8, rir: 1 }])), /bad-set/);
+    await assert.rejects(here.storage.updateWorkout('missing', squat([set(140, 8, { rir: 1 })])), /not-found/);
+    here.control.failOn = KEY('answers');
+    await assert.rejects(here.storage.updateWorkout('a', squat([set(140, 8, { rir: 1 })])), /QuotaExceeded/);
+    assert.deepEqual([...here.data], [...before], 'and a write that fails leaves everything as it was');
+
+    // An old set with no rating may stay as it was. A changed one needs a rating.
+    await here.storage.updateWorkout('old', squat([set(135, 7), set(135, 8)]));
+    assert.deepEqual(here.json('workouts')[1].exercises[0].sets, [set(135, 7), set(135, 8)], 'reordered, still unrated');
+    await assert.rejects(here.storage.updateWorkout('old', squat([set(135, 8), set(135, 8)])), /bad-set/, 'one unrated set can\'t stand for two');
+    await assert.rejects(here.storage.updateWorkout('old', squat([set(140, 7), set(135, 8)])), /bad-set/, 'a changed weight needs a rating');
+  });
+
+  await test('delete a finished workout: it goes with its answers, and a restore doesn\'t bring it back', async () => {
+    const a = workout('a', '2026-11-20');
+    const b = { ...workout('b', '2026-11-22'), programDayId: 'legs-a' };
+    const first = browser({ [KEY('workouts')]: [a, b], [KEY('answers')]: { confirmed: ['b'], setAside: ['a'], stallReset: { squat: 'b' } } });
+    const file = JSON.stringify(first.storage.exportAll());   // made before the delete, as an old backup would be
+    assert.equal(await first.storage.deleteWorkout('b'), true);
+    assert.deepEqual(first.json('workouts'), [a]);
+    assert.deepEqual(first.json('answers'), { confirmed: [], setAside: ['a'], stallReset: {} });
+    assert.deepEqual(first.json('deleted'), ['b']);
+    assert.equal(await first.storage.deleteWorkout('b'), false, 'deleting it again does nothing');
+    assert.equal(await first.storage.deleteWorkout('nope'), false);
+
+    const read = first.storage.readBackup(file);
+    assert.deepEqual([read.summary.newWorkouts, read.summary.skipped], [0, 1]);
+    const done = await first.storage.restoreBackup(read.backup);
+    assert.deepEqual({ ...done }, { workouts: 0, weighIns: 0, program: false, skipped: 1, deletions: 0 });
+    assert.deepEqual(first.json('workouts'), [a], 'the old backup does not bring it back');
+
+    // A backup made after the delete carries the list, so another browser skips it too and remembers it.
+    const later = JSON.stringify(first.storage.exportAll());
+    assert.deepEqual(JSON.parse(later).deleted, ['b']);
+    const second = browser();
+    const restored = await second.storage.restoreBackup(second.storage.readBackup(later).backup);
+    assert.equal(restored.skipped, 0, 'the file no longer holds it');
+    assert.deepEqual(second.json('deleted'), ['b']);
+    const third = await second.storage.restoreBackup(second.storage.readBackup(file).backup);
+    assert.deepEqual([third.workouts, third.skipped], [0, 1], 'and the older file can\'t bring it back there either');
+
+    // A browser that still has it keeps it: a restore never deletes.
+    const keeper = browser({ [KEY('workouts')]: [b] });
+    await keeper.storage.restoreBackup(keeper.storage.readBackup(later).backup);
+    assert.deepEqual(keeper.json('workouts').map(w => w.id), ['b', 'a']);
+
+    // A delete that can't be written changes nothing.
+    const full = browser({ [KEY('workouts')]: [a, b], [KEY('answers')]: { setAside: ['b'] } });
+    const before = new Map(full.data);
+    full.control.failOn = KEY('deleted');
+    await assert.rejects(full.storage.deleteWorkout('b'), /QuotaExceeded/);
+    assert.deepEqual([...full.data], [...before]);
+    // A damaged deleted list is read as none.
+    assert.deepEqual(p(browser({ [KEY('deleted')]: '{oops' }).storage.readDeleted()), []);
+    assert.deepEqual(p(browser({ [KEY('deleted')]: ['x', 3, null, 'x', ''] }).storage.readDeleted()), ['x']);
+  });
+
+  await test('review pass 1: an edit can\'t undo another tab\'s, and is matched by place', async () => {
+    const twice = { id: 'r', date: '2026-10-01', name: 'Restored', exercises: [
+      { exerciseId: 'barbell-back-squat', sets: [set(100, 8, { rir: 1 })] }, { exerciseId: 'barbell-back-squat', sets: [set(120, 6, { rir: 1 })] }] };
+    const legacy = { id: 'l', date: '2026-09-01', exercises: [{ exerciseId: 'barbell-back-squat', sets: [{ weight: '100', reps: '8' }] }] };
+    const here = browser({ [KEY('workouts')]: [twice, legacy] });
+    const shown = id => p(here.storage.readWorkouts().find(w => w.id === id));
+    const opened = shown('r');
+    const keep = { exercises: opened.exercises.map(e => ({ exerciseId: e.exerciseId, sets: e.sets })), opened };
+    await here.storage.updateWorkout('r', { ...keep, note: 'same sets' });
+    assert.deepEqual(here.json('workouts')[0].exercises.map(e => e.sets[0].weight), [100, 120], 'an exercise logged twice keeps both entries');
+
+    // The editor opened before another tab's edit: its save is refused, not laid over the other one.
+    const stale = shown('r');
+    await here.storage.updateWorkout('r', { exercises: [{ exerciseId: 'barbell-back-squat', sets: [set(110, 8, { rir: 1 })] }, { exerciseId: 'barbell-back-squat', sets: [set(120, 6, { rir: 1 })] }], opened: stale });
+    await assert.rejects(here.storage.updateWorkout('r', { exercises: stale.exercises.map(e => ({ exerciseId: e.exerciseId, sets: e.sets })), note: 'note only', opened: stale }), /changed/);
+    assert.equal(here.json('workouts')[0].exercises[0].sets[0].weight, 110, 'the other tab\'s fix stands');
+    await assert.rejects(here.storage.updateWorkout('r', { exercises: [{ exerciseId: 'barbell-back-squat', sets: [set(1, 1, { rir: 1 })] }] }), /changed/, 'one entry for each exercise shown');
+
+    // A legacy set as the app reads it (100 lb, no rating) may stay unrated in a note-only edit.
+    const old = shown('l');
+    assert.deepEqual(old.exercises[0].sets, [{ weight: 100, unit: 'lb', reps: 8 }]);
+    await here.storage.updateWorkout('l', { exercises: [{ exerciseId: 'barbell-back-squat', sets: old.exercises[0].sets }], note: 'old one', opened: old });
+    assert.deepEqual(here.json('workouts')[1].exercises[0].sets, [{ weight: 100, unit: 'lb', reps: 8 }]);
+  });
+
+  await test('review pass 1: restores and deletions', async () => {
+    const a = workout('a', '2026-11-20', [set(315, 8, { rir: 1 })]);
+    const first = browser({ [KEY('workouts')]: [a, workout('b', '2026-11-21')], [KEY('answers')]: { confirmed: [], setAside: ['a'], stallReset: { squat: 'a' } } });
+    const old = JSON.stringify(first.storage.exportAll());
+    const opened = p(first.storage.readWorkouts()[0]);
+    await first.storage.updateWorkout('a', { exercises: [{ exerciseId: 'barbell-back-squat', sets: [set(225, 8, { rir: 1 })] }], opened });
+    await first.storage.restoreBackup(first.storage.readBackup(old).backup);
+    assert.deepEqual([first.json('answers').setAside, first.json('answers').stallReset], [[], {}], 'an old file\'s answers about numbers since fixed stay out');
+    // A file that leaves the workout out can't vouch for its answers either.
+    const partial = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('c', '2026-11-25')], program: null, unit: null, bodyweight: [],
+      answers: { confirmed: [], setAside: ['a', 'elsewhere'], stallReset: { squat: 'a' } } });
+    await first.storage.restoreBackup(first.storage.readBackup(partial).backup);
+    assert.deepEqual([first.json('answers').setAside, first.json('answers').stallReset], [['elsewhere'], {}], 'an answer about a workout not here is kept for when it arrives');
+
+    // A backup holding only a deletion can be restored, and keeps an older file from bringing the workout back.
+    const two = browser({ [KEY('workouts')]: [workout('x', '2026-11-20')] });
+    const before = JSON.stringify(two.storage.exportAll());
+    await two.storage.deleteWorkout('x');
+    const after = JSON.stringify(two.storage.exportAll());
+    const other = browser();
+    const read = other.storage.readBackup(after);
+    assert.equal(read.ok, true, 'only deletions is still something to restore');
+    const done = await other.storage.restoreBackup(read.backup);
+    assert.equal(done.deletions, 1);
+    assert.deepEqual((await other.storage.restoreBackup(other.storage.readBackup(before).backup)).workouts, 0);
+    assert.deepEqual(other.json('workouts'), null, 'the older file brings nothing back');
+
+    // A delete saves the program change it is handed, in the same write.
+    // It sees the workouts as the agenda does: one with no set the app can read takes no turn there, so isn't counted.
+    const ghost = { id: 'ghost', date: '2026-11-01', exercises: [{ exerciseId: 'barbell-back-squat', sets: [{ weight: 'heavy', reps: 8 }] }] };
+    const prog = browser({ [KEY('workouts')]: [ghost, workout('y', '2026-11-20')], [KEY('program')]: { id: 'p', skipped: [{ dayId: 'd', turn: 1 }] } });
+    let seen = null;
+    await prog.storage.deleteWorkout('y', { reprogram: (program, workouts) => { seen = [program.id, workouts.length]; return { ...program, skipped: [{ dayId: 'd', turn: 0 }] }; } });
+    assert.deepEqual([seen, prog.json('program').skipped[0].turn], [['p', 1], 0]);
+    const unchanged = browser({ [KEY('workouts')]: [workout('z', '2026-11-20')], [KEY('program')]: PROGRAM });
+    await unchanged.storage.deleteWorkout('z', { reprogram: () => null });
+    assert.deepEqual(unchanged.json('program'), PROGRAM);
+  });
+
+  await test('the coach: its switch and log stay out of the backup, and a full browser never blocks a save', async () => {
+    const b = browser();
+    assert.deepEqual(p(b.storage.readCoach()), { on: false, declined: {} }, 'off by default');
+    assert.equal(b.storage.setCoach(true), true);
+    assert.equal(b.storage.declineCoach('lateral-raise', 'raise-range', 'w5'), true);
+    assert.equal(b.storage.declineCoach('lateral-raise', 'nonsense', 'w5'), false, 'only the coach\'s own questions');
+    assert.deepEqual(p(b.storage.readCoach()), { on: true, declined: { 'lateral-raise': { 'raise-range': 'w5' } } });
+    // The log: new records, then what you did added to one. The newest 500 are kept.
+    assert.equal(b.storage.logCoach([{ id: 'r1', row: 9 }, { id: 'r2', row: 10 }]), true);
+    assert.equal(b.storage.logCoach([], { r1: { actions: [{ chose: 'rule' }] } }), true);
+    assert.deepEqual(p(b.storage.readCoachLog()), [{ id: 'r1', row: 9, actions: [{ chose: 'rule' }] }, { id: 'r2', row: 10 }]);
+    b.storage.logCoach(Array.from({ length: 600 }, (_, i) => ({ id: 'n' + i })));
+    const log = b.storage.readCoachLog();
+    assert.deepEqual([log.length, log[0].id, log[499].id], [500, 'n100', 'n599']);
+    // A backup holds neither, and a restore leaves them alone.
+    await b.storage.saveBodyweight({ date: '2026-11-20', weight: 80, unit: 'kg' });
+    const file = JSON.stringify(b.storage.exportAll());
+    assert.ok(!/coach|n599/.test(file), 'no coach data in the backup');
+    // Full storage: every coach save gives false and throws nothing, and the workout saves around it still work.
+    b.control.failOn = KEY('coach-log');
+    assert.equal(b.storage.logCoach([{ id: 'x' }]), false);
+    b.control.failOn = KEY('coach');
+    assert.equal(b.storage.setCoach(false), false);
+    b.control.failOn = KEY('coach');
+    assert.equal(b.storage.declineCoach('lateral-raise', 'swap', 'w6'), false);
+    assert.equal(b.storage.readCoach().on, true, 'nothing half-written');
+    // A workout comes before the log: a draft or a finish that doesn't fit drops the oldest half, then the rest.
+    const records = n => Array.from({ length: n }, (_, i) => ({ id: 'r' + i }));
+    const roomy = browser({ [KEY('coach-log')]: records(10) });
+    const logSize = () => roomy.data.has(KEY('coach-log')) ? JSON.parse(roomy.get('coach-log')).length : null;
+    roomy.control.full = (key, data) => key === KEY('draft') && data.has(KEY('coach-log')) && JSON.parse(data.get(KEY('coach-log'))).length > 5;
+    const snapshot = await roomy.storage.saveDraft({ id: 'd', date: '2026-11-28', exercises: [] }, null);
+    assert.deepEqual([logSize(), roomy.storage.readCoachLog()[0].id], [5, 'r5'], 'the oldest half went, and the draft was saved');
+    roomy.control.full = (key, data) => key === KEY('workouts') && data.has(KEY('coach-log'));
+    await roomy.storage.finish({ id: 'd', date: '2026-11-28', exercises: [] }, snapshot);
+    assert.deepEqual([logSize(), roomy.json('workouts').length, roomy.get('draft')], [null, 1, undefined], 'then the whole log, and the workout is finished');
+    // A change refused for another reason, or a browser full even without the log, leaves the log alone.
+    const kept = browser({ [KEY('coach-log')]: records(4), [KEY('draft')]: '"x"' });
+    await assert.rejects(kept.storage.commit('"x"', () => { throw new Error('refused'); }), /refused/);
+    kept.control.full = key => key === KEY('draft');
+    await assert.rejects(kept.storage.saveDraft({ id: 'e' }, '"x"'), /Quota/);
+    assert.equal(kept.storage.readCoachLog().length, 0, 'a browser still full after both tries keeps nothing of the log');
+    const other = browser({ [KEY('coach-log')]: records(4), [KEY('draft')]: '"x"' });
+    other.control.failOn = KEY('program');
+    let made = 0;
+    await other.storage.commit('"x"', () => { made++; return { draft: { id: 'f' }, program: PROGRAM }; });
+    assert.deepEqual([other.storage.readCoachLog().length, other.json('draft').id, other.json('program').id, made], [2, 'f', 'p1', 1],
+      'one failed write: half the log made room, the retry wrote both, and the change was made once');
+    // Broken coach data reads as off, with an empty log.
+    const broken = browser({ [KEY('coach')]: '{oops', [KEY('coach-log')]: '{"not":"a list"}' });
+    assert.deepEqual([broken.storage.readCoach().on, broken.storage.readCoachLog().length], [false, 0]);
+    assert.equal(b.storage.coachLogName(new Date(2026, 10, 8)), 'workout-coach-log-2026-11-08.json');
+  });
+
+  await test('the backup file name carries the date', () => {
+    assert.equal(browser().storage.backupName(new Date(2026, 10, 8)), 'workout-optimizer-backup-2026-11-08.json');
+  });
+
+  console.log(`PASS: ${passed.length} backup and body-weight tests`);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

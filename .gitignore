@@ -1,0 +1,23 @@
+# Copies of the code as Obsidian notes. The files in this folder are the source.
+Workout App Reference/
+
+# A coach key or local settings must never be committed.
+.env
+*.key
+.claude/settings.local.json
+
+# Image masters (about 430 MB, including older versions no page uses). The app serves the WebP copies
+# that tools/make-images.cjs makes from them (2026-12-01). The masters stay on this computer only.
+# The app icons in assets/ stay PNG and are published.
+/*.png
+tools/.make-images-state.json
+
+# A legacy preview page, left out of what is published (Decision - Hosting, 2026-11-28).
+Open Exercise Preview.html
+
+# System and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.obsidian/

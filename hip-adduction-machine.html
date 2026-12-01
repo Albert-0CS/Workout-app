@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Hip Adduction Machine · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:hip-adduction">Hip Adduction</a></li>
+            <li><a href="library.html?tag=muscle-group:adductors" aria-label="Adductors, primary muscle group">Adductors</a></li>
+
+          </ul>
+          <h1 id="exercise-name">Hip Adduction Machine</h1>
+          <p class="intro">Start with the pads against the inside of your thighs. Bring your knees toward each other, then open your legs slowly to the starting width.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.942724; --movement-content: 0.978328; --movement-bottom: 0.993034;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 39.5%; --action-y: 52.5%">
+              <figcaption class="movement-action">Hip Adduction</figcaption>
+              <img src="hip-adduction-machine-movement.webp" width="1218" height="1292" alt="Front view of a seated hip adduction machine. The inner-thigh muscles are highlighted in amber.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="39.5,52.5" data-muscle="Adductors" data-role="Primary" aria-label="Adductors, primary" aria-pressed="false" style="--area: inset(50% 57% 45% 36%); --touch-area: inset(45.27% 52.83% 40.27% 31.83%); --tip-y: 52.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="50,54.5" data-muscle="Adductors" data-role="Primary" aria-label="Adductors, primary" aria-pressed="false" style="--area: inset(50% 46% 41% 46%); --touch-area: inset(47.27% 42.33% 38.27% 42.33%); --tip-y: 54.5%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Adductors","Primary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Set a starting width you can control without leaning forward.</li>
+          <li>Keep your feet supported and sit against the backrest.</li>
+          <li>Ease back into the open position before starting the next rep.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

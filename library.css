@@ -1,0 +1,134 @@
+.library { padding-block-start: clamp(24px, 4vw, 44px); }
+.library-heading h1 { text-wrap: wrap; }
+
+.library-controls {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-6) var(--space-2);
+}
+.library-discovery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 216px);
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.library-discovery:has([data-library-equipment][hidden]) { grid-template-columns: minmax(0, 1fr); }
+.library-field { display: grid; min-width: 0; gap: var(--space-1); }
+.library-field label { font-size: var(--font-label); font-weight: 650; }
+.library-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.library-field :is(input, select):hover { border-color: var(--primary-border); }
+.library-field select { cursor: pointer; }
+.library-toolbar, .library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.library-toolbar { min-height: 44px; justify-content: space-between; }
+.library-actions:not(:has(button:not([hidden]))) { display: none; }
+.result-count { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
+.result-count:empty { display: none; }
+
+.library-path { min-width: 0; font-size: var(--font-label); }
+.library-path ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.library-path li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.library-path :is(a, [aria-current]) { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.library-path a { color: var(--primary); text-underline-offset: .2em; }
+.library-path a:hover { color: var(--primary-hover); }
+.library-path [aria-current] { font-weight: 650; }
+.library-path li:has(.path-divider) [aria-current] { color: var(--primary); }
+.path-divider { color: var(--muted); }
+
+.library-layout { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: var(--space-8); }
+.library-filters { align-self: start; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+/* Sidebar tags identify body sections. Result tags identify muscle roles. */
+.library-filters .lower-body-tags { --tag-color: var(--lower-body); }
+.library-filters .upper-body-tags { --tag-color: var(--upper-body); }
+.library-filters .arms-tags { --tag-color: var(--arms); }
+.library-filters .core-tags { --tag-color: var(--core); }
+.library-filters h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: var(--font-label);
+  font-weight: 650;
+}
+.library-filters h2::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--section-color); }
+#lower-body-filters { --section-color: var(--lower-body); }
+#upper-body-filters { --section-color: var(--upper-body); }
+#arms-filters { --section-color: var(--arms); }
+#core-filters { --section-color: var(--core); }
+#movement-action-filters { --section-color: var(--purple); }
+.library-filters .exercise-tags + h2 { margin-top: var(--space-6); }
+.library-filters .exercise-tags { margin: 0; }
+.library-show-results { width: 100%; margin-top: var(--space-5); }
+
+.library-results { min-width: 0; scroll-margin-top: var(--space-4); }
+.library-empty { max-width: 60ch; padding-block: var(--space-6); color: var(--text-soft); line-height: 1.6; }
+.exercise-results { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.exercise-result {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(118px, 16vw, 172px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 3vw, 32px);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.exercise-result > img {
+  display: block;
+  width: 100%;
+  height: clamp(116px, 14vw, 148px);
+  object-fit: contain;
+}
+.exercise-result--pending:not(:has(> img)) { grid-template-columns: minmax(0, 1fr); }
+.exercise-status { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); }
+.exercise-result-body { min-width: 0; padding-block: var(--space-1); }
+.exercise-result h2 {
+  font-size: clamp(1.125rem, 2.5vw, 1.4rem);
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.exercise-result-link { text-decoration: none; }
+.exercise-result-link::after { content: ''; position: absolute; inset: 0; }
+.exercise-result:has(.exercise-result-link:hover) { background: var(--surface-raised); }
+.exercise-result-link:hover { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .15em; }
+.exercise-result-link:focus-visible { outline: none; }
+.exercise-result-link:focus-visible::after { border-radius: var(--radius-lg); outline: 2px solid var(--primary); outline-offset: -2px; }
+.exercise-result-link span { margin-inline-start: .15em; color: var(--primary); }
+.exercise-result .exercise-tags { gap: var(--space-2); margin-bottom: var(--space-2); }
+.exercise-result .exercise-tags a { position: relative; z-index: 1; }
+
+@media (max-width: 650px) {
+  .library-controls { margin-block-start: var(--space-4); }
+  .library-discovery { grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr); gap: var(--space-2); }
+  .library-field :is(input, select) { padding-inline: var(--space-2); }
+  .library-actions .button { padding-inline: var(--space-2); }
+  .library-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .exercise-result { grid-template-columns: clamp(68px, 20vw, 106px) minmax(0, 1fr); padding-inline: var(--space-2); }
+  .exercise-result > img { height: clamp(108px, 26vw, 128px); }
+  .exercise-result .exercise-tags { gap: var(--space-1); }
+}

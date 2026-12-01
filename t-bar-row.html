@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>T-Bar Row · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:scapular-retraction">Scapular Retraction</a></li>
+            <li><a href="library.html?tag=muscle-group:lats" aria-label="Lats, primary muscle group">Lats</a></li>
+            <li><a href="library.html?tag=muscle-group:biceps" data-muscle-role="secondary" aria-label="Biceps, secondary muscle group. Browse exercises that primarily target Biceps.">Biceps</a></li>
+            <li><a href="library.html?tag=muscle-group:upper-back" data-muscle-role="secondary" aria-label="Upper Back, secondary muscle group. Browse exercises that primarily target Upper Back.">Upper Back</a></li>
+          </ul>
+          <h1 id="exercise-name">T-Bar Row</h1>
+          <p class="intro">Straddle the bar and hinge forward with a slight bend in your knees. Pull the handle toward your torso, then straighten your arms with control.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.98654; --movement-content: 0.957245; --movement-bottom: 0.97308;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 58%; --action-y: 26.5%">
+              <figcaption class="movement-action">Scapular Retraction</figcaption>
+              <img src="t-bar-row-movement.webp" width="1246" height="1263" alt="T-Bar Row movement with primary muscles in amber and secondary muscles in cyan.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="58.00,26.50" data-muscle="Lats" data-role="Primary" aria-label="Lats, primary" aria-pressed="false" style="--area: inset(17% 35% 64% 51%); --touch-area: inset(17% 34.36% 64% 50.36%); --tip-y: 26.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="72.00,26.00" data-muscle="Biceps" data-role="Secondary" aria-label="Biceps, secondary" aria-pressed="false" style="--area: inset(23% 23% 71% 67%); --touch-area: inset(18.46% 20.36% 66.46% 64.36%); --tip-y: 26%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="68.00,15.00" data-muscle="Traps" data-role="Secondary" aria-label="Traps, secondary" aria-pressed="false" style="--area: inset(11% 23% 81% 59%); --touch-area: inset(7.46% 23% 77.46% 59%); --tip-y: 15%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Lats","Primary"],["Biceps","Secondary"],["Traps","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Keep a slight bend in your knees; do not lock them.</li>
+          <li>Pull the weight toward your navel to engage the lats.</li>
+          <li>Avoid excessive upper-back rounding.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

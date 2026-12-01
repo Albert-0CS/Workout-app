@@ -1,0 +1,676 @@
+{
+  "snapshotDate": "2026-11-21",
+  "fileCount": 133,
+  "hashAlgorithm": "SHA-256",
+  "excludes": [
+    "handoff/FILE_MANIFEST.json",
+    "handoff-packages/"
+  ],
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 2457,
+      "sha256": "235955b2c41234777d541fe6e53b81cd3b1a88fdfe574ddb545f960397555b2c"
+    },
+    {
+      "path": "anatomy-model-front.png",
+      "bytes": 1132138,
+      "sha256": "29d6bc792d92ced07e0bcad5c5391fb79f7c8799ebfc5f9c56e47102035506a5"
+    },
+    {
+      "path": "anatomy-rotation-preview.html",
+      "bytes": 15296,
+      "sha256": "c581be540e084d6fdb8d7e2ae426ff017a98b32b7f55c32871a133afc2e80f66"
+    },
+    {
+      "path": "anatomy-rotation.css",
+      "bytes": 3794,
+      "sha256": "ffe82d9c1b9be70174b38d3a698acceefa333fec1e88f38231488cab18e6bfa8"
+    },
+    {
+      "path": "anatomy-rotation.js",
+      "bytes": 3521,
+      "sha256": "a8b44c776402bb69a99ee4c35b3cc4285ec5df2600bb29caacc3c8af0f2c4d58"
+    },
+    {
+      "path": "anatomy-turntable.js",
+      "bytes": 9335,
+      "sha256": "0dae1567939e6e25a82a7a006794a86ef0ac8e81e354fb4b399b7ed6eeb9b3f6"
+    },
+    {
+      "path": "anatomy.js",
+      "bytes": 3520,
+      "sha256": "c9ab41ca71e2fe5bcb97d28baa88ff698e1788429a681fefcf85f029ef564730"
+    },
+    {
+      "path": "barbell-back-squat-movement.png",
+      "bytes": 1145021,
+      "sha256": "d9560c3236e1f35722cf40be041c8450b33b15dfdb4a597b160d0bfa89c293e7"
+    },
+    {
+      "path": "barbell-back-squat.html",
+      "bytes": 6179,
+      "sha256": "6f5fa4b940f3d56af840f63ed006cbc028c4a769c31dca6fe42327c44e835fc3"
+    },
+    {
+      "path": "barbell-curls-movement.png",
+      "bytes": 1641741,
+      "sha256": "75137fb5afffc55bbab6301453c99d838fb37b438b5bb0bfcea0fb48832709a1"
+    },
+    {
+      "path": "barbell-curls.html",
+      "bytes": 5438,
+      "sha256": "14c4d73547c50717617ce6e56013fb8b2d8cd37fde59bf8bf05faf0084acd838"
+    },
+    {
+      "path": "barbell-hip-thrust-back.png",
+      "bytes": 1314548,
+      "sha256": "1fde9b6b2b0ecedcee15bdf8eea3489fed3d84cb5e9120d11b96662aaccd82e9"
+    },
+    {
+      "path": "barbell-hip-thrust-movement.png",
+      "bytes": 928904,
+      "sha256": "8441285af4ccc9366312cf97c2f501b19677ff4501a0c5e948747b081c467e11"
+    },
+    {
+      "path": "barbell-hip-thrust.html",
+      "bytes": 5657,
+      "sha256": "79d210fa7a410c538c4686ef362a26a1f3683042afdd0f23690c445931c7d89c"
+    },
+    {
+      "path": "barbell-shrug-movement.png",
+      "bytes": 1717902,
+      "sha256": "85967ba203fb3f01d71883b806cd9d026bd887b5a4dbc686da5e5f6e673fec2c"
+    },
+    {
+      "path": "barbell-shrug.html",
+      "bytes": 4872,
+      "sha256": "a2f75af90617e64bc5ba4df525c4f146858d1f9d2c80318848c2233e93c3af36"
+    },
+    {
+      "path": "barbell-wrist-curl-movement.png",
+      "bytes": 1525246,
+      "sha256": "3a1a6b75aef91a2d1a9b2cd9765a442587cc87c2ed7290fb01361c58bbc3ae9e"
+    },
+    {
+      "path": "barbell-wrist-curl.html",
+      "bytes": 4572,
+      "sha256": "577847adb9c2aaf43435c02b9b07d11c8c9372e7d91b53923d859dcad88794cd"
+    },
+    {
+      "path": "bent-over-barbell-row-movement.png",
+      "bytes": 886361,
+      "sha256": "d7a5305e4c0cc816a328130879139467c278dfa6f097a7b8645965a8089e2ee9"
+    },
+    {
+      "path": "bent-over-barbell-row.html",
+      "bytes": 6659,
+      "sha256": "d0c6c968c74095387b554edd2d21f317e2c229052d91fb492fd381320e306f9e"
+    },
+    {
+      "path": "cable-crunch-movement.png",
+      "bytes": 1141051,
+      "sha256": "13247bb2dc0e855c31813ce73234f21a7fc02e074ebc6f1f85645fdf8ce9b8b8"
+    },
+    {
+      "path": "cable-crunch.html",
+      "bytes": 4256,
+      "sha256": "b062807c2d5eb92ac7182ec65598383824f4068a626c8ed8514a2435af2ca683"
+    },
+    {
+      "path": "cable-kickbacks-movement.png",
+      "bytes": 1055347,
+      "sha256": "11d45f31aa4faaedf6394ed0be38ec67ce69594b0efbf1920a3edb602abd2d4d"
+    },
+    {
+      "path": "cable-kickbacks.html",
+      "bytes": 4315,
+      "sha256": "be3848c751c03f1789a69fbe1ab764260e3e30933567d8b2be20055472c96191"
+    },
+    {
+      "path": "cable-wood-chop-movement.png",
+      "bytes": 1169235,
+      "sha256": "aee6fd38a65839546dd4c0908e5a43dc81071c08fe22e6394faf90cd012367ae"
+    },
+    {
+      "path": "cable-wood-chop.html",
+      "bytes": 4577,
+      "sha256": "084b676811f4cb308d8a218c88594ce8d454cea54d5a0b2ec2a54ae87e363aa2"
+    },
+    {
+      "path": "calf-raises-movement.png",
+      "bytes": 965489,
+      "sha256": "4347b7a87e455349efb5e145e5e680a321cc693595100b593a54f3af17c59524"
+    },
+    {
+      "path": "calf-raises.html",
+      "bytes": 4486,
+      "sha256": "459ad50005b09c81cc2aa4f2d11404b7f718b09324d9e18778b1d693af5c61bc"
+    },
+    {
+      "path": "chest-supported-machine-row-movement.png",
+      "bytes": 1354763,
+      "sha256": "f3b869b50027fee1fa70410e55b6e8929a0b3549da650f07234d3e102fb64f34"
+    },
+    {
+      "path": "chest-supported-machine-row.html",
+      "bytes": 6520,
+      "sha256": "e13c27dc7d0fb7f5e360c4859c19f72ec2025168d919582f0219f016b9ea00ef"
+    },
+    {
+      "path": "CLAUDE.md",
+      "bytes": 1518,
+      "sha256": "583964eeccb5fbb526d1a43b82e0db8fc1216b7aaf7f41044d2ef45383910ff3"
+    },
+    {
+      "path": "close-grip-bench-press-movement-v2.png",
+      "bytes": 2000189,
+      "sha256": "0edf97cf1dd6421e9754631cf71fec65a24ca803d7d81f19e86deca4863cfabf"
+    },
+    {
+      "path": "close-grip-bench-press-movement.png",
+      "bytes": 2073960,
+      "sha256": "763b64fbe880b76d844618f1cc26fe245b8a8bf4c98d907821bc13b907e09241"
+    },
+    {
+      "path": "close-grip-bench-press.html",
+      "bytes": 5828,
+      "sha256": "0f95f14082570853d62c2d72a50c9f9999d76cc2bac83cac7c173c1af0095a98"
+    },
+    {
+      "path": "deadlift-rotation-front-quarter.png",
+      "bytes": 1061812,
+      "sha256": "d6b67d4db0e6940f5d0cc49b056d9c274a8839e58e95782084d5621b3c5188ba"
+    },
+    {
+      "path": "deadlift-rotation-rear-quarter.png",
+      "bytes": 1060760,
+      "sha256": "2e842184bef2fc15fefed001729d55cfe20e210ca16f5ebdf0a5b4d4fc2ea13d"
+    },
+    {
+      "path": "deadlift-rotation-rear.png",
+      "bytes": 1109967,
+      "sha256": "3dbde2707921a82cccca5ca96ee55541a0f9738ce30122defcd4be22327d6115"
+    },
+    {
+      "path": "deadlift-rotation-side.png",
+      "bytes": 616216,
+      "sha256": "a674bdaddc5a544d6ae39b0b862d271cf56baa0a2bbaf6ec21ec1bc5ec679c76"
+    },
+    {
+      "path": "dumbbell-flyes-movement.png",
+      "bytes": 1761319,
+      "sha256": "7ba6938c965b7290ce1bd889986dc5ad7839d92988067c24ae68fd435c328c8c"
+    },
+    {
+      "path": "dumbbell-flyes.html",
+      "bytes": 4323,
+      "sha256": "6ca4d5612b139347a9fc3625cd3f747d438e767d0223bd3ae741d10e41e26ca1"
+    },
+    {
+      "path": "exercise.js",
+      "bytes": 4257,
+      "sha256": "e25c1df8cb77274bed5c9879037c5cc76d4b5ba8f094ef9658b16eb844fbac3c"
+    },
+    {
+      "path": "face-pulls-movement-v2.png",
+      "bytes": 1116334,
+      "sha256": "1af33f79a2dae767f212c31e5f12efff5a708544c7b8af143357403a551210fb"
+    },
+    {
+      "path": "face-pulls-movement.png",
+      "bytes": 1122214,
+      "sha256": "05275282d11566ea2203772b1e07358a6560b7e88564af7e06d5b06ce7801c05"
+    },
+    {
+      "path": "face-pulls.html",
+      "bytes": 5154,
+      "sha256": "e69a0cb023025b0a5eab1e0d38c0ed487946da406e58384f9f17cd836749cc3a"
+    },
+    {
+      "path": "flat-bench-press-movement.png",
+      "bytes": 1923505,
+      "sha256": "5ba8447b44180821e271cdfb8f60e800f8c4ce697feeb5a9c177c3cd3617eb71"
+    },
+    {
+      "path": "flat-bench-press.html",
+      "bytes": 4915,
+      "sha256": "9bd84980b1ff415b4fe999c3d714c32098ee927de6a993f6a41a9e241ef746ff"
+    },
+    {
+      "path": "hack-squat-movement.png",
+      "bytes": 1645850,
+      "sha256": "60c8f5424c98f7121ef650e7c1385ea6471b628f9ab891f7641c77e0dfa016b5"
+    },
+    {
+      "path": "hack-squat.html",
+      "bytes": 5117,
+      "sha256": "fecd269e1d603fa424695d4965da0bfc36e53e521e5355633783513711eed4c5"
+    },
+    {
+      "path": "handoff/EXERCISE_INVENTORY.json",
+      "bytes": 1452,
+      "sha256": "04b1f4fefa8e68ec625725ee3cf162089bbe8d8a9a719145e65efc621f996ae9"
+    },
+    {
+      "path": "handoff/PROJECT_CONTEXT.md",
+      "bytes": 7547,
+      "sha256": "af5834d0da9d0ada040a77f2fa7083c6c438305a75428e2ec6caf7ddd8663c9e"
+    },
+    {
+      "path": "handoff/START_HERE.md",
+      "bytes": 3357,
+      "sha256": "85bfe4a4ed46fed3e32998343dffd8e9e540d2520031603a35bd01153a634dec"
+    },
+    {
+      "path": "handoff/VALIDATION.md",
+      "bytes": 3391,
+      "sha256": "00663a6c5a447bf3a283197be4b637f0f1809f70259fe38578d9b86b70f7a874"
+    },
+    {
+      "path": "hip-abduction-machine-movement.png",
+      "bytes": 1611741,
+      "sha256": "009c756447e7640d163898e6683b6923f95a987c9269e8e81e28da56a268c387"
+    },
+    {
+      "path": "hip-abduction-machine.html",
+      "bytes": 4646,
+      "sha256": "fe676abc0a262c4043efc43ceb671876237a6a045e7f10e064f924971d856524"
+    },
+    {
+      "path": "hip-adduction-machine-movement.png",
+      "bytes": 1558130,
+      "sha256": "d3992be0e50a29c68a09ce2a2932ac1c4c2f86c7cfc970f5fad1e8147b5ebbab"
+    },
+    {
+      "path": "hip-adduction-machine.html",
+      "bytes": 4676,
+      "sha256": "edcffdc95e3b1d19daecc4d00ee6cc236c8e248dfe97bf11e5f3816f1f9e7237"
+    },
+    {
+      "path": "history.css",
+      "bytes": 6340,
+      "sha256": "8fc0555c3ea50f87964b17d78c4cf102850f48ae9d34d81b89d9406d7d0feef0"
+    },
+    {
+      "path": "history.js",
+      "bytes": 19294,
+      "sha256": "7dc4fc079156e998754130bfc856c1207c2791864c2b0d7d6ccf56a84c546a4b"
+    },
+    {
+      "path": "incline-db-press-movement.png",
+      "bytes": 1330517,
+      "sha256": "abb859dc37e6691dfb78d43174d65b27a72752d6f3c359fde4b54c0b24adecb2"
+    },
+    {
+      "path": "incline-db-press.html",
+      "bytes": 5259,
+      "sha256": "60070fc6fe0f32eec633287ceb478fa6330ede8591e73cf8d53edbd6d2350303"
+    },
+    {
+      "path": "index.html",
+      "bytes": 15384,
+      "sha256": "241c5c84c98da16f31832eb615868e89e7c799ce5cbd8f0a575a6402555b7c66"
+    },
+    {
+      "path": "lat-pulldown-movement-v2.png",
+      "bytes": 1373068,
+      "sha256": "a2f1cbfddd51e188cffdb3d5dd36bee2cda43bd95f5363bf0a11bb2b0adbbc25"
+    },
+    {
+      "path": "lat-pulldown-movement.png",
+      "bytes": 1415461,
+      "sha256": "330c18989da045ac049115050bdf45afafc0112a282f8b3e50460553d6ac7975"
+    },
+    {
+      "path": "lat-pulldown.html",
+      "bytes": 5374,
+      "sha256": "dd539fdbd419b8963246f9df4045951e588fae6d26635a684b456b52a00f504c"
+    },
+    {
+      "path": "lateral-raise-movement.png",
+      "bytes": 848013,
+      "sha256": "6feddb30b371af58b900cd5d909efbaae41de3f8466bd6e0969fcf1c9e0b7514"
+    },
+    {
+      "path": "lateral-raise.html",
+      "bytes": 4570,
+      "sha256": "c218352fad1a3b98521724faa0b7b06ecf1f964a57ed73903ffffdc1418131a3"
+    },
+    {
+      "path": "leg-extension-movement.png",
+      "bytes": 1727534,
+      "sha256": "921fcfa1233225de47e69aa2f8a790011f0724b8d03ca0da2830ffe4fe51d678"
+    },
+    {
+      "path": "leg-extension.html",
+      "bytes": 4281,
+      "sha256": "6eb6f6634de75d403483a046099e1d4e6500a4f2a7612a75c93fba26d724c9cd"
+    },
+    {
+      "path": "leg-press-movement.png",
+      "bytes": 2173236,
+      "sha256": "addb885ed4b9cb287173951324447f59ad8a90f33a1d0df4bb5e6474f5caf496"
+    },
+    {
+      "path": "leg-press.html",
+      "bytes": 4818,
+      "sha256": "8cd8b8a4093175600c24bb0fd5daf2b6900073080cac94dc5d1928c0055f11cc"
+    },
+    {
+      "path": "library.css",
+      "bytes": 2989,
+      "sha256": "f6489084c7c9eb60fe29d8a803309019163785180c10ce8fe96fbbeebb3acd9f"
+    },
+    {
+      "path": "library.html",
+      "bytes": 52267,
+      "sha256": "affbe8c2ecbb26d3b39ee24e96047c804c2cfa1d964eb0c3f09b54a9a0878dea"
+    },
+    {
+      "path": "library.js",
+      "bytes": 5417,
+      "sha256": "d0d14f81ed944fa8e733d01f9f0b611003d665d8cb216b5e3262d79463c35538"
+    },
+    {
+      "path": "lying-leg-curl-movement.png",
+      "bytes": 2002735,
+      "sha256": "3af1511f550f0fb96de4663af918ea012b8e16011c0be80b610a3ef4256abd7b"
+    },
+    {
+      "path": "lying-leg-curl.html",
+      "bytes": 4320,
+      "sha256": "ad4c128d314f509cb28dad34aeaa1cc4b0bdb30d68ccf702f3f00a408d149dc1"
+    },
+    {
+      "path": "machine-chest-press-movement.png",
+      "bytes": 1828002,
+      "sha256": "559b7f5bd661eff0d65244e37fc2e21c5a09a0838326561783e3682040910583"
+    },
+    {
+      "path": "machine-chest-press.html",
+      "bytes": 6104,
+      "sha256": "3b232c7de5141c5eca234430742112b832575b7991ff87e1aa60047f189994ac"
+    },
+    {
+      "path": "machine-high-row-movement.png",
+      "bytes": 1354341,
+      "sha256": "bed4e9546053380df381cdbb3ed543c17d4834361114074b11b121b232ac4411"
+    },
+    {
+      "path": "machine-high-row.html",
+      "bytes": 6508,
+      "sha256": "bd334ad0af898cbe780ab4776dd731b351ca6354fdbc8c8f6df5f1e6ec9353be"
+    },
+    {
+      "path": "machine-preacher-curl-movement.png",
+      "bytes": 1955648,
+      "sha256": "cbc41b3a105c9a8eed4bd543bb9f65c00b58cf7befdf5676c1f6d6cda8d6d80d"
+    },
+    {
+      "path": "machine-preacher-curl.html",
+      "bytes": 5423,
+      "sha256": "0c2e938180511ca89aeb04c66990bd1b5e0dd6dea1caf16d9b1880bc691e597b"
+    },
+    {
+      "path": "machine-shoulder-press-movement.png",
+      "bytes": 1816649,
+      "sha256": "dca8d0049cc545101d8c7e9b56c7525afa575f3640180fcdbbc8f25834cb7e8c"
+    },
+    {
+      "path": "machine-shoulder-press.html",
+      "bytes": 5744,
+      "sha256": "66effafdb245e4755264efa1d34bf134be794c05f1fb14050ec0885655d35f16"
+    },
+    {
+      "path": "Open Exercise Preview.html",
+      "bytes": 3968964,
+      "sha256": "8186ed3721945361cce9b36018dad88533ddbec066377b388ad5069f86e130e0"
+    },
+    {
+      "path": "overhead-cable-triceps-extension-movement.png",
+      "bytes": 1326712,
+      "sha256": "855c19d7992c9b22ed1fd5e0f177afe36c0edbcb5df142365bf2954c4dccebc4"
+    },
+    {
+      "path": "overhead-cable-triceps-extension.html",
+      "bytes": 4642,
+      "sha256": "3c4549d7ed39abaf5582cfb1464dad7070d9c77ada45e09264396729a6fe5834"
+    },
+    {
+      "path": "overhead-press-movement.png",
+      "bytes": 1526460,
+      "sha256": "b7721b5313f6e15e889065ab61e9c011462893d8796a3694d88b247e2c8d00ae"
+    },
+    {
+      "path": "overhead-press.html",
+      "bytes": 5647,
+      "sha256": "2c149373f0779e21f424d61b1cb2aedd0f4fa1f8ac409891cb5837f71cf19e32"
+    },
+    {
+      "path": "pec-deck-fly-movement.png",
+      "bytes": 1695402,
+      "sha256": "aa7c01bb4837d85434ad7681e1ce2a7f03760fa2153ab876098732e31ee3b819"
+    },
+    {
+      "path": "pec-deck-fly.html",
+      "bytes": 5228,
+      "sha256": "40b6491d3f4d72b02376f9157c377d4a04d4c845cd02cde55f861a335db3d3fd"
+    },
+    {
+      "path": "pull-ups-movement.png",
+      "bytes": 1785375,
+      "sha256": "6ae4cd44d145c01a8b93c0612529b91780858500fbb981189764b8ca72a00216"
+    },
+    {
+      "path": "pull-ups.html",
+      "bytes": 5161,
+      "sha256": "51ef1322b4d8b1563ee5592cc2eea628391a593a9aee70e11d78011f391bd3af"
+    },
+    {
+      "path": "reverse-pec-deck-movement.png",
+      "bytes": 1506950,
+      "sha256": "e834fbfe2858a635f13bfee214fad960f647074b0e43bd307ab1a2cc0ce14c90"
+    },
+    {
+      "path": "reverse-pec-deck.html",
+      "bytes": 5305,
+      "sha256": "9f7f5519131db2352fa326c12def96ccb29b85038bf7f4ee7e0cb04b613e426f"
+    },
+    {
+      "path": "romanian-deadlift-movement.png",
+      "bytes": 1422568,
+      "sha256": "636eb2853e382896e29f4a4119ad57c3eb83d874206be080a28c2973430db1f0"
+    },
+    {
+      "path": "romanian-deadlift.html",
+      "bytes": 5365,
+      "sha256": "93a5cdcbc60f268ab382c8e9471203809866518f60e514f279a6d2c7bc0403c2"
+    },
+    {
+      "path": "seated-calf-raise-movement.png",
+      "bytes": 1272000,
+      "sha256": "061c6dd62de571b286fe567537cfb3bc79c7ccdb2d8a07148fb5a22362ed2e47"
+    },
+    {
+      "path": "seated-calf-raise.html",
+      "bytes": 4637,
+      "sha256": "8d080ab252e3ee4f6fbf9c700ba6078ebc1056778c49008862e42cec0a3dab24"
+    },
+    {
+      "path": "seated-leg-curl-movement.png",
+      "bytes": 1556879,
+      "sha256": "bb6583c655e129917056d5b77dd797151c1ae37d5b625937761aa420624f98e9"
+    },
+    {
+      "path": "seated-leg-curl.html",
+      "bytes": 5274,
+      "sha256": "ddd4799808b6ab48a38b60638bbe45421de5a0777f463b6e8459e0a4e5855590"
+    },
+    {
+      "path": "seated-row-movement.png",
+      "bytes": 1961700,
+      "sha256": "fbebf1dcb00ba3eec4fe73232a391ee010cf56917d5a695b4c337e411dd941a5"
+    },
+    {
+      "path": "seated-row.html",
+      "bytes": 5342,
+      "sha256": "243f4e7d6af40c9f89f23132d34aae99b36ced242ed7025d4182382cf9082875"
+    },
+    {
+      "path": "single-arm-cable-lateral-raise-movement.png",
+      "bytes": 1203387,
+      "sha256": "4ba73bc9cb74fa328125faaf0f5abffd24b23673a85c167a629f08437821979c"
+    },
+    {
+      "path": "single-arm-cable-lateral-raise.html",
+      "bytes": 4464,
+      "sha256": "22d0cd204c77d276c68840ce2b187287a6a90daf2b2180a10bf86c5f49372f78"
+    },
+    {
+      "path": "single-arm-cable-row-movement.png",
+      "bytes": 1074607,
+      "sha256": "9193e4f1a35df6a59b53088a81e8d2242bc422162a2bdc9ac226a3567e5b137d"
+    },
+    {
+      "path": "single-arm-cable-row.html",
+      "bytes": 5524,
+      "sha256": "877c9d109f41de291d8fad6148df9297b0df5550f5bc9038b385999fa27b0b7c"
+    },
+    {
+      "path": "skullcrushers-movement.png",
+      "bytes": 1802670,
+      "sha256": "c65056494f092dc6724cf905998567e2b9a560e9526ff6b10c52f6ab69b87e47"
+    },
+    {
+      "path": "skullcrushers.html",
+      "bytes": 4615,
+      "sha256": "77a36ea474b86907d04e6be1e74cce1cdef9656d51fa281fb375af2ea406bd52"
+    },
+    {
+      "path": "smith-machine-split-squat-movement.png",
+      "bytes": 1469808,
+      "sha256": "766342fe3c936f512149d57ac241057207ec6d9af09e2313b271407bad276293"
+    },
+    {
+      "path": "smith-machine-split-squat.html",
+      "bytes": 5551,
+      "sha256": "c202793d739eaaed1dc13c959512c22dc2f06e24a4d8c9c55d066200a268e1d1"
+    },
+    {
+      "path": "standing-cable-fly-movement.png",
+      "bytes": 1336322,
+      "sha256": "31003024d29e8b4efd604559ef7a91a8d174c29fdab014e94e0f115c9f6ad2b1"
+    },
+    {
+      "path": "standing-cable-fly.html",
+      "bytes": 5263,
+      "sha256": "ff3ab96d75c6e85cc913dcae1ec4edc65ca3720505a28cdd1234f8ba30cfd396"
+    },
+    {
+      "path": "Stiff-Legged Deadlift Preview.png",
+      "bytes": 516584,
+      "sha256": "30a6945ae19f62485f4872d04270660f5ada613beb658146b66799290ab81882"
+    },
+    {
+      "path": "stiff-legged-deadlift-anatomy.png",
+      "bytes": 1750279,
+      "sha256": "ee9960d100418c89e9172f2b4a49c961428b2bfd7710ec20addc02ce4ede8599"
+    },
+    {
+      "path": "stiff-legged-deadlift-back-model.png",
+      "bytes": 1224335,
+      "sha256": "6555fdafdfeb2f536b5930844b9599deb8664ea6fbd33a95ddad632d2ced8ec1"
+    },
+    {
+      "path": "stiff-legged-deadlift-back.png",
+      "bytes": 717408,
+      "sha256": "81781c4b5f6a3bbedc7b6a9f83f494fc89f322eb0b5c1f5ba68fb7f35f82e0c3"
+    },
+    {
+      "path": "stiff-legged-deadlift-front.png",
+      "bytes": 647762,
+      "sha256": "32d013e80513a0d00f0e6ccdb8541f4e598a8ce0af787b913e505ccb6504a94c"
+    },
+    {
+      "path": "stiff-legged-deadlift-movement-highlighted.png",
+      "bytes": 1582204,
+      "sha256": "5d1c64ae17da60ee27d642c53215e76cabd19e79830d71d8c3543c20ef0f0447"
+    },
+    {
+      "path": "stiff-legged-deadlift-movement-model.png",
+      "bytes": 1509979,
+      "sha256": "8fbdaffdb14380ba6b5e3c3f21c28434649d2fee88c6a104e1dc747e2e9b9565"
+    },
+    {
+      "path": "stiff-legged-deadlift-movement.png",
+      "bytes": 947732,
+      "sha256": "df714526195a0cac3bfcc7a0cd434b54b4bdfaac4d7eb85746fa085d1437d55e"
+    },
+    {
+      "path": "stiff-legged-deadlift.png",
+      "bytes": 2010107,
+      "sha256": "9ae88b597d81f336729dbcdf0dcdaf88ae1c382bba1e3cec40f0ac2de343715c"
+    },
+    {
+      "path": "straight-arm-cable-pulldown-movement.png",
+      "bytes": 1017037,
+      "sha256": "85d6a1078a1e89b98a32fb94cf6aa11743089f15eda56c5b4d3f20e67bf26bfc"
+    },
+    {
+      "path": "straight-arm-cable-pulldown.html",
+      "bytes": 4903,
+      "sha256": "9a70977e80488fbf6f63a9542ba5f455733e6da9b4eb7fb598ecbfd9bf254039"
+    },
+    {
+      "path": "styles.css",
+      "bytes": 8486,
+      "sha256": "bbeddc8ad73b2ab11c59ee831657bd132f57f108cd98bd109136d5d1d218d7b8"
+    },
+    {
+      "path": "sumo-squat-movement.png",
+      "bytes": 1087910,
+      "sha256": "adb642a22e49da810305050c2648b07287674e34a8a2cae4560ce1bcdd07c4b5"
+    },
+    {
+      "path": "sumo-squat.html",
+      "bytes": 5618,
+      "sha256": "2675fce2e9ec382e8fd333780397700d94e7c9f9bf42392c125cabbd46a412a2"
+    },
+    {
+      "path": "t-bar-row-movement.png",
+      "bytes": 1012949,
+      "sha256": "895bd340d0c11fe3a1d03952a737f9e463ca11c07de85cf84ae659eb4141a629"
+    },
+    {
+      "path": "t-bar-row.html",
+      "bytes": 5314,
+      "sha256": "a5b6c5d02b2e29c6a730ffc15fb6d886cea5ccdb718441b836cb848211e273bf"
+    },
+    {
+      "path": "tools/serve.cjs",
+      "bytes": 1550,
+      "sha256": "8b1e362b4bd1e55a6c030f692f0b1b69f0ca277a02287da853283d325f1f6bb4"
+    },
+    {
+      "path": "tools/verify-project.cjs",
+      "bytes": 2648,
+      "sha256": "b6b52d85f5556e8a2c000255093ed738194586e08d617df90cb67404a82a2615"
+    },
+    {
+      "path": "tricep-pushdowns-movement.png",
+      "bytes": 1035303,
+      "sha256": "1a4b74f3dab218fe4f5ad70d0b740b93b7f6bc89993518a709afb5a4be759806"
+    },
+    {
+      "path": "tricep-pushdowns.html",
+      "bytes": 4593,
+      "sha256": "e65f8721ca51800efff0043650427f7b9298c1680e71bb924a7b834ff7546a57"
+    },
+    {
+      "path": "WORKOUT_LIBRARY_HANDOFF.md",
+      "bytes": 5585,
+      "sha256": "4a1efc7f566b81b28ba09903ca4dc65d8dbc15d53dece1f9638a9ca17f8046f3"
+    }
+  ]
+}

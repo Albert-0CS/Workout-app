@@ -1,0 +1,200 @@
+.rotation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(22px, 3.5vw, 38px);
+  margin-bottom: 14px;
+}
+
+.rotation-layout .profile-heading .exercise-tags { margin-bottom: var(--space-4); }
+
+.rotation-layout .profile-heading h1 {
+  max-width: 24ch;
+  font-size: clamp(1.5rem, 4vw, 2.75rem);
+  overflow-wrap: anywhere;
+}
+
+.rotation-figures {
+  --figure-gap: clamp(18px, 4.5vw, 52px);
+  --figure-column-width: calc((100cqw - var(--figure-gap)) / 2);
+  --rotation-frame-ratio: .5;
+  --movement-ratio: calc(1068 / 1472);
+  --movement-content: .9484;
+  --movement-bottom: .981;
+  /* Size and align the visible silhouettes inside their transparent canvases. */
+  --rotation-figure-height: min(clamp(280px, 40vw, 408px),
+    calc(var(--figure-column-width) / var(--movement-ratio) * var(--movement-content) / .978),
+    calc(var(--figure-column-width) / var(--rotation-frame-ratio)));
+  --movement-image-height: calc(var(--rotation-figure-height) * .978 / var(--movement-content));
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  justify-items: center;
+  gap: var(--figure-gap);
+  width: min(100%, 800px);
+  margin-inline: auto;
+  padding-top: 16px;
+}
+
+.rotation-layout .profile-movement-column {
+  grid-area: auto;
+  justify-self: center;
+  position: relative;
+  display: block;
+  width: min(100%, calc(var(--movement-image-height) * var(--movement-ratio)));
+  height: var(--rotation-figure-height);
+  max-width: none;
+  contain: none;
+}
+
+.rotation-layout .profile-movement {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--rotation-figure-height) * .015
+    - var(--movement-image-height) * (1 - var(--movement-bottom)));
+  width: 100%;
+}
+
+.rotation-layout .movement-action {
+  inset-block-start: max(3%, calc((var(--movement-bottom) - var(--movement-content)) * 100%));
+  transform: translateY(calc(-100% - 10px));
+}
+
+.rotation-layout .movement-leader {
+  inset-block-start: max(13%, calc((var(--movement-bottom) - var(--movement-content)) * 100% + 26px));
+}
+
+.rotation-layout .anatomy-rotation {
+  grid-area: auto;
+  display: block;
+  width: min(100%, calc(var(--rotation-figure-height) * var(--rotation-frame-ratio)));
+}
+
+@media (max-width: 520px) {
+  .rotation-figures {
+    --figure-column-width: 100cqw;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+  .rotation-layout .anatomy-rotation {
+    width: min(100%, max(140px, calc(var(--rotation-figure-height) * var(--rotation-frame-ratio))));
+  }
+}
+
+@media (max-width: 720px) {
+  .rotation-figures--wide {
+    --figure-column-width: 100cqw;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 24px;
+  }
+  .rotation-figures--wide .anatomy-rotation {
+    width: min(100%, max(140px, calc(var(--rotation-figure-height) * var(--rotation-frame-ratio))));
+  }
+}
+
+.rotation-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--rotation-frame-ratio, .5);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  cursor: grab;
+}
+
+.rotation-stage:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.rotation-tap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rotation-view-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.rotation-stage[data-dragging],
+.rotation-stage[data-dragging] .muscle-hit {
+  cursor: grabbing;
+}
+
+.rotation-frame {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.rotation-frame .muscle-hit { pointer-events: auto; }
+
+.rotation-frame[hidden] {
+  display: none;
+}
+
+.rotation-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.rotation-mirrored img {
+  transform: scaleX(-1);
+}
+
+.rotation-generated {
+  isolation: isolate;
+}
+
+.rotation-generated img {
+  filter: grayscale(1);
+}
+
+.rotation-muscle-overlay {
+  position: absolute;
+  color: var(--cyan);
+  background: radial-gradient(ellipse at center, currentColor 35%, transparent 72%);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  mix-blend-mode: color;
+  pointer-events: none;
+}
+
+.rotation-muscle-overlay[data-role="Primary"] { color: var(--amber); }
+
+.profile-layout .rotation-frame .muscle-tooltip {
+  inset: var(--tip-y) auto auto 50%;
+  width: max-content;
+  max-width: min(200px, calc(100% + 28px));
+  margin: 0;
+  transform: translate(-50%, -50%);
+  white-space: normal;
+}
+
+.rotation-frame .muscle-tooltip .muscle-tooltip-description {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.35;
+}
+
+.rotation-layout + .muscle-hint { margin-block: var(--space-3) var(--space-4); }

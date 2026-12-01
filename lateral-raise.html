@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Lateral Raise · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:shoulder-abduction">Shoulder Abduction</a></li>
+            <li><a href="library.html?tag=muscle-group:side-delts" aria-label="Side Delts, primary muscle group">Side Delts</a></li>
+          </ul>
+          <h1 id="exercise-name">Lateral Raise</h1>
+          <p class="intro">With weights at your sides, raise your arms out to the sides until they are parallel to the floor.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.725543; --movement-content: 0.95788; --movement-bottom: 0.975543;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 34.5%; --action-y: 16%">
+              <figcaption class="movement-action">Shoulder Abduction</figcaption>
+              <img src="lateral-raise-movement.webp" width="1068" height="1472" alt="Lateral Raise movement with primary muscles in amber.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="34.50,16.00" data-muscle="Side Delts" data-role="Primary" aria-label="Side Delts, primary" aria-pressed="false" style="--area: inset(12% 59% 80% 28%); --touch-area: inset(10.46% 57.86% 78.46% 26.86%); --tip-y: 16%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="59.50,17.50" data-muscle="Side Delts" data-role="Primary" aria-label="Side Delts, primary" aria-pressed="false" style="--area: inset(14% 35% 79% 54%); --touch-area: inset(11.96% 32.86% 76.96% 51.86%); --tip-y: 17.5%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Side Delts","Primary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Keep a very slight bend in the elbows; do not lock them.</li>
+          <li>Lead with your elbows, not your hands.</li>
+          <li>Control the weight on the way down; don't let gravity drop it.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+.coach-preview .program-lead { margin-bottom: var(--space-5); }
+.coach-modes, .coach-card { margin-top: var(--space-5); }
+.coach-card { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.coach-card-heading { display: flex; align-items: center; gap: var(--space-3); }
+.coach-card-heading .icon-tile { color: var(--primary); }
+.coach-card-heading .eyebrow, .coach-card-heading h2, .coach-model-note h2 { margin: 0; }
+.coach-target, .coach-model-note { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.coach-model-note { display: none; }
+.coach-modes:has([value="model"]:checked) .coach-model-note { display: grid; gap: var(--space-2); }
+.coach-last, .coach-target-reason, .coach-model-note p { color: var(--muted); }
+.coach-target-value { margin-block: var(--space-1); font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.coach-compare { justify-self: start; }
+.coach-preview summary { display: list-item; width: fit-content; min-height: 44px; padding-block: var(--space-3); color: var(--primary); cursor: pointer; }
+.coach-preview details > p { color: var(--muted); }
+.coach-example-log { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
+.coach-example-log dt { color: var(--muted); }

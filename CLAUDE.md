@@ -1,0 +1,13 @@
+# Workout Optimizer: agent entry point
+
+Read `AGENTS.md`, then `handoff/START_HERE.md`, then `WORKOUT_LIBRARY_HANDOFF.md` before editing. `handoff/PROJECT_CONTEXT.md` explains the current architecture, decisions, and limitations. `handoff/EXERCISE_INVENTORY.json` lists every catalog profile and its assets, tags, anatomy configuration, and history state.
+
+The latest approved design is **two figures: movement + drag-to-rotate anatomy**, matched in visible height and aligned on a shared baseline. This supersedes the earlier three-figure movement/front/back design. Keep rotation arrows and visible angle controls off profiles. Keyboard arrow rotation remains available. The current `AGENTS.md` reflects the approved change.
+
+This is a static HTML/CSS/JavaScript app with a homepage (`index.html`), a workout logger (`workout.html`), an exercise library (`library.html`) and 47 exercise profiles with local PNG assets. The Stiff-Legged Deadlift profile and layout template is `stiff-legged-deadlift.html`. The logger saves drafts and finished workouts in browser storage through `workout-storage.js`. There is no build step, package installation, backend, or account system. Do not treat labeled sample history as real user records.
+
+Planning notes live in the Obsidian vault one level up (`C:\Claude\Knowledge Base` and `C:\Claude\Vision Board`). Phase 1 (library and profiles) is complete; Phase 2 is the homepage and integration.
+
+Run `node tools/serve.cjs`, then visit `http://127.0.0.1:8000/`. It sends `Cache-Control: no-cache`, so the browser never mixes an edited file with a stale cached one. Plain `python -m http.server` does not, and Chrome then serves old JS/CSS next to new HTML (this broke the logger once). Without Node, use this no-cache Python one-liner from this folder: `python -c "import http.server as s; H=s.SimpleHTTPRequestHandler; e=H.end_headers; H.end_headers=lambda self: (self.send_header('Cache-Control','no-cache'), e(self)); s.test(HandlerClass=H, port=8000, bind='127.0.0.1')"`. Keep the same host and port: saved workouts live in that origin's browser storage. Add `?preview=sample` to the homepage URL to see it with labeled sample data. Run `node tools/verify-project.cjs` for structural checks. Visual browser testing is separate and still required.
+
+Preserve the current design and files. Work on the user's assigned task; no new feature backlog has been approved as part of this handoff. When sharing work with another agent, agree on file ownership and return changed files plus a summary and validation results. Broad shared-file changes need coordination to avoid overwriting concurrent edits.

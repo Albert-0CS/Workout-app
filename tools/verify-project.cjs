@@ -1,0 +1,118 @@
+// Structural handoff checks; this does not replace browser/visual testing.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const profiles = [...read('library.html').matchAll(/class="exercise-result-link" href="([^"]+)"/g)].map(m => m[1]);
+assert.equal(read('exercise-catalog-data.js'), require('./build-exercise-catalog.cjs')(read('library.html')),
+  'Run node tools/build-exercise-catalog.cjs after editing the library catalog.');
+for (const file of ['index.html', 'program.html', 'workout.html']) {
+  const html = read(file);
+  assert.ok(html.includes('src="exercise-catalog-data.js"') &&
+    html.indexOf('src="exercise-catalog-data.js"') < html.indexOf('src="exercise-catalog.js"'), `${file}: catalog data must load first`);
+}
+assert.ok(profiles.length > 0, 'The catalog must contain at least one profile');
+assert.equal(new Set(profiles).size, profiles.length);
+let refs = 0;
+const sourceFiles = fs.readdirSync(root).filter(file => /\.(html|css|js)$/.test(file));
+if (fs.existsSync(path.join(root, 'planning'))) {
+  sourceFiles.push(...fs.readdirSync(path.join(root, 'planning')).filter(file => /\.(html|css|js)$/.test(file)).map(file => path.join('planning', file)));
+}
+for (const file of sourceFiles) {
+  const text = read(file);
+  if (file.endsWith('.js')) new vm.Script(text, { filename: file });
+  const references = file.endsWith('.js')
+    ? [...text.matchAll(/['"]([^'"\n]+\.(?:png|webp))['"]/g)].map(m => m[1])
+    : [...text.matchAll(/(?:src|href)=["']([^"']+)["']/g)].map(m => m[1]);
+  // The PNGs are masters and are not published: pages use the WebP copies from tools/make-images.cjs.
+  // Only the app icons in assets/ stay PNG.
+  if (file !== 'Open Exercise Preview.html') {
+    for (const [png] of text.matchAll(/[\w./-]*\.png\b/gi)) {
+      if (/^(?:\.\.?\/)*assets\//.test(png)) continue;
+      assert.fail(`${file}: uses the master ${png}. Run node tools/make-images.cjs to make and use its WebP copy.`);
+    }
+  }
+  for (const reference of references) {
+    if (/^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(reference)) continue;
+    const local = decodeURIComponent(reference.split(/[?#]/)[0]);
+    if (!local) continue;
+    assert.ok(fs.existsSync(path.resolve(root, path.dirname(file), local)), `${file}: missing ${local}`);
+    refs++;
+  }
+}
+// The offline worker saves every thumbnail in this list, so it must match the folder.
+{
+  const listed = JSON.parse(read('thumbs/offline-images.json'));
+  const present = fs.readdirSync(path.join(root, 'thumbs')).filter(file => file.endsWith('.webp')).map(file => `thumbs/${file}`);
+  assert.deepEqual([...listed].sort(), present.sort(), 'thumbs/offline-images.json is out of date: run node tools/make-images.cjs');
+}
+for (const file of profiles) {
+  const html = read(file);
+  assert.ok(html.includes('rotation-layout') && html.includes('data-rotation-stage'), `${file}: missing rotation layout`);
+  // The painted template has static frames and does not need the generator.
+  const requiredScripts = html.includes('data-anatomy-muscles=')
+    ? ['anatomy-turntable.js', 'anatomy-rotation.js', 'anatomy.js', 'history.js']
+    : ['anatomy.js', 'anatomy-rotation.js', 'history.js'];
+  const scripts = requiredScripts.map(name => html.indexOf(`src="${name}"`));
+  assert.ok(scripts.every((offset, i) => offset >= 0 && (i === 0 || offset > scripts[i - 1])), `${file}: script order`);
+  const muscles = html.match(/data-anatomy-muscles='([^']+)'/);
+  if (muscles) assert.ok(JSON.parse(muscles[1]).every(([name, role]) => typeof name === 'string' && ['Primary', 'Secondary'].includes(role)));
+  const sessions = html.match(/id="history-sample-sessions">([\s\S]*?)<\/script>/);
+  if (sessions) assert.ok(Array.isArray(JSON.parse(sessions[1])), `${file}: invalid history data`);
+  assert.ok(html.includes('id="main-content"') && html.includes('href="#main-content"'), `${file}: skip navigation`);
+  const card = read('library.html').split('<li class="exercise-result">').find(part => part.includes(`href="${file}"`));
+  const tagData = content => {
+    const list = content.match(/<ul class="exercise-tags"[^>]*>([\s\S]*?)<\/ul>/);
+    assert.ok(list, `${file}: missing tag list`);
+    return [...list[1].matchAll(/<a ([^>]+)>([^<]+)<\/a>/g)].map(([,attrs,label]) => {
+      const tag = attrs.match(/href="library\.html\?tag=([^"]+)"/);
+      assert.ok(tag, `${file}: tag link is not a catalog facet`);
+      return [tag[1], label.trim(), attrs.includes('data-muscle-role="secondary"') ? 'secondary' : 'primary'];
+    });
+  };
+  const profileTags = tagData(html);
+  assert.deepEqual(profileTags, tagData(card), `${file}: profile/card tags differ`);
+  const roles = profileTags.map(([tag,,role]) => tag.startsWith('movement-action:') ? 0 : role === 'primary' ? 1 : 2);
+  assert.ok(roles.every((role,i) => i === 0 || role >= roles[i-1]), `${file}: tag order`);
+}
+// Homepage (Phase 2): index.html is the homepage, not an exercise profile.
+assert.ok(!profiles.includes('index.html'), 'index.html is the homepage and must not be a catalog profile');
+const home = read('index.html');
+assert.ok(home.includes('id="main-content"') && home.includes('href="#main-content"'), 'index.html: skip navigation');
+assert.ok(home.includes('href="library.html"') && home.includes('src="home.js"'), 'index.html: library link and home script');
+const legacyPages = ['Open Exercise Preview.html', 'anatomy-rotation-preview.html'];
+for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyPages.includes(name))) {
+  const brand = read(file).match(/<a class="brand" href="([^"]+)"/);
+  if (brand) assert.equal(path.join(path.dirname(file), brand[1]), 'index.html', `${file}: the brand link must go to the homepage`);
+}
+// Equipment (equipment.js): every exercise in the library has exactly one tag, and the plate-loaded machines offer
+// plate pairs (decided 2026-11-28).
+{
+  const sandbox = { window: {} };
+  vm.runInNewContext(read('equipment.js'), sandbox);
+  const E = sandbox.window.workoutEquipment;
+  const names = [...read('library.html').matchAll(/class="exercise-result-link" href="[^"]+">([^<&]+)/g)].map(m => m[1].trim());
+  assert.equal(names.length, profiles.length, 'every library card has a name');
+  const missing = names.filter(name => !E.of(name));
+  assert.deepEqual(missing, [], 'every exercise in the library has an equipment tag');
+  for (const name of ['Hack Squat', 'Leg Press', 'Machine High Row', 'Seated Calf Raise']) assert.equal(E.of(name), 'plate', name);
+  assert.deepEqual([...E.jumpsFor('plate', 'lb')], [5, 10, 20, 50, 90]);
+  assert.deepEqual([...E.jumpsFor('cable', 'kg')], [2.5, 5, 10]);
+  assert.equal(E.startingStep({ unit: 'lb', steps: {} }, 'Leg Press').guessed, true);
+  assert.equal(E.startingStep({ unit: 'lb', steps: {} }, 'Leg Press').step.value, 10);
+  assert.equal(E.startingStep({ unit: 'kg', steps: {} }, 'Hack Squat').step.value, 5);
+  assert.equal(E.startingStep({ unit: 'lb', steps: {} }, 'Lat Pulldown').step.value, 5);
+  assert.equal(E.startingStep({ unit: 'lb', steps: {} }, 'Pull-Ups').step, null);
+  assert.equal(E.of('T-Bar Row'), 'barbell');
+  assert.equal(E.of('Skullcrushers'), 'barbell');
+  for (const name of ['Lat Pulldown', 'Seated Row', 'Face Pulls', 'Tricep Pushdowns']) assert.equal(E.of(name), 'cable', name);
+  assert.equal(E.labels.plate, 'Plate-loaded');
+}
+for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'mutate.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
+require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
+require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
+require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
+require('./test-backup.cjs'); // backup, restore and the body-weight log in workout-storage.js; prints its own PASS line, and sets a failing exit code itself
+console.log(`PASS: homepage, ${profiles.length} unique linked profiles, ${refs} local references, source JavaScript syntax, profile/card tags, skip navigation, brand links, rotation markup/script order and JSON inputs.`);

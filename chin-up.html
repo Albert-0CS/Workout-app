@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Chin-Up · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a href="library.html?tag=movement-action:shoulder-extension" class="movement-action-tag">Shoulder Extension</a></li>
+            <li><a href="library.html?tag=movement-action:elbow-flexion" class="movement-action-tag">Elbow Flexion</a></li>
+            <li><a href="library.html?tag=muscle-group:lats" aria-label="Lats, primary muscle group">Lats</a></li>
+            <li><a href="library.html?tag=muscle-group:biceps" aria-label="Biceps, primary muscle group">Biceps</a></li>
+            <li><a href="library.html?tag=muscle-group:upper-back" data-muscle-role="secondary" aria-label="Upper Back, secondary muscle group. Browse exercises that primarily target Upper Back.">Upper Back</a></li>
+            <li><a href="library.html?tag=muscle-group:forearms" data-muscle-role="secondary" aria-label="Forearms, secondary muscle group. Browse exercises that primarily target Forearms.">Forearms</a></li>
+          </ul>
+          <h1 id="exercise-name">Chin-Up</h1>
+          <p class="intro">Hang from a shoulder-width underhand grip. Pull your elbows down until your chin clears the bar, then lower with control.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.666667; --movement-content: 0.991536; --movement-bottom: 0.996745;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 40%; --action-y: 30%">
+              <figcaption class="movement-action">Shoulder Extension and Elbow Flexion</figcaption>
+              <img src="chin-up-movement.webp" width="1024" height="1536" alt="A chin-up at the top with the elbows bent and the chin above the bar.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="40,30" data-muscle="Lats" data-role="Primary" data-muscle-description="Pull your upper arms down and back as you rise." aria-label="Lats, primary" aria-description="Pull your upper arms down and back as you rise." aria-pressed="false" style="--area: ellipse(2.4% 3.3% at 40% 30%); --touch-area: ellipse(max(2.4%, 22px) max(3.3%, 22px) at clamp(22px, 40%, calc(100% - 22px)) clamp(22px, 30%, calc(100% - 22px))); --tip-y: 30%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="29,24" data-muscle="Biceps" data-role="Primary" data-muscle-description="Bend your elbows through the pull." aria-label="Biceps, primary" aria-description="Bend your elbows through the pull." aria-pressed="false" style="--area: ellipse(1.8% 2.1% at 29% 24%); --touch-area: ellipse(max(1.8%, 22px) max(2.1%, 22px) at clamp(22px, 29%, calc(100% - 22px)) clamp(22px, 24%, calc(100% - 22px))); --tip-y: 24%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="64,24" data-muscle="Biceps" data-role="Primary" data-muscle-description="Bend your elbows through the pull." aria-label="Biceps, primary" aria-description="Bend your elbows through the pull." aria-pressed="false" tabindex="-1" style="--area: ellipse(2% 2.2% at 64% 24%); --touch-area: ellipse(max(2%, 22px) max(2.2%, 22px) at clamp(22px, 64%, calc(100% - 22px)) clamp(22px, 24%, calc(100% - 22px))); --tip-y: 24%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="35,23" data-muscle="Forearms" data-role="Secondary" data-muscle-description="Keep your wrists stable and hold your grip on the bar." aria-label="Forearms, secondary" aria-description="Keep your wrists stable and hold your grip on the bar." aria-pressed="false" style="--area: ellipse(2.2% 3.9% at 35% 23%); --touch-area: ellipse(max(2.2%, 22px) max(3.9%, 22px) at clamp(22px, 35%, calc(100% - 22px)) clamp(22px, 23%, calc(100% - 22px))); --tip-y: 23%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="68,24.5" data-muscle="Forearms" data-role="Secondary" data-muscle-description="Keep your wrists stable and hold your grip on the bar." aria-label="Forearms, secondary" aria-description="Keep your wrists stable and hold your grip on the bar." aria-pressed="false" tabindex="-1" style="--area: ellipse(2% 4.5% at 68% 24.5%); --touch-area: ellipse(max(2%, 22px) max(4.5%, 22px) at clamp(22px, 68%, calc(100% - 22px)) clamp(22px, 24.5%, calc(100% - 22px))); --tip-y: 24.5%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span><p class="muscle-tooltip-description"></p></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Lats","Primary"],["Biceps","Primary"],["Rhomboids","Secondary"],["Forearms","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Start with your arms long and keep your grip even.</li>
+          <li>Pull your elbows down beside you while keeping your legs quiet.</li>
+          <li>Lower until your arms are straight before beginning the next rep.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

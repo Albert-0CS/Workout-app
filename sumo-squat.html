@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Sumo Squat · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a class="movement-action-tag" href="library.html?tag=movement-action:knee-extension">Knee Extension</a></li>
+            <li><a href="library.html?tag=muscle-group:quads" aria-label="Quads, primary muscle group">Quads</a></li>
+            <li><a href="library.html?tag=muscle-group:adductors" data-muscle-role="secondary" aria-label="Adductors, secondary muscle group. Browse exercises that primarily target Adductors.">Adductors</a></li>
+            <li><a href="library.html?tag=muscle-group:glutes" data-muscle-role="secondary" aria-label="Glutes, secondary muscle group. Browse exercises that primarily target Glutes.">Glutes</a></li>
+          </ul>
+          <h1 id="exercise-name">Sumo Squat</h1>
+          <p class="intro">Hold a dumbbell between your legs and take a wide stance with toes turned out. Lower your hips, then push through your feet to stand.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.913872; --movement-content: 0.967226; --movement-bottom: 0.98247;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 25%; --action-y: 58%">
+              <figcaption class="movement-action">Knee Extension</figcaption>
+              <img src="sumo-squat-movement.webp" width="1199" height="1312" alt="Sumo Squat movement with primary muscles in amber and secondary muscles in cyan.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="25.00,58.00" data-muscle="Quads" data-role="Primary" aria-label="Quads, primary" aria-pressed="false" style="--area: inset(52% 67% 36% 17%); --touch-area: inset(51.02% 67% 35.02% 17%); --tip-y: 58%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="78.00,57.50" data-muscle="Quads" data-role="Primary" aria-label="Quads, primary" aria-pressed="false" style="--area: inset(52% 13% 37% 69%); --touch-area: inset(50.52% 13% 35.52% 69%); --tip-y: 57.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="32.00,66.00" data-muscle="Adductors" data-role="Secondary" aria-label="Adductors, secondary" aria-pressed="false" style="--area: inset(62% 63% 30% 27%); --touch-area: inset(59.02% 60.36% 27.02% 24.36%); --tip-y: 66%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="68.50,64.50" data-muscle="Adductors" data-role="Secondary" aria-label="Adductors, secondary" aria-pressed="false" style="--area: inset(60% 26% 31% 63%); --touch-area: inset(57.52% 23.86% 28.52% 60.86%); --tip-y: 64.5%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Quads","Primary"],["Adductors","Secondary"],["Glutes","Secondary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Keep your weight distributed across your feet.</li>
+          <li>Don't let your knees cave inward; keep them tracking over your toes.</li>
+          <li>Keep your whole foot planted as you stand.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

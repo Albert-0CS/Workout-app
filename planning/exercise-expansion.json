@@ -1,0 +1,2661 @@
+{
+  "sources": [
+    "https://strengthlevel.com/strength-standards",
+    "https://www.gymstreak.com/research/how-lifters-train",
+    "https://www.acefitness.org/resources/everyone/exercise-library/",
+    "https://www.nsca.com/contentassets/3d09f06f0b4c4f6fbd8cc382ed1f3d4a/ptq-10.2.1-progressive-strategies-for-teaching-fundamental-resistance-training-movement-patterns.pdf",
+    "https://www.strengthlog.com/exercise-directory/",
+    "https://www.lifefitness.com/en-us/catalog/strength-training/plate-loaded",
+    "https://www.lifefitness.com/en-us/catalog/strength-training/plate-loaded/plate-loaded-gripper",
+    "https://atlantisstrength.com/gym-equipment/c107"
+  ],
+  "equipmentCounts": {
+    "Cable": 36,
+    "Machine": 36,
+    "Barbell": 36,
+    "Dumbbell": 36,
+    "Bodyweight": 20
+  },
+  "proposedPrimaryTargetCounts": {
+    "Abductors": 4,
+    "Abs": 6,
+    "Adductors": 5,
+    "Biceps": 12,
+    "Calves": 9,
+    "Chest": 11,
+    "Forearms": 12,
+    "Front Delts": 8,
+    "Glutes": 36,
+    "Hamstrings": 11,
+    "Hip Flexors": 3,
+    "Lats": 13,
+    "Lower Back": 2,
+    "Obliques": 8,
+    "Quads": 30,
+    "Rear Delts": 5,
+    "Side Delts": 6,
+    "Tibialis Anterior": 3,
+    "Triceps": 13,
+    "Upper Back": 18,
+    "Upper Chest": 5
+  },
+  "exercises": [
+    {
+      "equipment": "Cable",
+      "title": "Cable Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "cable-curl.html"
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Pull-Through",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings",
+        "Lower Back"
+      ],
+      "profile": "cable-pull-through.html",
+      "illustrationPrompt": "Keep the cable and rope between the thighs, operator facing away from the low pulley, soft knees, hips hinged and full pose. Keep gluteus maximus amber and hamstrings cyan. Remove cyan from the neck and upper and middle back. Paint only a short anatomically precise cyan region along lumbar erector spinae immediately above waistband and below lower ribs. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Pallof Press",
+      "jointActions": [
+        "Trunk Anti-Rotation"
+      ],
+      "primary": [
+        "Obliques"
+      ],
+      "secondary": [
+        "Abs"
+      ],
+      "profile": "cable-pallof-press.html"
+    },
+    {
+      "equipment": "Cable",
+      "title": "Low-to-High Cable Fly",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Shoulder Flexion"
+      ],
+      "primary": [
+        "Upper Chest"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "low-to-high-cable-fly.html",
+      "illustrationPrompt": "Front three-quarter view at the MIDPOINT of an upward cable fly, not a press or a curl. One low pulley on each side behind lifter. Right and left hands hold a D handle each, stays nearly straight with ONLY a 10 to 15 degree bend at elbows, arms extended outward and slightly forward below shoulder level on a low-to-high arc toward upper chest. Clear staggered stance. Amber upper pectoral fibers only, cyan anterior delts. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "High-to-Low Cable Fly",
+      "jointActions": [
+        "Horizontal Adduction"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "high-to-low-cable-fly.html",
+      "illustrationPrompt": "From the front quarter, one high pulley to either side behind a lifter in a split stance, one handle each. Arms remain softly bent and sweep inward and downward toward lower sternum. Show the midpoint when the two cables run diagonally upward to their own pulleys and hands are separated. Amber pectoralis major; cyan front delts. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame.\n\nReference edit: Change both arms so the elbows have only a soft roughly 15–20 degree bend, arms reaching diagonally down and out like halfway through a high-to-low fly; keep each cable separately attached to its high pulley and each hand on its handle. Keep stance, smooth gray head, equipment, amber pecs and cyan front delts. Use a clean alpha cutout."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Chest Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "cable-chest-press.html",
+      "illustrationPrompt": "Keep pose and gray machine. Remove the tiny separate amber marking from the wrist and forearm and make both forearms totally grayscale. Use matching D handles on symmetric chest-height pulleys. Amber only pectoral area and cyan front delts/triceps. Full transparent cutout."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Single-Arm Cable Chest Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Triceps",
+        "Front Delts",
+        "Obliques"
+      ],
+      "profile": "single-arm-cable-chest-press.html",
+      "illustrationPrompt": "Change to a clear pressing pose with the working arm extended FORWARD at chest height, hand on a D handle in line with that same shoulder. Cable runs rearward from handle beside the outer edge of the working upper arm to a chest-height pulley BEHIND the working shoulder. No strap crosses the chest. Keep the free arm beside torso and staggered feet. Amber working pec; cyan front delt, triceps and obliques. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Half-Kneeling Single-Arm Lat Pulldown",
+      "jointActions": [
+        "Shoulder Adduction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "half-kneeling-single-arm-lat-pulldown.html",
+      "illustrationPrompt": "Rear three-quarter view of a single high cable column ahead of a half-kneeling athlete, right hand holds one handle, pulls right elbow toward right hip, one knee resting on floor, other foot planted. Clear taut line from overhead pulley. Amber right latissimus, cyan working biceps. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Neutral-Grip Lat Pulldown",
+      "jointActions": [
+        "Shoulder Extension",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats"
+      ],
+      "secondary": [
+        "Biceps",
+        "Upper Back"
+      ],
+      "profile": "neutral-grip-lat-pulldown.html",
+      "illustrationPrompt": "Rear quarter view of seated cable lat pulldown with knees anchored under thigh pads, using a close V-shaped parallel-grip handle with both palms facing each other, pulling into upper chest. Slim gray selectorized stack cable descends from high pulley to the handle. Amber lats. Cyan biceps and rhomboids. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Reverse-Grip Lat Pulldown",
+      "jointActions": [
+        "Shoulder Extension",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats"
+      ],
+      "secondary": [
+        "Biceps",
+        "Upper Back"
+      ],
+      "profile": "reverse-grip-lat-pulldown.html",
+      "illustrationPrompt": "Rear side three-quarter view of seated cable pulldown with thighs under rollers, using a shoulder-width SUPINATED grip with palms facing the lifter, straight bar pulled near upper chest, elbows close to ribs. One taut cable to overhead pulley. Amber lats; cyan biceps and rhomboids. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Wide-Grip Seated Cable Row",
+      "jointActions": [
+        "Horizontal Abduction",
+        "Scapular Retraction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back",
+        "Rear Delts"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "wide-grip-seated-cable-row.html",
+      "illustrationPrompt": "Create a training anatomy illustration, transparent alpha background, full pose. Camera is overhead and behind a bald gray adult athletic male sitting on a horizontal bench between the bottom center and middle of the image. The weight stack is at TOP CENTER and faces him. He looks forward directly toward it, chest squared with both feet braced against two footrests between seated man and stack. Arms extended forward at equal length and shoulder height, wide grip. Both fists and the entire rigid steel handle sit in a single perfectly STRAIGHT HORIZONTAL left-to-right line across the frame in front of him. At the exact midpoint of the bar a small clip connects a taut thin cable that runs perfectly VERTICAL UP the image connecting directly to the visible low pulley at center of weight stack. Cable and bar form an unambiguous letter T; both fists are the same distance left and right from that T center. This is the extended position of a seated wide-grip cable row, not a pulldown. Gray mannequin and graphite machine, short slate shorts, barefoot. Paint compact amber patches on both rear deltoid caps and both rhomboids in mid-upper back, other muscles entirely gray. Gray materials and restrained anatomical scientific rendering. No labels, no cast shadows, no background.\n\nReference edit: Surgical illustration edit. Preserve this exact overhead rear view and exact bar, both hands, cable, central connection, station, and four amber patches. Repair the leg anatomy only. The reference currently has FOUR feet. Permanently erase the two duplicate feet that are suspended on either side of the hips, and draw exactly two natural-looking seated legs, one on each side of the torso. Each leg extends forward from the corresponding shorts opening through a visible slightly flexed knee and continuous straight shin to the single bare foot already on that side's footplate. Both feet are braced symmetrically and normal. Keep their calves forward pointing toward the footplates, never pointing backward. Do not add a limb. Preserve all top-half anatomy and bar geometry. Full transparent RGBA PNG, dark gray anatomy instruction style, no background or added markings."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Rear Delt Fly",
+      "jointActions": [
+        "Horizontal Abduction"
+      ],
+      "primary": [
+        "Rear Delts"
+      ],
+      "secondary": [
+        "Upper Back"
+      ],
+      "profile": "cable-rear-delt-fly.html",
+      "illustrationPrompt": "High three-quarter view from behind and slightly above a person BETWEEN a dual cable machine. The left hand grips the cable FROM THE RIGHT pulley and right hand grips FROM THE LEFT pulley; the two horizontal cables visibly cross in front of the chest. Arms straight except slight bend, opened out to sides at shoulder height as if making a wide T, facing front away from camera. Amber rear delts, cyan middle rhomboids. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Rear Delt Row",
+      "jointActions": [
+        "Horizontal Abduction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Rear Delts",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "cable-rear-delt-row.html",
+      "illustrationPrompt": "Edit the reference to demonstrate a horizontal CHEST-HEIGHT rear-delt row. Preserve the centered front-facing cable machine relative to the lifter, neutral bald gray anatomy figure, no shirt, short gray shorts, amber only on posterior shoulder caps and rhomboids, arms otherwise entirely gray, transparency and composition. Replace the top-mounted pulley with an adjustable pulley bolted to a horizontal support crossmember that is level with the lifter's upper chest and roughly one foot LOWER than the top of the towers. The high top crossbar is EMPTY GRAY. NO cable dangles from above and NO pulley sits on the top crossbar. Lower the fists away from the head so both hands are out in front of the UPPER CHEST, below the chin and at the same elevation as the elbows. Both forearms stay nearly horizontal in the floor plane, not inclined upward toward the ears. Raise the camera and shift it only 10 degrees toward the left so the centered crossmember pulley and the short taut horizontal lead to the middle of the rope can be seen beyond him. From high oblique rear view, both elbows spread out at shoulder level, upper body facing the stack. The rope branches from the centered cable attachment to each hand. Transparent cutout, no text, no shadow.\n\nReference edit: Precisely edit this centered rear view, retaining the station and low pulley, the lifter facing straight ahead and the gray anatomical house style. Lower both clenched hands approximately one full head-height toward the bottom of the picture so they sit level with the centers of the amber deltoid caps in the picture, way below the pictured chin. Move both elbows down to exactly the same projected horizontal line as those fists. The fist center, elbow center and posterior deltoid center should have nearly the same y-coordinate in the exported image. Keep the rope centered between the lowered fists and attach a cable to its middle that runs straight forward to the pulley at upper-chest height. The pulley can be downshifted one more level on the frame if needed to avoid a face pull. He is pulling the rope to the UPPER STERNUM, never toward the neck or face. The feet, torso, and head continue directly toward the station. Short charcoal posing shorts and bald head. Preserve amber only on both rear deltoid caps and the paired rhomboids. Clean transparent cutout and no label."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Upright Row",
+      "jointActions": [
+        "Shoulder Abduction",
+        "Scapular Elevation",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Side Delts",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "cable-upright-row.html",
+      "illustrationPrompt": "Turn the entire lifter toward the low pulley. BOTH feet face it. Move pulley into open air IN FRONT OF the legs, so cable hangs almost straight down from the CENTER of the short bar without crossing or touching a leg. Camera side-front three-quarter, elbows wide, palms down. Preserve amber side delts and upper traps and cyan biceps. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Front Raise",
+      "jointActions": [
+        "Shoulder Flexion"
+      ],
+      "primary": [
+        "Front Delts"
+      ],
+      "secondary": [
+        "Upper Chest"
+      ],
+      "profile": "cable-front-raise.html",
+      "illustrationPrompt": "Keep one D-handle raised forwards and same amber anterior shoulder, cyan upper chest anatomy. Position the figure clearly beside and slightly ahead of the pulley tower, turn the chest forward away from the stack, and move the one cable to run outside the working leg and side, without crossing either leg. Keep the pulley low and the cable taut. Replace hair and facial detail with a smooth bald gray anatomy mannequin head. Edit supplied reference. Cool-neutral grayscale anatomical training mannequin, gray equipment and dark shorts; follow the individual color masks exactly. Show one full pose. Maintain true transparent cutout with no edge glow, text, panel, shadow or backdrop."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Y Raise",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Shoulder Abduction"
+      ],
+      "primary": [
+        "Side Delts",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "cable-y-raise.html",
+      "illustrationPrompt": "Move the arms into a higher Y about 45 degrees above horizontal. Both handles connect to their own taut cable. The RIGHT cable must extend all the way from right hand down to the visible right low pulley wheel, as the left line does. Neither cable may stop in mid-air. Maintain dark gray apparatus, amber side delts and trap patches and cyan front delts. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Shrug",
+      "jointActions": [
+        "Scapular Elevation"
+      ],
+      "primary": [
+        "Upper Back"
+      ],
+      "secondary": [],
+      "profile": "cable-shrug.html",
+      "illustrationPrompt": "Rear front-side view of lifter standing and holding two low cable handles beside each thigh, both arms straight while shoulders lift toward ears. Two separate low pulley anchors, no bar. Amber upper trapezius only. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Bayesian Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "cable-bayesian-curl.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Rope Hammer Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Forearms",
+        "Biceps"
+      ],
+      "secondary": [],
+      "profile": "rope-hammer-curl.html",
+      "illustrationPrompt": "Keep the amber biceps and brachioradialis and bald mannequin. Turn the lifter to FACE the column, both shoulders facing it, seen from a side-front oblique angle that shows both hands. Show a short rope in neutral thumbs-up grip, clip centered between the hands, cable running taut forward and down from the clip directly to its low pulley. Mark no other muscles. True transparent PNG art for a training profile. Keep a single bald simplified gray teaching mannequin, charcoal shorts, accurate human proportions, neutral-gray equipment and no background or text. All color ends at the actual muscle boundary."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Reverse Cable Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "reverse-cable-curl.html",
+      "illustrationPrompt": "Lifter faces the pulley; both feet point toward it. One straight bar held palms down, cable hangs from the exact center of that bar and runs into a low pulley IN FRONT OF feet so the line never crosses either leg. Keep amber brachioradialis and cyan biceps only. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Overhead Cable Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "overhead-cable-curl.html",
+      "illustrationPrompt": "Front view of a two-arm cable curl between two pulley columns. Both upper arms out at shoulder level, elbows bend so the neutral gray handles are near sides of head, each cable extends from a separate high pulley. Amber biceps; cyan forearms. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame.\n\nReference edit: Remove ALL fog, haze and texture from behind the subject, including anything between and above the towers. Preserve just the smooth bald gray figure and both separate towers with each upper cable as an isolated alpha cutout. Amber biceps and cyan forearms. Full frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Single-Arm Cable Triceps Pushdown",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "single-arm-cable-triceps-pushdown.html",
+      "illustrationPrompt": "Side three-quarter view of a standing exerciser facing a high pulley, right hand holds one cable handle by right thigh at end of pushdown. Upper arm steady at side, elbow fully extended without flaring. Taut cable to overhead pulley. Amber working right triceps. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cross-Body Cable Triceps Extension",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "cross-body-cable-triceps-extension.html",
+      "illustrationPrompt": "Front-side standing profile with right hand on handle attached to shoulder-height left-side tower, elbow fixed close to right ribs, right forearm has just extended across and down toward the right hip, full figure with clear cable. Amber right triceps. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Triceps Kickback",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "cable-triceps-kickback.html",
+      "illustrationPrompt": "Side rear view hinged forward with soft knees. One hand rests on column for balance, right arm lies along torso, elbow straight behind hip holding a D handle, cable taut toward a low pulley ahead. Amber right triceps. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Standing Cable Hip Abduction",
+      "jointActions": [
+        "Hip Abduction"
+      ],
+      "primary": [
+        "Abductors"
+      ],
+      "secondary": [],
+      "profile": "standing-cable-hip-abduction.html",
+      "illustrationPrompt": "Keep the same low pulley, one ankle cuff, straight lifted working leg away from the pulley, planted other leg, balanced upright torso and full figure. Adjust the shorts opening on the working leg enough to make the working gluteus medius visible, and show a crisp, clearly visible amber patch at the upper outer working hip along and just above the greater trochanter. No red, cyan, stray colored pixels or glow. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Standing Cable Hip Adduction",
+      "jointActions": [
+        "Hip Adduction"
+      ],
+      "primary": [
+        "Adductors"
+      ],
+      "secondary": [],
+      "profile": "standing-cable-hip-adduction.html",
+      "illustrationPrompt": "Front three-quarter view, low cable attaches to the near ankle, working leg crosses lightly in front of the other, pelvis stays square. Amber on inner thigh adductors. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Standing Cable Leg Curl",
+      "jointActions": [
+        "Knee Flexion"
+      ],
+      "primary": [
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Calves"
+      ],
+      "profile": "standing-cable-leg-curl.html",
+      "illustrationPrompt": "Side-back view facing low pulley column holding it for balance, right ankle cuff attached to pulley at floor in front, right thigh remains down vertically and knee bends bringing heel up behind. Amber right hamstrings, cyan right upper calf. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Standing Cable Knee Extension",
+      "jointActions": [
+        "Knee Extension"
+      ],
+      "primary": [
+        "Quads"
+      ],
+      "secondary": [],
+      "profile": "standing-cable-knee-extension.html",
+      "illustrationPrompt": "Side view with working ankle cuff attached to a low pulley behind the standing figure. Working thigh remains lifted slightly in front with knee straightening forwards against the cable, opposite leg supports and hand lightly holds freestanding support. Amber working front quads only. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Belt Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "cable-belt-squat.html",
+      "illustrationPrompt": "Fix machine geometry while preserving the pose. Chain from the padded belt drops EXACTLY STRAIGHT DOWN BETWEEN BOTH FEET to the visible wheeled floor pulley at the center of the platform between feet. After that real pulley, cable runs flat along the platform to the stack. Only the wheels change cable direction. Keep amber quads and gluteus maximus, cyan adductors. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Standing Cable Hip Flexion",
+      "jointActions": [
+        "Hip Flexion"
+      ],
+      "primary": [
+        "Hip Flexors"
+      ],
+      "secondary": [
+        "Quads"
+      ],
+      "profile": "standing-cable-hip-flexion.html",
+      "illustrationPrompt": "Side-on standing, facing away from a low pulley, cuff on right ankle clearly attached to the cable behind, supporting leg vertical, right knee raised in front with knee bent, pelvis level. Amber over the high anterior hip flexor region at the working front hip, cyan on the working rectus femoris. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Standing Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "cable-standing-calf-raise.html",
+      "illustrationPrompt": "Transparent PNG detailed grayscale anatomy diagram, no labels or background. Keep the existing bald gray anatomical figure, amber on the back of both calves only, short charcoal posing shorts, both forefeet on the edge of a sturdy step with both heels beyond the edge and raised. Use a rear three-quarter side view and landscape composition so cable hardware is easy to see. Add a fully visible integrated machine base linking a full functional selectorized stack on the right to a low guide pulley physically bolted to the same machine's extended base directly beneath the user's waist between his feet. The lifter wears a gray belt. Draw one taut dark cable running vertically down from the belt between the feet and visibly routing AROUND the floor guide pulley, then horizontally inside/along the common steel base to a second guide pulley at the foot of the column, then up within the column to the weight-stack mechanism. Make the horizontal run and common base obvious, with the turn made by a metal sheave. Do not add detached pulley pieces or unexplained loose cable ends. Preserve heel and calf anatomy."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Ankle Dorsiflexion",
+      "jointActions": [
+        "Dorsiflexion"
+      ],
+      "primary": [
+        "Tibialis Anterior"
+      ],
+      "secondary": [],
+      "profile": "cable-ankle-dorsiflexion.html",
+      "illustrationPrompt": "Seated side view on bench facing low cable, right heel supported on low platform with free forefoot in a padded strap with cable leading forward and down toward pulley. Pull foot toes toward shin with heel still. Amber narrow tibialis anterior on front-lateral shin. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Side Bend",
+      "jointActions": [
+        "Trunk Lateral Flexion"
+      ],
+      "primary": [
+        "Obliques"
+      ],
+      "secondary": [],
+      "profile": "cable-side-bend.html",
+      "illustrationPrompt": "Front view standing sideways to a low pulley on the left, left hand holding single handle down beside thigh, hips fixed, upper body tilts slightly toward the pulley and both feet remain flat. Amber right obliques, the side away from the cable. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Reverse Crunch",
+      "jointActions": [
+        "Trunk Flexion"
+      ],
+      "primary": [
+        "Abs"
+      ],
+      "secondary": [
+        "Obliques"
+      ],
+      "profile": "cable-reverse-crunch.html",
+      "illustrationPrompt": "Side view, supine on floor with small low pulley column beyond feet, strap around both ankles connected by visible cable. Hips and knees flexed and knees curl toward chest as pelvis tilts up from floor, shoulders stay down. Amber abdominal rectus, cyan obliques. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Wrist Curl",
+      "jointActions": [
+        "Wrist Flexion"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [],
+      "profile": "cable-wrist-curl.html",
+      "illustrationPrompt": "Side front view seated with forearms supported on thighs, wrists hang just past knees, BOTH palms UP gripping one short cable bar, wrists flex to lift bar. Cable runs to low pulley in front. Amber flexors on palms-up forearm underside. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame.\n\nReference edit: Keep the seated position, bar and low pulley. Make both palms visibly face upward and show forearms supported against thighs with wrists free beyond knees. Use amber only on the flexor side of the forearms, and remove ALL cyan. Clean true alpha and grayscale otherwise."
+    },
+    {
+      "equipment": "Cable",
+      "title": "Cable Wrist Extension",
+      "jointActions": [
+        "Wrist Extension"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [],
+      "profile": "cable-wrist-extension.html",
+      "illustrationPrompt": "Seated, palms down, forearms supported on thighs, wrists over knees, short straight bar attached to a low pulley. Lift the backs of the hands. Amber on the wrist extensors. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Standing Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "machine-standing-calf-raise.html",
+      "illustrationPrompt": "Keep the entire existing machine and athlete, exact pose and true transparency. Recolor the cyan muscle strips on the lower sides of both calves amber to match the larger gastrocnemius above them. No cyan anywhere. Keep both large calf bellies and their lower lateral soleus muscles visibly amber. Color does not extend to Achilles tendon or feet. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Horizontal Leg Press",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "horizontal-leg-press.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Single-Leg Leg Press",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "single-leg-leg-press.html",
+      "illustrationPrompt": "Remove all orange, amber, red and rust from BOTH buttocks and hip/shorts regions. Both buttocks and the entire resting limb must be completely grayscale. Leave AMBER only on the pushing leg's front thigh quadriceps and CYAN only on that leg's inner thigh adductors. Keep the lifter and the same sled, one foot on plate and the other hanging low, with clean transparency."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Pendulum Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "pendulum-squat.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Side view of a pendulum squat machine: single pivot overhead with big lever toward shoulder pads, back rests on angled moving pad while crouching with both feet firmly on inclined footplate. Amber quads and glutes; cyan adductors. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Belt Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "machine-belt-squat.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Keep the lever machine, feet on platform, pose and muscle colors. Move the belt chain's lower end onto a point MIDWAY along the load-bearing lever arm, between its pivot and the mounted plates. The chain never attaches immediately above the pivot bolt. Drastically clarify the leverage: same side of pivot as plates, visibly enough distance from the pivot. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Smith Machine Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "smith-machine-squat.html",
+      "loggerEquipment": "smith",
+      "illustrationPrompt": "Side front three-quarter view of a Smith squat at the bottom, bar rests on upper traps and is locked into two clear parallel vertical guide rails, feet flat in a balanced stance. Amber quads and glutes; cyan adductors. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Smith Machine Romanian Deadlift",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Hamstrings",
+        "Glutes"
+      ],
+      "secondary": [
+        "Lower Back"
+      ],
+      "profile": "smith-machine-romanian-deadlift.html",
+      "loggerEquipment": "smith",
+      "illustrationPrompt": "Maintain the Smith rack, load and hip hinge. Enlarge the cyan patch from the thin waistband sliver to TWO precise vertical lumbar erector strips directly above the back of the shorts, one either side of the spine ending well below the ribs. Leave amber glutes and hamstrings as before and no cyan above the lumbar section. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Smith Machine Hip Thrust",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings"
+      ],
+      "profile": "smith-machine-hip-thrust.html",
+      "illustrationPrompt": "Side view of hip thrust with shoulder blades on one low bench and padded Smith bar held by VISIBLE vertical guided rails at both ends. Feet flat, hips extended under bar, knees bent. Amber gluteus maximus and cyan hamstrings. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Hip Thrust",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings"
+      ],
+      "profile": "machine-hip-thrust.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Glute Kickback",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings"
+      ],
+      "profile": "machine-glute-kickback.html",
+      "illustrationPrompt": "Rear-side view with chest resting on an angled pad, hands holding rails; right foot presses backward on one movable lever or footplate, supporting leg on floor platform, working knee softly bent. Amber gluteus maximus of the extended hip, cyan working hamstrings. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Kneeling Machine Leg Curl",
+      "jointActions": [
+        "Knee Flexion"
+      ],
+      "primary": [
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Calves"
+      ],
+      "profile": "kneeling-machine-leg-curl.html",
+      "illustrationPrompt": "Keep the braced stationary knee and chest on their pads. Add a separate stable small support pad just in front of the upper part of the working thigh to steady it, with the working knee and foot free to curl and the working roller contacting the back of the ankle. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Single-Leg Extension",
+      "jointActions": [
+        "Knee Extension"
+      ],
+      "primary": [
+        "Quads"
+      ],
+      "secondary": [],
+      "profile": "single-leg-extension.html",
+      "illustrationPrompt": "Keep single-leg extension with one foot off the moving roller, full bald gray figure, and amber only on active thigh. Reposition the machine's single circular lever pivot and bracket so they are EXACTLY BESIDE the active knee joint, at the same height and horizontal position, with the arm extending from that axis along the working shin to the padded roller just above the ankle. True transparent PNG art for a training profile. Keep a single bald simplified gray teaching mannequin, charcoal shorts, accurate human proportions, neutral-gray equipment and no background or text. All color ends at the actual muscle boundary."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Glute-Ham Raise",
+      "jointActions": [
+        "Knee Flexion",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Glutes",
+        "Calves"
+      ],
+      "profile": "glute-ham-raise.html",
+      "loggerEquipment": "bodyweight",
+      "illustrationPrompt": "Side rear view on glute-ham developer with both ankles captured between padded rollers, hips clear of upper pad with front of knees and thighs supported. Torso nearly horizontal and hips and knees in line while starting to bend knees to rise, hands at chest. Amber hamstrings, cyan glutes and gastrocnemius. Scientific exercise-app illustration on true transparent background. Use a bald smooth gray anatomy teaching mannequin with no hair, simple neutral face, charcoal shorts, and accurate human proportions. Neutral gray equipment. Apply amber and cyan exclusively and sharply within the named muscles. One full pose and full necessary equipment, clear margins, no glow, clutter, text, backdrop, or frame."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Reverse Hyperextension",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes",
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Lower Back"
+      ],
+      "profile": "reverse-hyperextension.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Transparent PNG reference-based biomechanics redraw. Keep the reverse hyperextension machine, weighted horn physically bolted to the hanging lever, and the bald grayscale male anatomical figure in very short charcoal posing shorts. Use a back-side viewing angle looking downward from behind his feet, similar to an athletic anatomy illustration. His torso lies face down on a high horizontal pad, both hands on forward handles, legs straight and extended behind him nearly horizontal, padded hanging lever straps engaged around both ankles. Paint the posterior gluteus maximus in amber and TWO visibly separate amber hamstrings bands on the true back of both thighs directly aligned with the backs of the knees. Keep quadriceps and both outer lateral thigh surfaces entirely graphite gray, no wrap around. Leave the cyan lumbar erector columns as two distinct short, faintly separated but clearly visible patches just above the waistband. Show the main rear thigh surfaces, clearer than the supplied side view. No cyan anywhere else. No labels, no shadows, no background."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Leg Press Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "leg-press-calf-raise.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Side-rear view of 45-degree sled leg press, lifter reclined and knees nearly straight. Only the balls of the feet at lower edge of platform, heels raised clear, feet hip-width, hands on seat handles. Amber calves only. Transparent scientific illustration for existing exercise app. SAME bald smooth gray anatomy mannequin, no hair or realistic personal facial details, fitted charcoal shorts, anatomically natural muscles. Gray equipment. Precise isolated amber/cyan muscle paint only as stated. One complete pose with all required apparatus, no scenery, floor panel, text, labels, arrows or haze."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Smith Machine Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "smith-machine-calf-raise.html",
+      "loggerEquipment": "smith",
+      "illustrationPrompt": "Change the perspective to a clearer rear-side three-quarter view. Show the full guided Smith bar visibly resting on the UPPER BACK across the traps behind the neck, bar in front of the back surface as seen from rear, not under the chin or through the head. Both bar ends attach to two straight vertical guide rods. Both forefeet on a stable low step, heels raised into plantar flexion, amber calves. Edit the supplied reference into an accurate scientific movement illustration. Identical bald neutral-gray anatomical teaching figure, one full-body pose, limited amber and cyan within muscle boundaries. Preserve clear transparent alpha, gray equipment and no unrelated text or backdrop."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Donkey Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "machine-donkey-calf-raise.html",
+      "illustrationPrompt": "Keep the pose, machine pad over hips, forearm support, calves amber and full bald figure. Fix the lever: far right pivot bracket is RIGHTMOST. The plate horn and plates attach BETWEEN the pivot and the hip pad, clearly on the SAME side of the pivot as the hip pad. Do not extend the plate horn beyond the pivot. Weight must press the hip pad downward. True transparent PNG art for a training profile. Keep a single bald simplified gray teaching mannequin, charcoal shorts, accurate human proportions, neutral-gray equipment and no background or text. All color ends at the actual muscle boundary."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Tibialis Raise",
+      "jointActions": [
+        "Dorsiflexion"
+      ],
+      "primary": [
+        "Tibialis Anterior"
+      ],
+      "secondary": [],
+      "profile": "machine-tibialis-raise.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Make the machine, weight plates, metal arms, foot platform, ankle roller, both shoes and feet perfectly grayscale. Remove every cyan or blue mark from the picture. Keep ONLY the amber tibialis anterior strips on the two front-lateral shins. Preserve the heel contact with the support and the fronts of both shoes visibly angled upward under the padded roller, and the ankle-level pivot. Genuine transparent background, no shadows, arrows or labels."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Incline Chest Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Upper Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "machine-incline-chest-press.html",
+      "illustrationPrompt": "Keep the supported incline press, full existing seat and levers, clean transparent background and neutral pose. Preserve amber clavicular pectorals and cyan anterior deltoids. In the LOWER portions of the visible upper arms, recolor the muscle on the undersides of BOTH upper arms cyan for both triceps, without coloring the biceps, hands, forearms or equipment. Clean stray color above and between collarbones. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Decline Chest Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Triceps",
+        "Front Delts"
+      ],
+      "profile": "machine-decline-chest-press.html",
+      "illustrationPrompt": "Front side three-quarter view of a seated decline press with supported torso and slightly downward pressing path, gray parallel lever arms and visible plates, both elbows bent and hands at lower chest. Amber on main pectorals; cyan front delts and triceps. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Multi-Hip Machine Hip Flexion",
+      "jointActions": [
+        "Hip Flexion"
+      ],
+      "primary": [
+        "Hip Flexors"
+      ],
+      "secondary": [
+        "Quads"
+      ],
+      "profile": "multi-hip-machine-hip-flexion.html",
+      "illustrationPrompt": "Original high-quality grayscale anatomy atlas illustration with a transparent background. Adult bald gray anatomy male in charcoal posing shorts and barefoot. Preserve the project lighting and graphite tone. No text or labels. Side view of standing resisted hip flexion, raising right thigh forward against a large cylindrical roller at the front of the lower thigh above knee. Show convincing integral commercial multi-hip machine mechanics, a wide metal base around the standing foot, a vertical selectorized weight-stack tower immediately opposite the lifter, and one sturdy anchored cantilever boss at hip height welded directly to the tower and supporting the hip-axis pivot disc. Draw a continuous thick rectangular steel attachment from tower right to hub, visibly bolted at both ends; the pivot must physically be part of the tower at hip level. Then lever extends from pivot hub to padded roller on the raised thigh. Use a front three-quarter side view to show anterior hip crease. Small solid amber tapered anatomical iliopsoas band starts immediately below front waistband and ends on the upper anterior thigh at the crease, crisp anatomical boundaries, muted amber, no glow, no streaks. Remove any other amber; keep quads in cyan only if shown in the reference. No floating hardware."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Smith Machine Incline Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Upper Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "smith-machine-incline-press.html",
+      "loggerEquipment": "smith",
+      "illustrationPrompt": "Front side three-quarter view of incline barbell press using a Smith rack with a loaded bar clearly guided by vertical rails, backrest inclined 30 degrees, bar just above upper chest, forearms vertical and feet planted. Amber clavicular pectorals, cyan triceps and front delts. Transparent scientific illustration for existing exercise app. SAME bald smooth gray anatomy mannequin, no hair or realistic personal facial details, fitted charcoal shorts, anatomically natural muscles. Gray equipment. Precise isolated amber/cyan muscle paint only as stated. One complete pose with all required apparatus, no scenery, floor panel, text, labels, arrows or haze."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Plate-Loaded Gripper",
+      "jointActions": [
+        "Finger Flexion"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [],
+      "profile": "plate-loaded-gripper.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Correct the grips. Both hands are side-by-side on ONE pair of nearly parallel horizontal grips spaced just one grip-width apart: each palm sits on the fixed upper grip and its fingers hook AROUND THE MOVING LOWER GRIP at the same lateral station, so each set of fingers can squeeze the lower grip up while the palm braces the fixed grip. Show compact grips and both closing hands; nobody grasps only one bar. Move the grips close together to fit one hand's span. Machine and pose otherwise same. Amber only in two finger-flexor muscle areas on forearms, ending cleanly above both wrists; entirely grayscale hands and fingers. Edit the existing bald gray anatomy figure and necessary gray equipment; keep the true transparent cutout and one full-length pose. No arrows, diagrams, text, shadows or glow."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Standing Machine Leg Curl",
+      "jointActions": [
+        "Knee Flexion"
+      ],
+      "primary": [
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Calves"
+      ],
+      "profile": "standing-machine-leg-curl.html",
+      "illustrationPrompt": "Preserve the standing unilateral hamstring curl and pad against the working ankle. Move the round FIXED hinge bracket so its axle aligns perfectly at the SIDE of the working KNEE, at the same y-level and front-to-back location as the center of the flexed knee joint. The moving lever radiates from that knee-level axle diagonally back to the ankle roller. Keep the correct amber on the working hamstrings and cyan on rear calf, not on machine. Edit the existing bald gray anatomy figure and necessary gray equipment; keep the true transparent cutout and one full-length pose. No arrows, diagrams, text, shadows or glow."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Plate-Loaded Pulldown",
+      "jointActions": [
+        "Shoulder Adduction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats"
+      ],
+      "secondary": [
+        "Biceps",
+        "Upper Back"
+      ],
+      "profile": "plate-loaded-pulldown.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Original high-quality grayscale anatomy atlas illustration with a transparent background. Adult bald gray anatomy male in charcoal posing shorts and barefoot. Preserve the project lighting and graphite tone. No text or labels. Make a surgical retouch of the supplied Plate-Loaded Pulldown, preserving absolutely all mirrored machine geometry, camera and pose. Desaturate to gray both small cyan patches on the backs of the upper arms. Keep the broad amber latissimus regions on both sides. Replace cyan on the upper back with two compact cyan rhomboid patches between the medial borders of the shoulder blades, below the neck, contained in the mid-upper back. The uppermost shoulder slope and neck are gray. No other cyan paint."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Pullover",
+      "jointActions": [
+        "Shoulder Extension"
+      ],
+      "primary": [
+        "Lats"
+      ],
+      "secondary": [
+        "Chest"
+      ],
+      "profile": "machine-pullover.html",
+      "illustrationPrompt": "Keep seated pullover with the upper arms around horizontal. Fix the lever shape so its fixed PIVOT, supported on a side brace, is beside and level with the lifter's shoulder joint. A curved elbow lever rotates concentrically with that shoulder and is connected to the stack mechanically. Do not use the top of the stack tower as the pivot. Amber lats, cyan only the visible chest if exposed; keep arms grayscale. True transparent PNG art for a training profile. Keep a single bald simplified gray teaching mannequin, charcoal shorts, accurate human proportions, neutral-gray equipment and no background or text. All color ends at the actual muscle boundary."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Plate-Loaded Low Row",
+      "jointActions": [
+        "Shoulder Extension",
+        "Scapular Retraction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Biceps",
+        "Rear Delts"
+      ],
+      "profile": "plate-loaded-low-row.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Remove both orange curved arrows near the weight plates completely. There are NO graphics, arrows, or annotations anywhere outside the figure. Keep only real knobs, plates, lever arms and gray chest-supported machine. Preserve symmetrically arranged loaded levers on both sides, same pivot relation, amber right and left back muscles, cyan rear delts and only visible biceps. One bald gray mannequin, true transparent background."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Chest-Supported T-Bar Machine Row",
+      "jointActions": [
+        "Scapular Retraction",
+        "Shoulder Extension",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back"
+      ],
+      "secondary": [
+        "Lats",
+        "Rear Delts",
+        "Biceps"
+      ],
+      "profile": "chest-supported-t-bar-machine-row.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Original high-quality grayscale anatomy atlas illustration with a transparent background. Adult bald gray anatomy male in charcoal posing shorts and barefoot. Preserve the project lighting and graphite tone. No text or labels. Keep the chest-supported T-Bar Row pose, lever hardware, handle connection, chest pad and the reference primary paint. Shift slightly toward the front side so the working inner-front upper arm can be seen. Paint a clearly bounded cyan biceps belly on the ANTERIOR surface between front delt and elbow, with the center of the muscle visibly in cyan. Keep the posterior triceps entirely gray, and the forearm entirely gray. Leave the previously cleared area around the head transparent. Render strong physical contact between both handles and the lever yoke. The image stands alone on a transparent backdrop."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Lateral Raise",
+      "jointActions": [
+        "Shoulder Abduction"
+      ],
+      "primary": [
+        "Side Delts"
+      ],
+      "secondary": [
+        "Upper Back"
+      ],
+      "profile": "machine-lateral-raise.html",
+      "illustrationPrompt": "Keep the exact seated machine and body position. Remove cyan stray edge pixels above the upper trapezius at the neck while maintaining a natural sharply bounded cyan highlight inside the upper trapezius region. Keep amber side delts. Clean alpha with no color bleed. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Shrug",
+      "jointActions": [
+        "Scapular Elevation"
+      ],
+      "primary": [
+        "Upper Back"
+      ],
+      "secondary": [],
+      "profile": "machine-shrug.html",
+      "loggerEquipment": "plate",
+      "illustrationPrompt": "Transparent RGBA cutout exercise illustration. Bald, graphite-gray muscular anatomical teaching figure, charcoal posing shorts, barefoot, grayscale hardware, painterly anatomy-plate house style. No words, backdrop or cast shadow. Plate-loaded standing shrug machine in a clear side-three-quarter view. BOTH sides use smooth VERTICAL guided sliding carriages on tall steel guide rails fixed to the base, like a pair of mirrored guided squat sleds. A horizontal weight plate horn with visible plates is attached directly to the moving carriage, and a hand grip is bolted to that SAME rigid moving carriage low beside the thigh. The hand grip AND plates rise together on the vertical track, lifting the plates. Avoid rocking levers or pivots entirely. Standing athletic male centered holding left and right grip at his sides with both elbows straight and shoulders slightly shrugged up. Camera behind left shoulder to show BOTH trapezius areas, near hand grip and loaded carriage clearly. Paint two orange amber upper trapezius highlights either side of the neck. No other color. Include feet, plates and complete stable frame with each vertical rail."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Seated Dip",
+      "jointActions": [
+        "Elbow Extension",
+        "Shoulder Flexion"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [
+        "Chest",
+        "Front Delts"
+      ],
+      "profile": "machine-seated-dip.html",
+      "illustrationPrompt": "Front side three-quarter view of seated dip machine with feet flat, torso upright, both hands on gray lever handles beside hips pressing them downward, pads and pivot visible. Amber on triceps, cyan chest and front delts. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Overhead Triceps Extension",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "machine-overhead-triceps-extension.html",
+      "illustrationPrompt": "Put the back against the tall seat pad. Use two steady upper arm support pads with elbows elevated near the ears. FIXED axle of the moving handle lever is at that ELBOW height, directly beside and centered on the elbows, so the handle rotates in a short arc around the elbow axis. Keep a simple weight stack and lever linkage. Amber on triceps only. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Ab Crunch",
+      "jointActions": [
+        "Trunk Flexion"
+      ],
+      "primary": [
+        "Abs"
+      ],
+      "secondary": [
+        "Obliques"
+      ],
+      "profile": "machine-ab-crunch.html",
+      "illustrationPrompt": "Seated, feet braced, shoulders at the machine's upper lever handles. Curl the ribs toward the pelvis. Amber rectus abdominis and cyan obliques. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Rotary Torso",
+      "jointActions": [
+        "Trunk Rotation"
+      ],
+      "primary": [
+        "Obliques"
+      ],
+      "secondary": [
+        "Abs"
+      ],
+      "profile": "machine-rotary-torso.html",
+      "illustrationPrompt": "Front three-quarter view on a seated rotary torso resistance machine, pelvis stationary held by seat and thigh pads, arms held against handles and torso rotated gently to one side. Amber obliques, cyan center abs. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. Make the head and shoulders rotate gently as a unit, keeping pelvis stationary and back straight instead of turning only the head. Keep the handles/pads on the resistance lever, amber obliques and cyan rectus abdominis."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Machine Back Extension",
+      "jointActions": [
+        "Trunk Extension"
+      ],
+      "primary": [
+        "Lower Back"
+      ],
+      "secondary": [],
+      "profile": "machine-back-extension.html",
+      "illustrationPrompt": "Seated with feet on footplate and a padded roller against upper back. Trunk pressing rearward, spine close to neutral. Amber on lumbar spinal erectors. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Machine",
+      "title": "Multi-Hip Machine Abduction",
+      "jointActions": [
+        "Hip Abduction"
+      ],
+      "primary": [
+        "Abductors"
+      ],
+      "secondary": [],
+      "profile": "multi-hip-machine-abduction.html",
+      "illustrationPrompt": "Redraw with a real adjustable multi-hip machine. A round pivot joint behind the active side is at exactly the SAME height and fore-aft position as the working hip joint. A short arm from this pivot directs the horizontal cylindrical pad across the outside of the raised thigh, with the working outer thigh pressing UP against it. One foot on base, hands steady on rails, toes barefoot. Make a clearly visible AMBER wedge on the upper outer hip above the greater trochanter on the raised side, exposing that patch by letting the charcoal shorts end above it if necessary. Only that abductor patch has any color. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Conventional Barbell Deadlift",
+      "jointActions": [
+        "Hip Extension",
+        "Knee Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings",
+        "Quads",
+        "Lower Back"
+      ],
+      "profile": "conventional-barbell-deadlift.html",
+      "illustrationPrompt": "Keep barbell, hands, feet, current stance and pose, and its existing amber gluteal area and cyan hamstrings and quadriceps. Add one anatomically narrow cyan highlight over the visible lumbar erector spinae just beside the spine, confined to the area immediately above the rear waistband and below the lower ribs. Keep all of the upper back grayscale. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Incline Barbell Bench Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Upper Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "incline-barbell-bench-press.html",
+      "illustrationPrompt": "Keep the exact pose, equipment, framing, perspective, alpha and muscle coloring. Remove tiny stray colored speckles and colored halo on the gray skin over the upper chest immediately under the bar. Preserve the sharply bounded amber upper pectoral patches, cyan anterior shoulder muscles and cyan triceps. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Front Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads"
+      ],
+      "secondary": [
+        "Glutes",
+        "Adductors",
+        "Lower Back"
+      ],
+      "profile": "barbell-front-squat.html",
+      "illustrationPrompt": "Recolor the two lateral outer-thigh cyan strips to grayscale. The outer thigh is not a highlighted glute muscle here. Maintain amber on the quads and cyan on only the small medial inner-thigh adductor area. Keep the cross-arm hand placement and bar across both front delts, depth, feet and equipment unchanged. Replace head and hair with a smooth bald grayscale teaching mannequin head, preserving facial direction. Edit supplied reference. Cool-neutral grayscale anatomical training mannequin, gray equipment and dark shorts; follow the individual color masks exactly. Show one full pose. Maintain true transparent cutout with no edge glow, text, panel, shadow or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Sumo Deadlift",
+      "jointActions": [
+        "Hip Extension",
+        "Knee Extension"
+      ],
+      "primary": [
+        "Glutes",
+        "Quads"
+      ],
+      "secondary": [
+        "Adductors",
+        "Hamstrings",
+        "Lower Back"
+      ],
+      "profile": "sumo-deadlift.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Trap Bar Deadlift",
+      "jointActions": [
+        "Hip Extension",
+        "Knee Extension"
+      ],
+      "primary": [
+        "Glutes",
+        "Quads"
+      ],
+      "secondary": [
+        "Hamstrings",
+        "Lower Back"
+      ],
+      "profile": "trap-bar-deadlift.html",
+      "illustrationPrompt": "Front side three-quarter view of a lifter STANDING INSIDE a clearly hexagonal trap bar. Low start with both hands on centered neutral raised handles, loaded sleeves on the two sides resting low near floor, hip-width stance and knees bent. Amber glutes and quads, cyan hamstrings and lower erectors. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Decline Barbell Bench Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "decline-barbell-bench-press.html",
+      "illustrationPrompt": "Side-front view on a decline bench with head lower than hips and legs secured by rollers, both hands holding one loaded bar above lower chest, elbows bent and forearms near vertical. Amber pectorals; cyan front delts and triceps. Transparent scientific illustration for existing exercise app. SAME bald smooth gray anatomy mannequin, no hair or realistic personal facial details, fitted charcoal shorts, anatomically natural muscles. Gray equipment. Precise isolated amber/cyan muscle paint only as stated. One complete pose with all required apparatus, no scenery, floor panel, text, labels, arrows or haze."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Landmine Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "landmine-squat.html",
+      "illustrationPrompt": "Front side three-quarter view, squat deep with both heels planted and knees tracking toes. Both hands cup the free sleeved end of a single angled barbell at chest height. Only the near end has plates, the OTHER end has a visible low floor pivot anchored a distance in front of the lifter. Amber quads and gluteus maximus; cyan adductors. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Floor Press",
+      "jointActions": [
+        "Elbow Extension",
+        "Horizontal Adduction"
+      ],
+      "primary": [
+        "Triceps",
+        "Chest"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "barbell-floor-press.html",
+      "illustrationPrompt": "Side three-quarter view on floor, bare floor implied by contact only. Figure lies supine with knees bent feet planted. One single long loaded barbell held over lower chest with wrists vertically above elbows and upper arms lightly touching floor. Place amber on chest and triceps, cyan on anterior deltoids. Scientific educational workout app movement artwork. Realistic grayscale 3D anatomical mannequin, precise superficial-muscle boundaries, neutral face, fitted charcoal shorts, grayscale apparatus. Apply amber and cyan only as specified. Exactly one full pose, all necessary equipment and limbs in frame. True transparent background and small clear margin. No floor, text, arrows, frames, shadows, halos, or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Good Morning",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Hamstrings",
+        "Glutes"
+      ],
+      "secondary": [
+        "Lower Back"
+      ],
+      "profile": "barbell-good-morning.html",
+      "illustrationPrompt": "Remove all colored glow outside the edges of the glute and hamstring masks. Preserve the tight natural amber on those muscles, and reduce cyan to the short lumbar spinal erector region. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Reverse Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes",
+        "Quads"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "barbell-reverse-lunge.html",
+      "illustrationPrompt": "Correct the cross-shoulder bar position. It is one transverse straight bar across the upper traps BEHIND the neck, perpendicular to the way the feet and nose face. Both hands hold the bar slightly wider than the shoulders, both wrists behind the plane of the head. Neither end of the bar or plates is in front of the face. Change camera to rear three-quarter, showing that transverse shoulder placement and full exercise pose. The second image is a geometry reference for the bar across the upper back, not for the exercise stance. Keep exact exercise stance from first image. Show front foot flat and rear knee lowered with toes planted. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Walking Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "barbell-walking-lunge.html",
+      "illustrationPrompt": "Correct the cross-shoulder bar position. It is one transverse straight bar across the upper traps BEHIND the neck, perpendicular to the way the feet and nose face. Both hands hold the bar slightly wider than the shoulders, both wrists behind the plane of the head. Neither end of the bar or plates is in front of the face. Change camera to rear three-quarter, showing that transverse shoulder placement and full exercise pose. The second image is a geometry reference for the bar across the upper back, not for the exercise stance. Keep exact exercise stance from first image. Show the deep lunge step after the front foot has landed. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Bulgarian Split Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "barbell-bulgarian-split-squat.html",
+      "illustrationPrompt": "Correct the cross-shoulder bar position. It is one transverse straight bar across the upper traps BEHIND the neck, perpendicular to the way the feet and nose face. Both hands hold the bar slightly wider than the shoulders, both wrists behind the plane of the head. Neither end of the bar or plates is in front of the face. Change camera to rear three-quarter, showing that transverse shoulder placement and full exercise pose. The second image is a geometry reference for the bar across the upper back, not for the exercise stance. Keep exact exercise stance from first image. Keep top of rear foot on bench, barefoot. Front foot flat and knee bent. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Step-Up",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Abductors"
+      ],
+      "profile": "barbell-step-up.html",
+      "illustrationPrompt": "Side front view with the front full foot supported on a knee-height stable rectangular step, rear foot just lifted from ground, barbell resting on upper traps, torso centered over working leg. Amber front quads and gluteus maximus, cyan outer hip abductors. Transparent scientific illustration for existing exercise app. SAME bald smooth gray anatomy mannequin, no hair or realistic personal facial details, fitted charcoal shorts, anatomically natural muscles. Gray equipment. Precise isolated amber/cyan muscle paint only as stated. One complete pose with all required apparatus, no scenery, floor panel, text, labels, arrows or haze."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Box Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors",
+        "Lower Back"
+      ],
+      "profile": "barbell-box-squat.html",
+      "illustrationPrompt": "Correct the cross-shoulder bar position. It is one transverse straight bar across the upper traps BEHIND the neck, perpendicular to the way the feet and nose face. Both hands hold the bar slightly wider than the shoulders, both wrists behind the plane of the head. Neither end of the bar or plates is in front of the face. Change camera to rear three-quarter, showing that transverse shoulder placement and full exercise pose. The second image is a geometry reference for the bar across the upper back, not for the exercise stance. Keep exact exercise stance from first image. Show hips lightly on the low box at the bottom. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Zercher Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors",
+        "Lower Back"
+      ],
+      "profile": "zercher-squat.html",
+      "illustrationPrompt": "Keep the body pose, bar cradled in both elbow bends, bald mannequin, amber on quadriceps and glute region and cyan on the two inner thighs only. Remove the two small cyan marks near the forearms and stomach. Lower back is occluded and should not be painted in this front view. Full-body technical fitness instruction cutout with true transparency behind the athlete and necessary equipment. Maintain gray appearance, no hair or recognizable face, no background, floor, shadow, panels or text."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Hack Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads"
+      ],
+      "secondary": [
+        "Glutes",
+        "Forearms"
+      ],
+      "profile": "barbell-hack-squat.html",
+      "illustrationPrompt": "Side view at lower start of a classic free-barbell hack squat, no machine. The loaded bar is BEHIND the legs, held across the backs of lower thighs by both arms straight down, lifter in controlled squat with heels flat. Amber quads; cyan glutes and forearms. Transparent scientific illustration for existing exercise app. SAME bald smooth gray anatomy mannequin, no hair or realistic personal facial details, fitted charcoal shorts, anatomically natural muscles. Gray equipment. Precise isolated amber/cyan muscle paint only as stated. One complete pose with all required apparatus, no scenery, floor panel, text, labels, arrows or haze."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Lateral Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension",
+        "Hip Adduction"
+      ],
+      "primary": [
+        "Adductors",
+        "Quads"
+      ],
+      "secondary": [
+        "Glutes"
+      ],
+      "profile": "barbell-lateral-lunge.html",
+      "illustrationPrompt": "Keep the bar on upper back and stance. Remove the cyan spot on the FRONT of the bent thigh because the gluteus maximus is hidden from this camera. Use amber on the bent knee's quadriceps and the inside upper thighs only. Preserve the rest of the cutout and bare gray mannequin head. Full-body technical fitness instruction cutout with true transparency behind the athlete and necessary equipment. Maintain gray appearance, no hair or recognizable face, no background, floor, shadow, panels or text."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Glute Bridge",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings"
+      ],
+      "profile": "barbell-glute-bridge.html",
+      "illustrationPrompt": "Keep the barbell, feet, knees, body pose, amber gluteus maximus and cyan hamstrings exactly as shown. Remove all hair and stubble so the head becomes the same smooth gray bald mannequin with simplified face. Full clean transparent cutout."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Standing Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "barbell-standing-calf-raise.html",
+      "illustrationPrompt": "Back three-quarter upright view of person raising heels on a short stable step, one barbell held on upper traps, both knees straight, on balls of both feet. Amber calves only. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Seated Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "barbell-seated-calf-raise.html",
+      "illustrationPrompt": "Side rear-quarter view seated on a flat bench with knees bent to right angle, balls of feet on small stable platform and both heels lifted, padded barbell lies across lower thighs just behind knees supported by hands. Amber soleus along both lower calves. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Pendlay Row",
+      "jointActions": [
+        "Shoulder Extension",
+        "Scapular Retraction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back"
+      ],
+      "secondary": [
+        "Lats",
+        "Rear Delts",
+        "Biceps"
+      ],
+      "profile": "pendlay-row.html",
+      "illustrationPrompt": "Transparent RGBA cutout exercise illustration. Bald, graphite-gray muscular anatomical teaching figure, charcoal posing shorts, barefoot, grayscale hardware, painterly anatomy-plate house style. No words, backdrop or cast shadow. Accurate dead-stop Pendlay row with the bar resting on the floor at the start of the repetition. True side view with a small rear three-quarter bias for readable muscle paint. The two large circular barbell plates touch the ground. The bald athlete's feet shoulder-width and firmly on the ground, the torso bent forward at the hips so the spine is truly horizontal and parallel to the floor, with the hips and shoulders clearly at the same height. Neck neutral in line with flat horizontal spine, knees slightly bent, hips back. BOTH arms point straight vertically down, hands grip a transverse Olympic bar from above, barbell stays over midfoot and both plates remain grounded. Full figure and machine-free composition. Compact amber rhomboids below shoulder blades, cyan on lats and posterior deltoid caps. If the arm angle exposes obvious biceps, paint only the true front biceps cyan. Otherwise leave arms gray. No elevation of the torso or bar."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Underhand Barbell Row",
+      "jointActions": [
+        "Shoulder Extension",
+        "Elbow Flexion",
+        "Scapular Retraction"
+      ],
+      "primary": [
+        "Lats",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Biceps",
+        "Lower Back"
+      ],
+      "profile": "underhand-barbell-row.html",
+      "illustrationPrompt": "Transparent RGBA cutout exercise illustration. Bald, graphite-gray muscular anatomical teaching figure, charcoal posing shorts, barefoot, grayscale hardware, painterly anatomy-plate house style. No words, backdrop or cast shadow. Clearly Supinated Underhand Barbell Row in a front three-quarter view, so the palms face upward and evidence of a reverse grip is unmistakable. Lifter hip hinges forward with a neutral torso, knees soft, hips back. Both elbows close to sides. At top, bar crosses just in front of the navel on an oblique left-to-right line. BOTH forearms are rolled out to the anatomical palms-UP position. The gray bar is supported by the palmar surfaces from BELOW, fingers curl upward and forward around the bar, knuckles face down, wrists remain straight. Show full straight Olympic bar with two end plates. Keep both hands visible and level. Amber on the visible lateral flank latissimus under the arms, cyan on the visible front biceps only. Upper back and lumbar tags are represented on the app's separate rotation figure, so no other paint. No additional gear."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Rear Delt Row",
+      "jointActions": [
+        "Horizontal Abduction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Rear Delts",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "barbell-rear-delt-row.html",
+      "illustrationPrompt": "Use the existing corrected amber rear delt caps. REMOVE the two cyan upper-arm or armpit ovals completely because the biceps are hidden from this rear view. Restore both upper arm surfaces to neutral gray. Paint TWO symmetric amber rhomboid regions, one to the left and one to the right of the gray spine, running a short way outward to the inner edge of each shoulder blade, below the trapezius. No single leaf over the spine. Preserve bar position and full figure. Edit the existing bald gray anatomy figure and necessary gray equipment; keep the true transparent cutout and one full-length pose. No arrows, diagrams, text, shadows or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Meadows Row",
+      "jointActions": [
+        "Shoulder Extension",
+        "Scapular Retraction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back",
+        "Lats"
+      ],
+      "secondary": [
+        "Rear Delts",
+        "Biceps"
+      ],
+      "profile": "meadows-row.html",
+      "illustrationPrompt": "Keep the braced posture and all correct lat, rhomboid and rear-delt patches. End the CYAN biceps mark above the bend of the working elbow; the forearm below that elbow must be entirely grayscale. Load the held free end with one small dark gray plate right behind the working hand and away from the face. Keep the opposite sleeve visibly anchored at the floor. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Upright Row",
+      "jointActions": [
+        "Shoulder Abduction",
+        "Scapular Elevation",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Side Delts",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "barbell-upright-row.html",
+      "illustrationPrompt": "Front three-quarter view of standing upright row with wide overhand grip on one light loaded bar, elbows lead outward with bar near mid-chest and shoulders below ears. Amber side delts and upper traps, cyan biceps. Transparent scientific illustration for existing exercise app. SAME bald smooth gray anatomy mannequin, no hair or realistic personal facial details, fitted charcoal shorts, anatomically natural muscles. Gray equipment. Precise isolated amber/cyan muscle paint only as stated. One complete pose with all required apparatus, no scenery, floor panel, text, labels, arrows or haze."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Seated Barbell Overhead Press",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Front Delts"
+      ],
+      "secondary": [
+        "Side Delts",
+        "Triceps"
+      ],
+      "profile": "seated-barbell-overhead-press.html",
+      "illustrationPrompt": "Side-front view of the lower position of a seated barbell overhead press on a stable upright bench. Feet firmly planted, long loaded bar held just above collarbones with elbows beneath bar and forearms upright. Amber front delts, cyan side delts and triceps. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Push Press",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Elbow Extension",
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "secondary": [
+        "Side Delts",
+        "Quads",
+        "Glutes"
+      ],
+      "profile": "barbell-push-press.html",
+      "illustrationPrompt": "Keep the same push press drive, bar overhead and all existing correct front delts, triceps, side delts and quads. Remove the cyan outer hip patch that's actually on the FRONT-side hip. The gluteus maximus at the rear is occluded from this front view and remains unpainted. Bare feet and stable stance, athletic model. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Half-Kneeling Landmine Press",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Front Delts"
+      ],
+      "secondary": [
+        "Triceps",
+        "Upper Chest"
+      ],
+      "profile": "half-kneeling-landmine-press.html",
+      "illustrationPrompt": "Side-front view with right knee down and left foot planted in front, right hand presses up and forward on free loaded end of ONE angled landmine barbell, opposite end in floor pivot ahead. Amber right front delt; cyan right triceps and upper chest. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Preacher Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "barbell-preacher-curl.html",
+      "illustrationPrompt": "Redraw the padded setup so BOTH entire upper arms rest DOWN ON the visible angled preacher pad, shoulders at the top and elbows lower down against its sloped face. The lifter curls one straight bar in both palms facing upward, forearms raised clear of pad. Smooth bald anatomy figure. Amber both biceps and cyan forearms only. Edit the supplied reference into an accurate scientific movement illustration. Identical bald neutral-gray anatomical teaching figure, one full-body pose, limited amber and cyan within muscle boundaries. Preserve clear transparent alpha, gray equipment and no unrelated text or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Reverse Barbell Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [
+        "Biceps"
+      ],
+      "profile": "reverse-barbell-curl.html",
+      "illustrationPrompt": "Frontal fitness anatomy view, a standing lifter raises a short straight bar with both palms down, elbows fixed by sides and bent about 90 degrees, wrists in line. Amber upper lateral forearm brachioradialis, cyan biceps. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. "
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Wrist Extension",
+      "jointActions": [
+        "Wrist Extension"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [],
+      "profile": "barbell-wrist-extension.html",
+      "illustrationPrompt": "Seated both forearms supported on thighs, pronated palms-down grip on one short straight barbell, hands hang just beyond knees and raise the backs of both hands using wrists only. Amber dorsal forearm wrist extensors. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. Rest both forearms visibly against the thighs so only wrists move. Hands are clearly pronated with knuckles facing up and lift the backs of wrists. Same neutral short straight bar and amber forearm extensor muscles."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Standing Barbell Triceps Extension",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "standing-barbell-triceps-extension.html",
+      "illustrationPrompt": "Side rear angle of a standing elbow extension: one short barbell is held with both hands in overhand grip lowered just behind the head, upper arms near vertical and kept by ears, elbows flexed. Amber backs of both upper-arm triceps only. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Rollout",
+      "jointActions": [
+        "Trunk Anti-Extension"
+      ],
+      "primary": [
+        "Abs"
+      ],
+      "secondary": [
+        "Obliques",
+        "Lats"
+      ],
+      "profile": "barbell-rollout.html",
+      "illustrationPrompt": "Side view of an ab rollout on both knees on a small mat. Both arms reach forward holding one straight barbell with round plates rolling in front. Trunk and thigh align under control, hips away from heels, abdomen braced and lower back neutral. Amber rectus abdominis, cyan obliques and lats. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Landmine Rotation",
+      "jointActions": [
+        "Trunk Rotation"
+      ],
+      "primary": [
+        "Obliques"
+      ],
+      "secondary": [
+        "Abs",
+        "Front Delts"
+      ],
+      "profile": "landmine-rotation.html",
+      "illustrationPrompt": "Front-side view of a person holding the free loaded sleeve of one landmine bar in both hands with nearly straight arms reaching diagonally to one side at chest height. Opposite bar end visible anchored to a low floor pivot in front, one foot pivots with hips and shoulders. Amber obliques, cyan rectus abdominis and front delts. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Power Clean",
+      "jointActions": [
+        "Hip Extension",
+        "Knee Extension",
+        "Plantar Flexion",
+        "Scapular Elevation"
+      ],
+      "primary": [
+        "Glutes",
+        "Quads",
+        "Upper Back"
+      ],
+      "secondary": [
+        "Hamstrings",
+        "Calves",
+        "Forearms"
+      ],
+      "profile": "barbell-power-clean.html",
+      "illustrationPrompt": "Preserve the technically clear high-elbow front rack and catch position. Use the app's bald neutral gray anatomical teaching mannequin with sculpted grayscale torso and fitted charcoal shorts. Remove the T-shirt texture; show both upper traps as crisp amber muscle patches near base of neck across both shoulders. Preserve amber glutes and quads and cyan hamstrings, posterior calf and forearms. No shoes. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Barbell",
+      "title": "Barbell Rack Pull",
+      "jointActions": [
+        "Hip Extension",
+        "Knee Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings",
+        "Lower Back",
+        "Upper Back",
+        "Forearms"
+      ],
+      "profile": "barbell-rack-pull.html",
+      "illustrationPrompt": "Edit the reference into a clean, genuinely transparent cutout. Remove absolutely all colored light, shadow, mist and glow beyond the human and hardware. Every alpha pixel outside the silhouette is empty. The source has obvious orange light behind the hip and cyan around calves, shoulders and hands; remove all of that and preserve only small crisp coloring INSIDE the muscle boundaries. The gluteus maximus remains amber. Hamstrings, lumbar spinal erectors, upper trapezius and forearms remain cyan. Gray anatomy mannequin, barbell and rack fixed at their precise existing pose, one full body, no text."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Bench Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "dumbbell-bench-press.html"
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Hammer Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Forearms",
+        "Biceps"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-hammer-curl.html"
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "One-Arm Dumbbell Row",
+      "jointActions": [
+        "Shoulder Extension",
+        "Scapular Retraction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats"
+      ],
+      "secondary": [
+        "Upper Back",
+        "Rear Delts",
+        "Biceps"
+      ],
+      "profile": "one-arm-dumbbell-row.html",
+      "illustrationPrompt": "Keep the correct working right elbow drawn back and the only dumbbell near the right hip; left hand and left knee on bench stay grayscale. Move camera slightly higher and more behind working shoulder so the medial edge of the right shoulder blade and the working upper arm are visible. Keep right latissimus amber and right rear delt cyan. Paint cyan a small triangular rhomboid strip between medial shoulder blade edge and thoracic spine and a separate cyan patch over the working biceps on the inside/front of the bent right upper arm, above elbow below shoulder. Keep gray bony landmarks and working forearm uncolored. Replace hair and detailed head with a smooth bald gray anatomy mannequin head. Edit supplied reference. Cool-neutral grayscale anatomical training mannequin, gray equipment and dark shorts; follow the individual color masks exactly. Show one full pose. Maintain true transparent cutout with no edge glow, text, panel, shadow or backdrop."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Seated Dumbbell Shoulder Press",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Shoulder Abduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Front Delts",
+        "Side Delts"
+      ],
+      "secondary": [
+        "Triceps"
+      ],
+      "profile": "seated-dumbbell-shoulder-press.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "dumbbell-curl.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Goblet Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads"
+      ],
+      "secondary": [
+        "Glutes",
+        "Adductors"
+      ],
+      "profile": "dumbbell-goblet-squat.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Bulgarian Split Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "dumbbell-bulgarian-split-squat.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Romanian Deadlift",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Hamstrings",
+        "Glutes"
+      ],
+      "secondary": [
+        "Lower Back"
+      ],
+      "profile": "dumbbell-romanian-deadlift.html",
+      "illustrationPrompt": "Keep the hinge, straight back, soft knees and existing masks. Place both dumbbells directly below shoulders close beside the shins, immediately above the feet. Avoid the weights extending far forward past the toes. Neutral gray weights. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Bent-Over Row",
+      "jointActions": [
+        "Shoulder Extension",
+        "Scapular Retraction",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back",
+        "Lats"
+      ],
+      "secondary": [
+        "Biceps",
+        "Rear Delts",
+        "Lower Back"
+      ],
+      "profile": "dumbbell-bent-over-row.html",
+      "illustrationPrompt": "Preserve the whole pose and color targets. Clean all gray and color smudges and any hazy blend around the lat field at the middle of the torso. Lats must be clearly sharp AMBER, well outside the spinal erector strips which stay cyan. Keep accurate separate muscles under both shoulder blades. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Chest-Supported Dumbbell Row",
+      "jointActions": [
+        "Scapular Retraction",
+        "Shoulder Extension",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back"
+      ],
+      "secondary": [
+        "Lats",
+        "Rear Delts",
+        "Biceps"
+      ],
+      "profile": "chest-supported-dumbbell-row.html",
+      "illustrationPrompt": "Rear side three-quarter view of chest-down on incline bench with feet braced on floor, both hands holding one dumbbell each, elbows drawn slightly out and back to lift dumbbells toward lower ribs. Amber rhomboids and mid traps; cyan lats, rear delts and biceps. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Reverse Fly",
+      "jointActions": [
+        "Horizontal Abduction"
+      ],
+      "primary": [
+        "Rear Delts"
+      ],
+      "secondary": [
+        "Upper Back"
+      ],
+      "profile": "dumbbell-reverse-fly.html",
+      "illustrationPrompt": "Three-quarter rear view of a bent-over dumbbell rear-delt fly. The figure hinges forward with neutral back, soft knees and planted feet, both arms lifted out wide in a T with soft elbows, one dumbbell in each hand. Amber only on rear deltoids; cyan on narrow middle trapezius and rhomboid region. Scientific educational workout app movement asset. Realistic grayscale 3D anatomical mannequin with precise superficial-muscle boundaries, anonymous neutral face, fitted charcoal shorts where appropriate. Gray apparatus. Apply amber and cyan only as specified. One pose, anatomical proportions, full figure and necessary equipment in frame. True transparent cutout with a small clear margin. No glow, haze, floor, shadows, panels, text, or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Front Raise",
+      "jointActions": [
+        "Shoulder Flexion"
+      ],
+      "primary": [
+        "Front Delts"
+      ],
+      "secondary": [
+        "Upper Chest"
+      ],
+      "profile": "dumbbell-front-raise.html",
+      "illustrationPrompt": "Remove the left-hand standing start-pose figure completely. Keep EXACTLY ONE human figure, just the figure on the right performing a front raise at shoulder height, with separate dumbbells and softly bent elbows. Recenter that single body in frame, full-length. Amber front delts and cyan upper chest. Bald smooth grey cutout with true alpha."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Arnold Press",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Shoulder Abduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Front Delts",
+        "Side Delts"
+      ],
+      "secondary": [
+        "Triceps"
+      ],
+      "profile": "arnold-press.html",
+      "illustrationPrompt": "Front three-quarter view seated on back-supported bench, both dumbbells in front of shoulders at start of Arnold press, elbows forward and bent, palms face face. Amber anterior and lateral deltoids, cyan triceps. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Shrug",
+      "jointActions": [
+        "Scapular Elevation"
+      ],
+      "primary": [
+        "Upper Back"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-shrug.html",
+      "illustrationPrompt": "Rear 3/4 view of standing shrug with one dumbbell hanging at each side, both elbows straight, shoulders gently elevated toward ears, torso upright. Amber upper trapezius only. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Incline Dumbbell Fly",
+      "jointActions": [
+        "Horizontal Adduction"
+      ],
+      "primary": [
+        "Upper Chest"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "incline-dumbbell-fly.html",
+      "illustrationPrompt": "Use a 30-degree incline with head and torso supported, legs planted. Draw both arms at matching LOW WIDE positions, elbows with only a 15 to 25 degree soft bend and forearms and upper arms almost in a straight line, one dumbbell in each hand. This is a fly with a fixed slight bend, never a press. Amber upper chest and cyan front delts. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Pullover",
+      "jointActions": [
+        "Shoulder Extension"
+      ],
+      "primary": [
+        "Lats",
+        "Chest"
+      ],
+      "secondary": [
+        "Triceps"
+      ],
+      "profile": "dumbbell-pullover.html",
+      "illustrationPrompt": "Side three-quarter view on flat bench with shoulders and back resting, hold one dumbbell by one bell in both hands, arms slightly bent reaching backward overhead until nearly in line with torso. Feet planted. Amber chest and lats, cyan long head of triceps. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Floor Press",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest",
+        "Triceps"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "dumbbell-floor-press.html",
+      "illustrationPrompt": "Front-side view lying on floor with knees bent and feet planted. One dumbbell per hand, held directly above their own elbows, upper arms resting lightly on floor beside the chest before pressing. Amber chest and triceps, cyan front delts. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Incline Dumbbell Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "incline-dumbbell-curl.html",
+      "illustrationPrompt": "Front-side view reclining supported on adjustable bench with legs down and feet planted. Torso at 45 degrees, both upper arms hang down from shoulders, elbows bend to curl two separate dumbbells, palms up. Amber biceps, cyan forearms. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Concentration Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "dumbbell-concentration-curl.html",
+      "illustrationPrompt": "Front-side close to full seated view, knees wide, working right elbow resting against right inner thigh, one dumbbell in right hand palm up lifted by bending elbow. Other palm resting on thigh for support. Amber working biceps, cyan its forearm. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Preacher Curl",
+      "jointActions": [
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Biceps"
+      ],
+      "secondary": [
+        "Forearms"
+      ],
+      "profile": "dumbbell-preacher-curl.html",
+      "illustrationPrompt": "Front 3/4 view of seated one-arm preacher curl with working upper arm entirely supported by angled pad in front, one dumbbell held palm up, elbow flexed near 90 degrees, other arm clear. Amber working biceps, cyan forearm. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Zottman Curl",
+      "jointActions": [
+        "Elbow Flexion",
+        "Forearm Supination",
+        "Forearm Pronation"
+      ],
+      "primary": [
+        "Biceps",
+        "Forearms"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-zottman-curl.html",
+      "illustrationPrompt": "Front three-quarter view of a standing Zottman curl at transition near shoulders: both dumbbells lifted, upper arms kept at sides, wrists rotate into pronation with palms facing forward and down before lowering. Amber both biceps and forearms. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Overhead Triceps Extension",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-overhead-triceps-extension.html",
+      "illustrationPrompt": "Side rear three-quarter view of a standing person performing a two-hand overhead dumbbell extension. One vertical dumbbell held by both hands just behind the head at the lowered position, elbows bent and pointing upward near ears, torso upright and feet planted. Amber only on the triceps on the backs of the two upper arms. Scientific educational workout app movement asset. Realistic grayscale 3D anatomical mannequin with precise superficial-muscle boundaries, anonymous neutral face, fitted charcoal shorts where appropriate. Gray apparatus. Apply amber and cyan only as specified. One pose, anatomical proportions, full figure and necessary equipment in frame. True transparent cutout with a small clear margin. No glow, haze, floor, shadows, panels, text, or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Triceps Kickback",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-triceps-kickback.html",
+      "illustrationPrompt": "Side view of right-arm triceps kickback at end of rep, hinged torso with left palm lightly supported on bench, upper right arm held beside and just behind right ribs, right elbow fully extended so dumbbell travels behind hips, feet steady. Amber right triceps. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Lying Triceps Extension",
+      "jointActions": [
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Triceps"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-lying-triceps-extension.html",
+      "illustrationPrompt": "Side view lying on a flat bench feet planted, both upper arms raised up at a slight angle toward head, one dumbbell each held with neutral grip and elbows bent so weights are beside temples. Amber only triceps on both upper arms. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Reverse Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes",
+        "Quads"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "dumbbell-reverse-lunge.html",
+      "illustrationPrompt": "Side three-quarter view holding one dumbbell at each side, right foot planted in front and left foot stepping backward with rear knee near floor, both knees flexed. Amber front quads and glutes; cyan inner-thigh adductors. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Walking Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "dumbbell-walking-lunge.html",
+      "illustrationPrompt": "Side-front quarter view midway through forward walking lunge with dumbbells at each side, front foot flat and forward knee tracking toes, back knee nearly floor, shoulders steady. Amber front quads and glutes, cyan front adductors. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Lateral Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension",
+        "Hip Adduction"
+      ],
+      "primary": [
+        "Adductors",
+        "Quads"
+      ],
+      "secondary": [
+        "Glutes"
+      ],
+      "profile": "dumbbell-lateral-lunge.html",
+      "illustrationPrompt": "Preserve the stance and dumbbells hanging alongside the bent knee. Add anatomically correct amber to the visible thin inner thigh of the straight leg (adductors), while keeping amber on the bent-side inner thigh and quadriceps and cyan on gluteus maximus. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Step-Up",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Abductors"
+      ],
+      "profile": "dumbbell-step-up.html",
+      "illustrationPrompt": "Side oblique view, one foot placed fully on a stable exercise step with front knee flexed, both dumbbells hanging at sides, opposite foot just lifting off ground. Amber front quads and glutes, cyan outer hip abductors on same side. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Single-Leg Dumbbell Romanian Deadlift",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Hamstrings",
+        "Glutes"
+      ],
+      "secondary": [
+        "Abductors",
+        "Lower Back"
+      ],
+      "profile": "single-leg-dumbbell-romanian-deadlift.html",
+      "illustrationPrompt": "Rear three-quarter view: standing on right leg with knee soft, hinge with left leg extended straight back as torso tilts forward, one dumbbell in each hand held beneath shoulders close to stance leg, pelvis square. Amber stance-side glute and hamstrings, cyan stance outer hip and lower-back erector strips. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Single-Leg Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-single-leg-calf-raise.html",
+      "illustrationPrompt": "Put ONLY the working forefoot on the back edge of the step, with the heel clearly extending OFF THE EDGE over air and raised. Move camera to rear side for visibility. One dumbbell in free hand, other hand braces on a post, nonworking foot in air. Amber working calf, no other paint. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Seated Calf Raise",
+      "jointActions": [
+        "Plantar Flexion"
+      ],
+      "primary": [
+        "Calves"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-seated-calf-raise.html",
+      "illustrationPrompt": "Side three-quarter view of a figure seated on a flat bench, hips and knees bent about 90 degrees, forefeet on a small step, heels visibly lifted. One clearly held dumbbell rests lengthwise on each thigh just above the knee. Highlight the soleus muscle along the lower and side calf in amber, with the upper gastrocnemius gray. Scientific educational workout app movement asset. Realistic grayscale 3D anatomical mannequin with precise superficial-muscle boundaries, anonymous neutral face, fitted charcoal shorts where appropriate. Gray apparatus. Apply amber and cyan only as specified. One pose, anatomical proportions, full figure and necessary equipment in frame. True transparent cutout with a small clear margin. No glow, haze, floor, shadows, panels, text, or arrows."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Hip Thrust",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings"
+      ],
+      "profile": "dumbbell-hip-thrust.html",
+      "illustrationPrompt": "Transparent RGBA cutout exercise illustration. Bald, graphite-gray muscular anatomical teaching figure, charcoal posing shorts, barefoot, grayscale hardware, painterly anatomy-plate house style. No words, backdrop or cast shadow. Preserve the approved hip thrust figure in its exact side view, straight shoulder-hip-knee line, two feet planted, shoulder blades supported on the bench. Edit just the one dumbbell. Orient its handle along the body's left-right axis, directly transverse like the horizontal bar of a barbell hip thrust, with the shaft crossing the hip crease perpendicular to the spine. Because the side camera looks along that axis, show one round flat near dumbbell plate viewed end-on on the near upper hip, with the far end directly behind it and occluded across the far hip. Do not show two heads side by side along the body. Both hands hold the center handle in place. Preserve amber on gluteus maximus and cyan on posterior hamstrings."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Wrist Extension",
+      "jointActions": [
+        "Wrist Extension"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-wrist-extension.html",
+      "illustrationPrompt": "Both forearms rest on a flat bench and hands extend over the edge, each hand holds a light dumbbell palm down and raises the back of the hand, seated front-side angle. Amber only dorsal forearm wrist extensors. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text. A subsequent edit kept the equipment and masks and changed the head to the smooth, bald gray mannequin."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Farmer Carry",
+      "jointActions": [
+        "Finger Flexion",
+        "Trunk Anti-Lateral Flexion"
+      ],
+      "primary": [
+        "Forearms"
+      ],
+      "secondary": [
+        "Upper Back",
+        "Abs",
+        "Obliques"
+      ],
+      "profile": "dumbbell-farmer-carry.html",
+      "illustrationPrompt": "Front three-quarter view, take one short upright walking step with one heavy neutral gray dumbbell hanging in each hand, no shrug, wrists straight, eyes forward. Amber both forearms; cyan upper traps and abs/obliques. Scientific exercise-app illustration on true transparent background. Use the SAME bald smooth gray anatomy teaching mannequin style, no distinct face or hair, fitted charcoal shorts, anatomically proportional muscles. Neutral gray equipment. Color only the named muscles. One full pose and equipment, restrained clean alpha, no floor, images in background, text, marks, arrows, sweat, noise or glow."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Suitcase Carry",
+      "jointActions": [
+        "Trunk Anti-Lateral Flexion",
+        "Finger Flexion"
+      ],
+      "primary": [
+        "Obliques",
+        "Forearms"
+      ],
+      "secondary": [
+        "Abs",
+        "Upper Back"
+      ],
+      "profile": "dumbbell-suitcase-carry.html",
+      "illustrationPrompt": "Keep a single dumbbell hanging at one side and torso upright, visible opposing amber oblique and grip-side amber forearm, same cyan abs and traps. Redraw the gait: feet remain under their own hips, one slightly ahead of the other, at hip width, NO crossover or catwalk placement. Both feet and hands visible. Corrected fitness movement artwork. Keep the app's single bald, neutral gray anatomical figure, true transparent alpha, gray apparatus and fitted charcoal shorts. Exactly one pose and all necessary equipment framed. No backdrops, text, arrows, scenery or glow."
+    },
+    {
+      "equipment": "Dumbbell",
+      "title": "Dumbbell Side Bend",
+      "jointActions": [
+        "Trunk Lateral Flexion"
+      ],
+      "primary": [
+        "Obliques"
+      ],
+      "secondary": [],
+      "profile": "dumbbell-side-bend.html",
+      "illustrationPrompt": "Front view of a standing person with one dumbbell in the right hand at right outer thigh and no dumbbell on left. Descended just slightly toward the dumbbell, chest and pelvis facing directly forward, feet flat about hip width, legs steady. Amber on the LEFT oblique side of abdomen, the side opposite the dumbbell, which resists and returns from the bend. Scientific educational workout app movement asset. Realistic grayscale 3D anatomical mannequin with precise superficial-muscle boundaries, anonymous neutral face, fitted charcoal shorts where appropriate. Gray apparatus. Apply amber and cyan only as specified. One pose, anatomical proportions, full figure and necessary equipment in frame. True transparent cutout with a small clear margin. No glow, haze, floor, shadows, panels, text, or arrows."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Push-Up",
+      "jointActions": [
+        "Horizontal Adduction",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Chest"
+      ],
+      "secondary": [
+        "Front Delts",
+        "Triceps"
+      ],
+      "profile": "push-up.html",
+      "illustrationPrompt": "Rebuild the body pose in precise near side view with a slight frontal turn so it is obvious that both legs are STRAIGHT and full-length from pelvis to toes. Show a textbook push-up at the bottom: shoulders to hip, knee and heel describe one straight diagonal line. No knee bend or lowered pelvis. Feet are behind the body with only toes contacting the implied ground, heels raised. Both palms flat, hands just outside shoulder width, elbows angle backward. Amber pectoral muscles, cyan anterior deltoids and posterior upper-arm triceps, grayscale elsewhere. Full figure. Edit the supplied reference for an exercise app. Match its grayscale anatomical teaching mannequin and gray apparatus. Color stays inside the specified muscle regions. Genuine transparent background outside the figure and equipment, no halo, shadow, text, or panel."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Chin-Up",
+      "jointActions": [
+        "Shoulder Extension",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Lats",
+        "Biceps"
+      ],
+      "secondary": [
+        "Upper Back",
+        "Forearms"
+      ],
+      "profile": "chin-up.html",
+      "illustrationPrompt": "Full-body chin-up at the top, underhand shoulder-width grip, chin above bar, elbows near ribs. Amber biceps and lats, cyan on visible rhomboids and forearms. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Parallel-Bar Dip",
+      "jointActions": [
+        "Elbow Extension",
+        "Shoulder Flexion"
+      ],
+      "primary": [
+        "Chest",
+        "Triceps"
+      ],
+      "secondary": [
+        "Front Delts"
+      ],
+      "profile": "parallel-bar-dip.html",
+      "illustrationPrompt": "Correct the dip station: TWO straight, horizontal, parallel rails run front to back, one at each side of the body. Athlete grips each rail above mid-length with palms facing toward the hips. Show perspective of both rails and the supported posture with elbows bent. Keep amber pectorals and triceps, cyan front delts. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Bodyweight Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "bodyweight-squat.html",
+      "illustrationPrompt": "Anatomically precise side-front view of squat at comfortable low point, arms held forward for balance, both feet flat, knees follow toes, neutral spine, no equipment. Amber quads and glutes, cyan visible inner-thigh adductors. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Inverted Row",
+      "jointActions": [
+        "Scapular Retraction",
+        "Shoulder Extension",
+        "Elbow Flexion"
+      ],
+      "primary": [
+        "Upper Back",
+        "Lats"
+      ],
+      "secondary": [
+        "Rear Delts",
+        "Biceps"
+      ],
+      "profile": "inverted-row.html",
+      "illustrationPrompt": "Remove the entire orange haze outside the lats and maintain only sharp amber inside the visible muscle belly. Hold the same secure bar and maintain the heels on the ground with a straight body. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Clamshell",
+      "jointActions": [
+        "Hip External Rotation"
+      ],
+      "primary": [
+        "Abductors"
+      ],
+      "secondary": [
+        "Glutes"
+      ],
+      "profile": "clamshell.html",
+      "illustrationPrompt": "Edit this side-lying clamshell. Preserve the same stacked-hip pose and amber upper outer hip gluteus medius. Remove the cyan paint from the FRONT of the upper thigh near the groin so it is all grayscale. No other color. Keep the bald anonymous gray mannequin and show true alpha."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Pike Push-Up",
+      "jointActions": [
+        "Shoulder Flexion",
+        "Elbow Extension"
+      ],
+      "primary": [
+        "Front Delts"
+      ],
+      "secondary": [
+        "Side Delts",
+        "Triceps"
+      ],
+      "profile": "pike-push-up.html",
+      "illustrationPrompt": "Edit this pike push-up to use feet about hip-width apart, with the feet clearly separated but close, hands roughly shoulder-width, hips high and straight legs. Change camera to a clear side-front three-quarter view to keep the high hips and shoulder press visible. Keep precise amber front delts and cyan side delts and triceps. One bald smooth gray anatomy figure, complete silhouette and true alpha."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Bodyweight Reverse Lunge",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension"
+      ],
+      "primary": [
+        "Quads",
+        "Glutes"
+      ],
+      "secondary": [
+        "Adductors"
+      ],
+      "profile": "bodyweight-reverse-lunge.html",
+      "illustrationPrompt": "Keep the lunge and exact support and all amber quad and glute highlights. Remove the small cyan stripe on the FRONT edge of the rear thigh. Only the clearly visible inner FRONT-leg thigh adductor band is cyan; other areas stay gray. One full-body scientific exercise illustration. Gray bald training mannequin, anonymous simple face, short charcoal athletic shorts, clean transparent background. Match accurate props and muscle geometry; no shadows, glow, text, clutter or backdrop."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Bodyweight Glute Bridge",
+      "jointActions": [
+        "Hip Extension"
+      ],
+      "primary": [
+        "Glutes"
+      ],
+      "secondary": [
+        "Hamstrings"
+      ],
+      "profile": "bodyweight-glute-bridge.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Nordic Hamstring Curl",
+      "jointActions": [
+        "Knee Flexion"
+      ],
+      "primary": [
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Calves"
+      ],
+      "profile": "nordic-hamstring-curl.html"
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Sliding Leg Curl",
+      "jointActions": [
+        "Knee Flexion"
+      ],
+      "primary": [
+        "Hamstrings"
+      ],
+      "secondary": [
+        "Glutes",
+        "Calves"
+      ],
+      "profile": "sliding-leg-curl.html",
+      "illustrationPrompt": "Side view lying supine with shoulders on implied floor and hips slightly lifted, both heels on two separate round low exercise sliders, knees bent as heels slide toward glutes. Arms at sides. Amber hamstrings, cyan glutes and calves. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Cossack Squat",
+      "jointActions": [
+        "Knee Extension",
+        "Hip Extension",
+        "Hip Adduction"
+      ],
+      "primary": [
+        "Quads",
+        "Adductors"
+      ],
+      "secondary": [
+        "Glutes"
+      ],
+      "profile": "cossack-squat.html",
+      "illustrationPrompt": "Front broad view of a very wide bodyweight stance, weight shifted over bent right knee and right foot flat, opposite leg straight with left heel on floor and toes up, hands free in front. Amber right quadriceps and right inner-thigh adductors, cyan right gluteus maximus. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. "
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Side-Lying Hip Abduction",
+      "jointActions": [
+        "Hip Abduction"
+      ],
+      "primary": [
+        "Abductors"
+      ],
+      "secondary": [],
+      "profile": "side-lying-hip-abduction.html",
+      "illustrationPrompt": "Side-lying with stacked hips. Lift the straight upper leg about 30 degrees. Amber at the upper outer hip over gluteus medius. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Copenhagen Plank",
+      "jointActions": [
+        "Hip Adduction",
+        "Trunk Anti-Lateral Flexion"
+      ],
+      "primary": [
+        "Adductors",
+        "Obliques"
+      ],
+      "secondary": [
+        "Abs",
+        "Abductors"
+      ],
+      "profile": "copenhagen-plank.html",
+      "illustrationPrompt": "Side front full-body view with upper straight leg supported by inner ankle on a bench, person rests on elbow under shoulder, hips elevated and lower leg lifted to meet top leg. Amber on supported-leg inner thigh adductors and underside obliques; cyan on abs and lower lateral hip abductors. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. Maintain upper ankle on bench, underside elbow underneath supporting shoulder, pelvis lifted. Maintain correct amber on the inner thigh of the supported leg and the underside torso obliques. Lower leg remains suspended freely below the support."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Wall Tibialis Raise",
+      "jointActions": [
+        "Dorsiflexion"
+      ],
+      "primary": [
+        "Tibialis Anterior"
+      ],
+      "secondary": [],
+      "profile": "wall-tibialis-raise.html",
+      "illustrationPrompt": "Lean against a support, plant the heels, and lift both forefeet. Highlight the front-lateral shins in amber. Grayscale anatomical mannequin cutout on transparent background, one full-body pose and necessary apparatus."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Front Plank",
+      "jointActions": [
+        "Trunk Anti-Extension"
+      ],
+      "primary": [
+        "Abs"
+      ],
+      "secondary": [
+        "Obliques",
+        "Glutes"
+      ],
+      "profile": "front-plank.html",
+      "illustrationPrompt": "Maintain very straight legs and toes planted rather than bent knees. Keep the forearms flat, elbows directly below the shoulders, and hips in line. Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Side Plank",
+      "jointActions": [
+        "Trunk Anti-Lateral Flexion"
+      ],
+      "primary": [
+        "Obliques"
+      ],
+      "secondary": [
+        "Abs",
+        "Abductors"
+      ],
+      "profile": "side-plank.html",
+      "illustrationPrompt": "Front-side full-body view of a straight side plank, lower forearm on implied floor, elbow under shoulder, feet stacked, hips elevated, top hand on hip. Amber underside obliques, cyan abs and underside outer hip abductors. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. "
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Hanging Knee Raise",
+      "jointActions": [
+        "Hip Flexion",
+        "Trunk Flexion"
+      ],
+      "primary": [
+        "Hip Flexors",
+        "Abs"
+      ],
+      "secondary": [
+        "Forearms",
+        "Obliques"
+      ],
+      "profile": "hanging-knee-raise.html",
+      "illustrationPrompt": "Front-side view suspended from one overhead straight pull-up bar with straight arms, hips and knees flexed with knees high, pelvis curling toward rib cage. Amber front hip-flexor area and rectus abdominis; cyan forearms and obliques. Realistic grayscale 3D anatomical teaching mannequin for a workout app with superficial muscle forms, neutral face and fitted charcoal shorts. Clear exercise-specific equipment in neutral gray. Color only where stated. A single full-body pose in frame, genuine transparent cutout, no background, haze, ground plane, panels, shadows, labels, or text.\n\nReference edit: Keep the reference image's single exercise pose, apparatus, cropping, transparent alpha, gray materials and muscle masks. Change ONLY the head to a smooth bald gray teaching mannequin, with a simple unidentifiable anatomically proportionate face without hair or facial hair. Remove any stray color flecks at alpha edges. Full-frame true transparent background, no haze, text or panels. Keep pose and apparatus, but color the two front hip creases just below the pelvis in amber as well as the already amber rectus abdominis. Preserve cyan forearms and obliques."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Reverse Crunch",
+      "jointActions": [
+        "Trunk Flexion"
+      ],
+      "primary": [
+        "Abs"
+      ],
+      "secondary": [
+        "Obliques"
+      ],
+      "profile": "reverse-crunch.html",
+      "illustrationPrompt": "Side-front three-quarter view lying on back on implied floor, both arms along sides, knees bent and brought toward chest, pelvis gently rolls upward and hips clear the floor with shoulders still supported. Amber rectus abdominis, cyan obliques. Scientific transparent PNG exercise teaching illustration. SAME bald smooth gray anatomy mannequin, no hair or realistic details, fitted dark plain shorts, healthy proportions. Neutral gray equipment. Bright amber for listed primary muscle regions and cyan for listed secondary only. Accurate muscle boundaries, full pose and all needed equipment. True PNG alpha, no shadows, glow, floor, text, scene or labels."
+    },
+    {
+      "equipment": "Bodyweight",
+      "title": "Prone Trunk Extension",
+      "jointActions": [
+        "Trunk Extension"
+      ],
+      "primary": [
+        "Lower Back"
+      ],
+      "secondary": [],
+      "profile": "prone-trunk-extension.html",
+      "illustrationPrompt": " Edit the supplied reference. Preserve the positioning, exercise apparatus, full silhouette, gray materials and anatomy unless a requested correction says otherwise. Redraw any hair with the same smooth bald gray teaching mannequin head and simplified anonymous face that the rest of this app uses. Preserve precisely bounded amber and cyan on the muscles only. Remove semi-transparent color halos and all stray colored flecks beyond muscle masks. Keep true transparent background with no scenery, shadow, backdrop, text or arrows."
+    }
+  ],
+  "deferredAssistedExercises": [
+    {
+      "title": "Assisted Dip",
+      "profile": "assisted-dip.html",
+      "replacement": "Plate-Loaded Gripper"
+    },
+    {
+      "title": "Assisted Pull-Up",
+      "profile": "assisted-pull-up.html",
+      "replacement": "Standing Machine Leg Curl"
+    }
+  ]
+}

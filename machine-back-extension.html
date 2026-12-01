@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Machine Back Extension · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="anatomy.js" defer></script>
+  <script src="history.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+        <a class="history-link" href="#history">History <span aria-hidden="true">↓</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell" tabindex="-1">
+    <section id="overview" class="overview" aria-labelledby="exercise-name">
+      <div class="profile-layout rotation-layout">
+        <header class="profile-heading">
+          <ul class="exercise-tags" aria-label="Exercise search tags">
+            <li><a href="library.html?tag=movement-action:trunk-extension" class="movement-action-tag">Trunk Extension</a></li>
+            <li><a href="library.html?tag=muscle-group:lower-back" aria-label="Lower Back, primary muscle group">Lower Back</a></li>
+          </ul>
+          <h1 id="exercise-name">Machine Back Extension</h1>
+          <p class="intro">Sit with your hips supported and the pad against your upper back. Press the pad back with your trunk, stopping when you reach a comfortable upright position.</p>
+        </header>
+
+        <div class="rotation-figures" style="--movement-ratio: 0.944961; --movement-content: 0.988372; --movement-bottom: 0.997674;">
+          <div id="science" class="profile-movement-column">
+            <figure class="profile-figure profile-movement profile-movement-wide anatomy-art" style="--action-x: 73%; --action-y: 48.5%">
+              <figcaption class="movement-action">Trunk Extension</figcaption>
+              <img src="machine-back-extension-movement.webp" width="1219" height="1290" alt="Rear three-quarter view of a selectorized back extension machine with the front of the body supported by the seat and foot platform.">
+              <span class="movement-leader" aria-hidden="true"></span>
+              <button class="muscle-hit" type="button" data-hit-center="72.5,48.5" data-muscle="Erector spinae" data-role="Primary" data-muscle-description="Extends your trunk against the machine pad." aria-label="Erector spinae, primary" aria-description="Extends your trunk against the machine pad." aria-pressed="false" style="--area: ellipse(2% 5% at 72.5% 48.5%); --touch-area: ellipse(max(2%, 22px) max(5%, 22px) at clamp(22px, 72.5%, calc(100% - 22px)) clamp(22px, 48.5%, calc(100% - 22px))); --tip-y: 48.5%"></button>
+              <button class="muscle-hit" type="button" data-hit-center="75.6,47" data-muscle="Erector spinae" data-role="Primary" data-muscle-description="Extends your trunk against the machine pad." aria-label="Erector spinae, primary" aria-description="Extends your trunk against the machine pad." aria-pressed="false" tabindex="-1" style="--area: ellipse(1% 4.2% at 75.6% 47%); --touch-area: ellipse(max(1%, 22px) max(4.2%, 22px) at clamp(22px, 75.6%, calc(100% - 22px)) clamp(22px, 47%, calc(100% - 22px))); --tip-y: 47%"></button>
+              <div class="muscle-tooltip" aria-hidden="true" hidden><strong></strong><span></span><p class="muscle-tooltip-description"></p></div>
+            </figure>
+          </div>
+
+          <div class="profile-portraits anatomy-rotation" role="group" aria-label="Rotating muscle showcase">
+            <div class="rotation-stage" data-rotation-stage data-anatomy-muscles='[["Erector spinae","Primary"]]' tabindex="0" role="group" aria-label="Rotate anatomy figure" aria-describedby="rotation-hint" aria-keyshortcuts="ArrowLeft ArrowRight">
+              <figure class="profile-figure rotation-frame">
+                <img src="anatomy-model-front.webp" width="887" height="1774" alt="Front view of the anatomy model" draggable="false">
+              </figure>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="muscle-hint" id="rotation-hint">Drag to rotate. Tap a highlighted muscle.</p>
+
+      <details class="form-details">
+        <summary>More form cues</summary>
+        <ol>
+          <li>Adjust the machine so both feet are firmly supported and the pelvis stays steady.</li>
+          <li>Use the back pad to guide a controlled trunk extension.</li>
+          <li>Return slowly and avoid pushing your head back to create extra range.</li>
+        </ol>
+      </details>
+    </section>
+
+    <section id="history" class="history-section" aria-labelledby="history-title">
+      <h2 id="history-title">Exercise history</h2>
+      <p>No workouts recorded for this exercise.</p>
+    </section>
+    <script type="application/json" id="history-sample-sessions">[]</script>
+  </main>
+</body>
+</html>

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>New workout · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="workout.css">
+  <script src="exercise-catalog-data.js" defer></script>
+  <script src="exercise-catalog.js" defer></script>
+  <script src="workout-storage.js" defer></script>
+  <script src="progression.js" defer></script>
+  <script src="program.js" defer></script>
+  <script src="coach.js" defer></script>
+  <script src="equipment.js" defer></script>
+  <script src="workout-edit.js" defer></script>
+  <script src="workout.js" defer></script>
+  <script src="app-navigation.js" defer></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell workout" tabindex="-1">
+    <header class="logger-heading">
+      <div class="logger-nav">
+        <a class="history-link" href="index.html">← Home</a>
+        <button id="discard-workout" class="button button-quiet" type="button" hidden>Discard workout</button>
+      </div>
+      <h1 id="workout-title" tabindex="-1">New workout</h1>
+      <p id="setup-exercise" class="logger-date" hidden></p>
+      <p id="workout-date" class="logger-date" hidden></p>
+      <p id="workout-clock" class="workout-clock" hidden>
+        <span class="workout-clock-label">Workout time</span>
+        <time data-elapsed>0:00</time>
+        <span id="workout-started" class="workout-clock-start"></span>
+      </p>
+      <ul id="workout-focus" class="workout-focus" aria-label="Workout focus" hidden></ul>
+    </header>
+    <div id="logger-error" class="logger-error" hidden>
+      <p role="alert"></p>
+      <button id="reload-workout" class="button" type="button" hidden>Reload page</button>
+    </div>
+    <p id="logger-status" class="logger-sr" role="status"></p>
+
+    <form id="workout-setup" class="logger-panel workout-setup" aria-labelledby="workout-title" hidden>
+      <div class="workout-name-field">
+        <label for="workout-name">Workout name <span>(optional)</span></label>
+        <input id="workout-name" name="name" type="text" maxlength="80" placeholder="Workout">
+      </div>
+      <details class="setup-options">
+        <summary>Choose a muscle focus <span>(optional)</span></summary>
+        <fieldset class="setup-focus" aria-label="Muscle focus" hidden>
+          <div id="focus-groups" class="focus-groups"></div>
+        </fieldset>
+      </details>
+      <button class="button button-primary setup-continue" type="submit" disabled>Start workout</button>
+    </form>
+
+    <div id="logger" hidden>
+      <div class="logger-layout">
+        <section id="exercise-panel" aria-label="Set logging">
+          <div id="workout-empty" class="logger-panel logger-empty">
+            <span class="brand-mark" aria-hidden="true"><i></i></span>
+            <h2>Add your first exercise</h2>
+            <p>Choose an exercise to start logging sets.</p>
+            <button class="button button-primary" type="button" data-pick>+ Add exercise</button>
+          </div>
+
+          <div id="exercise-stack" class="exercise-stack" hidden></div>
+
+          <!-- Shown between exercises, after Finish exercise. -->
+          <section id="next-exercise" class="logger-panel next-exercise" aria-labelledby="next-title" hidden>
+            <h2 id="next-title" tabindex="-1">Start another exercise?</h2>
+            <p id="next-done"></p>
+            <div class="next-actions">
+              <button class="button button-primary" type="button" data-pick>+ Add exercise</button>
+              <button id="next-finish" class="button" type="button" disabled>Finish workout</button>
+            </div>
+          </section>
+
+          <div id="editor-parts" hidden>
+            <form id="set-form" class="set-form">
+              <div class="form-heading">
+                <h3 id="set-title" tabindex="-1"></h3>
+                <p id="last-set"></p>
+              </div>
+              <p id="set-target" class="set-target" hidden></p>
+              <p id="last-note" class="field-hint" hidden></p>
+              <p id="entry-restored" class="entry-restored" hidden>Unlogged set restored.</p>
+              <div id="effort-ask" class="effort-ask" role="group" aria-labelledby="effort-ask-text" hidden>
+                <p id="effort-ask-text"></p>
+                <div class="effort-options">
+                  <button class="button" type="button" data-ask-rir="0">0</button>
+                  <button class="button" type="button" data-ask-rir="1">1</button>
+                  <button class="button" type="button" data-ask-rir="2">2</button>
+                  <button class="button" type="button" data-ask-rir="3">3</button>
+                  <button class="button" type="button" data-ask-rir="4" aria-label="4 or more">4+</button>
+                </div>
+              </div>
+              <div class="set-fields">
+                <div>
+                  <div class="field-heading">
+                    <label for="set-weight">Weight</label>
+                    <select id="set-unit" aria-label="Weight unit">
+                      <option value="lb">lb</option>
+                      <option value="kg">kg</option>
+                    </select>
+                  </div>
+                  <div class="stepper">
+                    <input id="set-weight" type="text" inputmode="decimal" aria-describedby="weight-hint" required>
+                    <button class="button" type="button" aria-label="Decrease weight" data-step="weight" data-direction="-1">−</button>
+                    <button class="button" type="button" aria-label="Increase weight" data-step="weight" data-direction="1">+</button>
+                  </div>
+                  <p id="weight-hint" class="field-hint">Enter 0 for bodyweight.</p>
+                </div>
+                <div>
+                  <div class="field-heading"><label for="set-reps">Reps</label></div>
+                  <div class="stepper">
+                    <input id="set-reps" type="number" inputmode="numeric" min="1" step="1" required>
+                    <button class="button" type="button" aria-label="Decrease reps" data-step="reps" data-direction="-1">−</button>
+                    <button class="button" type="button" aria-label="Increase reps" data-step="reps" data-direction="1">+</button>
+                  </div>
+                </div>
+              </div>
+              <label class="warmup-toggle"><input id="set-warmup" type="checkbox"><span>Warm-up set <small>Excluded from targets and stats</small></span></label>
+              <fieldset id="set-effort" class="set-effort" aria-describedby="effort-hint">
+                <legend>Reps left in the tank</legend>
+                <p id="effort-hint" class="field-hint">How many more could you do? Rate now or after logging.</p>
+                <div class="effort-options">
+                  <button class="button" type="button" data-rir="0" aria-pressed="false">0</button>
+                  <button class="button" type="button" data-rir="1" aria-pressed="false">1</button>
+                  <button class="button" type="button" data-rir="2" aria-pressed="false">2</button>
+                  <button class="button" type="button" data-rir="3" aria-pressed="false">3</button>
+                  <button class="button" type="button" data-rir="4" aria-pressed="false" aria-label="4 or more">4+</button>
+                </div>
+              </fieldset>
+              <button class="button button-primary log-set" type="submit">Log set</button>
+              <p id="effort-nudge" class="field-hint" hidden>We recommend stopping 0 to 2 reps short on your working sets.</p>
+              <div class="edit-actions" hidden>
+                <button id="cancel-edit" class="button button-quiet" type="button">Cancel edit</button>
+                <button id="delete-set" class="button button-quiet" type="button">Delete set</button>
+              </div>
+              <p id="finish-hint" class="field-hint" hidden>Save or cancel your edit before finishing.</p>
+            </form>
+            <button id="finish-exercise" class="button finish-exercise" type="button">Finish exercise</button>
+            <button id="remove-exercise" class="button button-quiet" type="button">Remove exercise</button>
+          </div>
+        </section>
+
+        <section class="logger-panel workout-exercises" aria-labelledby="session-title" hidden>
+          <h2 id="session-title">Exercises</h2>
+          <ul id="session-exercises"></ul>
+          <button class="button session-add" type="button" data-pick>+ Add exercise</button>
+          <label class="workout-note" for="workout-note">Note for this workout <span>(optional)</span></label>
+          <textarea id="workout-note" class="workout-note-input" rows="3" maxlength="500" placeholder="e.g. Hotel gym, sore shoulder"></textarea>
+        </section>
+      </div>
+
+      <footer class="logger-footer" hidden>
+        <div class="logger-footer-inner">
+          <p class="footer-clock" hidden><span class="logger-sr">Workout time </span><time data-elapsed>0:00</time></p>
+          <p id="session-totals"></p>
+          <button class="button footer-add" type="button" data-pick>+ Add exercise</button>
+          <button id="finish-workout" class="button" type="button" disabled>Finish workout</button>
+        </div>
+      </footer>
+    </div>
+
+    <section id="workout-summary" class="logger-panel workout-summary" aria-labelledby="summary-title" hidden>
+      <div class="summary-hero">
+        <span class="summary-badge" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="76" height="76" focusable="false"><circle cx="32" cy="32" r="32"/><path d="M19 33.5l9 9 17.5-19" pathLength="1"/></svg>
+        </span>
+        <h2 id="summary-title" tabindex="-1">Workout complete</h2>
+        <p id="summary-totals"></p>
+        <p id="summary-note" class="summary-note" hidden></p>
+      </div>
+      <ul id="summary-exercises" class="summary-checklist" aria-label="Completed exercises"></ul>
+      <a class="button button-primary" href="index.html">Back to home</a>
+      <div id="summary-actions" class="summary-actions">
+        <button id="edit-workout" class="button" type="button">Edit workout</button>
+        <button id="delete-workout" class="button button-quiet" type="button">Delete workout</button>
+      </div>
+    </section>
+
+    <form id="workout-edit" class="logger-panel workout-edit" aria-labelledby="edit-title" novalidate hidden></form>
+
+    <section id="workout-deleted" class="logger-panel workout-deleted" aria-labelledby="deleted-title" hidden>
+      <h2 id="deleted-title" tabindex="-1">Workout deleted</h2>
+      <p>It no longer counts in your history, stats or personal bests.</p>
+      <a class="button button-primary" href="index.html">Back to home</a>
+    </section>
+  </main>
+
+  <dialog id="exercise-picker" class="exercise-picker" aria-labelledby="picker-title" closedby="any">
+    <header class="picker-heading">
+      <h2 id="picker-title" tabindex="-1">Add exercise</h2>
+      <form method="dialog"><button class="button button-quiet">Close</button></form>
+    </header>
+    <label for="exercise-search" class="logger-sr">Search exercises</label>
+    <input id="exercise-search" type="search" placeholder="Search by exercise or muscle">
+    <div id="picker-results" class="picker-results"></div>
+  </dialog>
+</body>
+</html>
