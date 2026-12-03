@@ -1,0 +1,48 @@
+/* History page (history.html, history-page.js). Shared tokens, header, buttons and type come from styles.css. */
+.workout-history h1 { margin-bottom: var(--space-2); }
+.history-page-lead { max-width: 60ch; color: var(--muted); overflow-wrap: anywhere; }
+.history-page-lead a { color: var(--primary); }
+.history-page-lead a:hover { color: var(--primary-hover); }
+.history-page-section { margin-top: 40px; }
+.history-page-section > h2 { margin-bottom: var(--space-3); }
+.history-page-section h3 { margin: 0; font-size: 1rem; font-weight: 500; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* All workouts, one month at a time. Off-screen months skip layout and paint until scrolled to, so a long
+   history stays quick to open. */
+.history-month { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+.history-month + .history-month { margin-top: var(--space-6); }
+.history-month-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
+.history-month-title span { color: var(--muted); font-size: var(--font-label); font-weight: 400; }
+.workout-rows { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.workout-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+a.workout-row:hover { border-color: var(--primary-border); background: var(--surface-raised); }
+a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
+.workout-row-date { display: grid; flex-shrink: 0; justify-items: center; width: 40px; line-height: 1.1; }
+.workout-row-date span { color: var(--muted); font-size: .75rem; }
+.workout-row-date strong { font-size: 1.25rem; font-weight: 650; }
+.workout-row-body { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.workout-row-name { font-weight: 500; overflow-wrap: anywhere; }
+.workout-row-meta { color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
+.workout-row-note {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--font-label);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.workout-row-arrow { flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }

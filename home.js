@@ -150,6 +150,8 @@
       el('p', { class: 'workout-summary' }, `${countLabel(last.exercises.length, 'exercise')} · ${countLabel(sets.length, 'set')} · ${number.format(volumeOf(sets))} lb lifted`),
       list,
       !preview && last.id ? el('a', { class: 'history-link', href: 'workout.html?summary=' + encodeURIComponent(last.id) }, 'View workout summary →') : null,
+      // The History page (history.html, 2026-12-03) lists every workout; it shows your own data, so not in the preview.
+      !preview ? el('a', { class: 'history-link last-workout-all', href: 'history.html' }, 'See all workouts →') : null,
     ].filter(Boolean)); // replaceChildren would print a null as the text "null"
   }
 

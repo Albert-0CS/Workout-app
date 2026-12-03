@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = 'fb2f7ae583';
+const shellVersion = '603975c0f0';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -33,8 +33,8 @@ function rememberSavedClient(id) {
 // Keep the training flows and shared profile code ready after one online visit.
 // Profile pages and exercise illustrations are saved only after they are viewed.
 const shellFiles = [
-  'index.html', 'workout.html', 'program.html', 'library.html', 'offline.html',
-  'styles.css', 'home.css', 'workout.css', 'program.css', 'library.css',
+  'index.html', 'workout.html', 'program.html', 'library.html', 'offline.html', 'history.html',
+  'styles.css', 'home.css', 'workout.css', 'program.css', 'library.css', 'history-page.css', 'history-page.js',
   'history.css', 'anatomy-rotation.css', 'chart.css', 'assets/phosphor/fill.css',
   'app-navigation.js', 'home.js', 'home-data.js', 'workout.js', 'workout-edit.js',
   'workout-storage.js', 'program.js', 'program-setup.js', 'progression.js', 'coach.js',

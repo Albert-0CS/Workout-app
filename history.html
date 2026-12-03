@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>History · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="history-page.css">
+  <script src="workout-storage.js" defer></script>
+  <script src="history-page.js" defer></script>
+  <script src="app-navigation.js" defer blocking="render"></script>
+</head>
+<body class="history-page">
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell workout-history" tabindex="-1">
+    <h1>History</h1>
+    <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
+    <noscript><p class="history-page-lead">The history needs JavaScript.</p></noscript>
+
+    <section class="history-page-section" aria-labelledby="all-workouts-title" data-all-workouts hidden>
+      <h2 id="all-workouts-title">All workouts</h2>
+      <div data-workout-list></div>
+    </section>
+  </main>
+</body>
+</html>
