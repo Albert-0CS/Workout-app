@@ -54,7 +54,8 @@
   const working = sets => sets.filter(set => set?.warmup !== true);
   const setsOf = workout => working(everySet(workout));
   const volumeOf = sets => sets.reduce((sum, set) => sum + pounds(set) * (Number(set.reps) || 0), 0);
-  const heaviest = sets => sets.reduce((best, set) => (!best || pounds(set) > pounds(best) || (pounds(set) === pounds(best) && set.reps > best.reps) ? set : best), null);
+  // The strongest set and personal bests come from records.js, the one definition every page uses (2026-12-03).
+  const heaviest = sets => window.workoutRecords.strongest(sets)?.set ?? null;
   // No-break spaces keep "135 lb", "× 8" and "Nov 21" whole, as in the logger (workout.js).
   const setLabel = set => `${set.weight} ${set.unit} × ${set.reps}`;
   const shortDate = date => fmt(date, { month: 'short', day: 'numeric' }).replace(' ', ' ');
@@ -69,24 +70,10 @@
     return exerciseNames.get(id) || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   }
 
-  // Personal bests: a set heavier than every earlier set of the same exercise.
+  // Personal bests (records.js): a workout's strongest set of an exercise when it beats every earlier set of it;
+  // heavier, or as heavy with more reps. Warm-ups never count.
   function personalBests(workouts) {
-    const best = new Map();
-    const records = [];
-    for (const workout of workouts) {
-      const seen = new Set();
-      for (const exercise of workout.exercises) {
-        const top = heaviest(working(exercise.sets || []));
-        if (!top) continue;
-        const previous = best.get(exercise.exerciseId);
-        if (previous !== undefined && pounds(top) > previous && !seen.has(exercise.exerciseId)) {
-          records.push({ exerciseId: exercise.exerciseId, set: top, date: parseDate(workout.date) });
-          seen.add(exercise.exerciseId);
-        }
-        best.set(exercise.exerciseId, Math.max(previous ?? 0, pounds(top)));
-      }
-    }
-    return records;
+    return window.workoutRecords.personalBests(workouts).map(record => ({ ...record, date: parseDate(record.date) }));
   }
 
   // Weeks in a row with at least one workout, counting this week or last week.

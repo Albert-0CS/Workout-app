@@ -25,7 +25,8 @@
   const workingSets = workout => workout.exercises.reduce((sum, exercise) => sum + exercise.sets.filter(set => set.warmup !== true).length, 0);
 
   // ---------- one workout row ----------
-  function workoutRow(workout) {
+  // bests: how many personal bests the workout set (records.js), shown as a quiet marker on its row.
+  function workoutRow(workout, bests = 0) {
     const date = parseDate(workout.date);
     const name = typeof workout.name === 'string' && workout.name.trim() ? workout.name.trim() : 'Workout';
     const program = typeof workout.programName === 'string' && workout.programName.trim() && workout.programDayId ? workout.programName.trim() : '';
@@ -38,6 +39,7 @@
     const body = el('span', { class: 'workout-row-body' },
       el('span', { class: 'workout-row-name' }, name),
       el('span', { class: 'workout-row-meta' }, meta),
+      bests ? el('span', { class: 'workout-row-best' }, bests === 1 ? 'New best' : `${bests} new bests`) : null,
       note ? el('span', { class: 'workout-row-note' }, note) : null);
     const label = el('span', { class: 'sr-only' }, fullDate.format(date) + ': ');
     const children = [label, day, body];
@@ -50,7 +52,7 @@
   }
 
   // ---------- the list, grouped by month ----------
-  function renderList(workouts) {
+  function renderList(workouts, bestCounts) {
     const groups = [];
     for (const workout of workouts) {
       const key = workout.date.slice(0, 7);
@@ -64,7 +66,7 @@
       fragment.append(el('section', { class: 'history-month', 'aria-labelledby': id },
         el('h3', { id, class: 'history-month-title' }, monthTitle.format(new Date(year, month - 1, 1)),
           el('span', {}, countLabel(group.workouts.length, 'workout'))),
-        el('ul', { class: 'workout-rows' }, ...group.workouts.map(workoutRow))));
+        el('ul', { class: 'workout-rows' }, ...group.workouts.map(workout => workoutRow(workout, bestCounts.get(workout.id) ?? 0)))));
     }
     $('[data-workout-list]').replaceChildren(fragment);
   }
@@ -90,7 +92,14 @@
     const first = workouts.at(-1).date;
     lead.textContent = `${countLabel(workouts.length, 'workout')} since ${parseDate(first).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Tap one to see its sets, change it or delete it.`;
     $('[data-all-workouts]').hidden = false;
-    renderList(workouts);
+    // Personal bests per workout, by the one definition in records.js. Without it (an older cached copy), none are shown.
+    const bestCounts = new Map();
+    try {
+      for (const record of window.workoutRecords.personalBests(workouts)) {
+        if (record.workoutId) bestCounts.set(record.workoutId, (bestCounts.get(record.workoutId) ?? 0) + 1);
+      }
+    } catch { /* the list still shows */ }
+    renderList(workouts, bestCounts);
   }
 
   render();

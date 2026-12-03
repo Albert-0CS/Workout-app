@@ -1006,17 +1006,32 @@
     return /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ? Number(value) : NaN;
   }
 
+  // Personal bests (records.js, added 2026-12-03): a workout's strongest set of an exercise, when it beats every set of it
+  // in your earlier workouts, is marked "New best" on its card, in the logger the moment it is logged and on the summary.
+  // Map exerciseId -> { exerciseIndex, setIndex }. Without the script (an older cached copy) nothing is marked.
+  let liveBests = new Map();
+  function bestsFor(workout) {
+    try { return window.workoutRecords?.bestsIn(workout, workouts) ?? new Map(); } catch { return new Map(); }
+  }
+  // The index of the marked set in this exercise of the workout, or -1.
+  function bestIndex(bests, workout, item) {
+    const best = bests.get(item.exerciseId);
+    return best && workout.exercises[best.exerciseIndex] === item ? best.setIndex : -1;
+  }
+
   // owner: the draft exercise the sets belong to (makes cards editable), or null for read-only cards.
   // range: the rep range the exercise was planned with, when it had one. A set under it says so.
-  function setCards(sets, owner, range = owner?.repRange) {
+  // best: the index of the set that is a new personal best, or -1.
+  function setCards(sets, owner, range = owner?.repRange, best = -1) {
     return sets.map((set, index) => {
       const under = Array.isArray(range) && isWorking(set) && set.reps < range[0] ? 'Under your ' + range[0] + '–' + range[1] + ' range' : '';
-      const card = element(owner ? 'button' : 'div', { className: owner ? 'button set-card' : 'set-card' },
+      const isBest = index === best;
+      const card = element(owner ? 'button' : 'div', { className: (owner ? 'button set-card' : 'set-card') + (isBest ? ' set-card-best' : '') },
         element('span', {}, setName(sets, index)), element('strong', {}, setLabel(set)), ...(setNote(set) ? [element('small', {}, setNote(set))] : []),
-        ...(under ? [element('small', {}, under)] : []));
+        ...(under ? [element('small', {}, under)] : []), ...(isBest ? [element('small', { className: 'set-best' }, 'New best')] : []));
       if (owner) {
         card.type = 'button';
-        card.setAttribute('aria-label', 'Edit ' + exerciseName(owner.exerciseId) + ' ' + setName(sets, index).toLowerCase() + ', ' + setLabel(set) + (setNote(set) ? ', ' + setNote(set) : '') + (under ? ', ' + under.toLowerCase() : ''));
+        card.setAttribute('aria-label', 'Edit ' + exerciseName(owner.exerciseId) + ' ' + setName(sets, index).toLowerCase() + ', ' + setLabel(set) + (setNote(set) ? ', ' + setNote(set) : '') + (under ? ', ' + under.toLowerCase() : '') + (isBest ? ', a new personal best' : ''));
         if (owner.exerciseId === draft.active && index === editing) card.setAttribute('aria-current', 'true');
         card.addEventListener('click', event => activate(owner.exerciseId, index, event));
       }
@@ -1086,7 +1101,7 @@
     if (item.sets.length) {
       card.append(element('section', { className: 'logged-sets' },
         element('h3', {}, 'Logged sets'),
-        element('ul', { className: 'set-cards' }, ...setCards(item.sets, item))));
+        element('ul', { className: 'set-cards' }, ...setCards(item.sets, item, undefined, bestIndex(liveBests, draft, item)))));
     }
     if (question && !first) card.append(questionBlock(item, question));
     if (active) {
@@ -1133,6 +1148,7 @@
     const stack = $('#exercise-stack');
     // With no open exercise, the set form and its buttons wait (hidden) in #editor-parts.
     if (!current) $('#editor-parts').append(form, noteBox, $('#finish-exercise'), $('#remove-exercise'), swapButton);
+    liveBests = bestsFor(draft);
     // Build every card before changing visibility, so a failure can't leave an empty stack on screen.
     stack.replaceChildren(...draft.exercises.map(item => exerciseCard(item, item === current)));
     $('#workout-empty').hidden = started;
@@ -1471,6 +1487,7 @@
       (duration >= 0 && duration <= MAX_CLOCK_MS ? ' · ' + formatElapsed(duration) + ' workout time' : '');
     $('#summary-note').textContent = workout.note ? 'Note: ' + workout.note : '';
     $('#summary-note').hidden = !workout.note;
+    const bests = bestsFor(workout);
     // A checklist: each finished exercise gets a check, ticked off in turn when celebrating.
     $('#summary-exercises').replaceChildren(...workout.exercises.map((exercise, index) => {
       const name = exerciseName(exercise.exerciseId);
@@ -1482,7 +1499,7 @@
       const note = typeof exercise.note === 'string' && exercise.note ? [element('p', { className: 'exercise-card-note' }, 'Note: ' + exercise.note)] : [];
       const item = element('li', { className: 'summary-exercise' }, check,
         element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title, ...note,
-          element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, null, exercise.repRange))));
+          element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, null, exercise.repRange, bestIndex(bests, workout, exercise)))));
       item.style.setProperty('--i', Math.min(index, 8)); // Animation order, capped so long lists don't drag.
       return item;
     }));
@@ -1738,9 +1755,11 @@
         return;
       }
       const adding = editing === null;
+      let loggedIndex = null;
       if (await updateSets(sets => {
         if (editing === null) {
           sets.push(set);
+          loggedIndex = sets.length - 1;
           askEffort = isWorking(set) && set.rir === undefined ? { exerciseId, index: sets.length - 1 } : null;
           nudge = set.rir >= 3 ? { exerciseId, index: sets.length - 1 } : null;
         } else sets[editing] = set;
@@ -1748,11 +1767,16 @@
         lastSubmit = event.timeStamp;
         // A new set starts the rest timer, from the full length again if one was running. An edit doesn't.
         if (adding) startRest(set.warmup === true);
+        // A new personal best is said quietly with the rest of the message; the card shows "New best".
+        const best = liveBests.get(exerciseId);
+        const newBest = loggedIndex !== null && best && draft.exercises[best.exerciseIndex]?.exerciseId === exerciseId && best.setIndex === loggedIndex
+          ? ' A new personal best.' : '';
         if (askEffort) {
-          announce('Set logged. ' + setLabel(set) + '. How many more reps could you have done?');
+          announce('Set logged. ' + setLabel(set) + '.' + newBest + ' How many more reps could you have done?');
           $('#effort-ask button')?.focus();
         } else {
-          if (nudge) announce('Set logged. ' + setLabel(set) + '. We recommend stopping 0 to 2 reps short.');
+          if (nudge) announce('Set logged. ' + setLabel(set) + '.' + newBest + ' We recommend stopping 0 to 2 reps short.');
+          else if (newBest) announce('Set logged. ' + setLabel(set) + '.' + newBest);
           $('.log-set').focus();
         }
       } else askEffort = nudge = null;

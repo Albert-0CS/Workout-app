@@ -46,3 +46,4 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
   -webkit-line-clamp: 2;
 }
 .workout-row-arrow { flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
+.workout-row-best { justify-self: start; padding: 1px var(--space-2); border: 1px solid var(--chart-strength); border-radius: var(--radius-full); color: var(--chart-strength); font-size: .75rem; font-weight: 600; }

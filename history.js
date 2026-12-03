@@ -45,12 +45,23 @@
         updateLogLink();
       }
     });
+    // Personal bests for this exercise, by the one definition in records.js (2026-12-03). Marked in the day view.
+    let bestSets = new Set();
+    try {
+      await import('./records.js');
+      bestSets = new Set(window.workoutRecords.personalBests(saved).filter(record => record.exerciseId === exerciseId).map(record => record.set));
+    } catch {
+      // Without it, the history shows as before, with no marker.
+    }
     for (const workout of saved) {
       const sets = [];
       for (const exercise of workout.exercises) {
         if (exercise.exerciseId !== exerciseId) continue;
         for (const set of exercise.sets) {
-          if (!set.warmup) sets.push([workoutStorage.pounds(set), set.reps]);
+          if (set.warmup) continue;
+          const pair = [workoutStorage.pounds(set), set.reps];
+          if (bestSets.has(set)) pair.best = true;
+          sets.push(pair);
         }
       }
       if (sets.length) {
@@ -278,10 +289,10 @@
     if (!session) return;
     setsGrid.setAttribute('aria-label', `Sets logged on ${dateLabel.format(toDate(session.date))}`);
     setsGrid.innerHTML = session.sets.map(([weight, reps], index) => `
-      <li>
+      <li${session.sets[index].best ? ' class="history-set-best"' : ''}>
         <span>Set ${index + 1}</span>
         <strong>${loadLabel.format(displayWeight(weight))} <span>${unit.value}</span></strong>
-        <span>${reps} ${reps === 1 ? 'rep' : 'reps'}</span>
+        <span>${reps} ${reps === 1 ? 'rep' : 'reps'}</span>${session.sets[index].best ? '<small>New best</small>' : ''}
       </li>`).join('');
   }
 

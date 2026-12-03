@@ -250,6 +250,9 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
 .swap-jump input { width: 96px; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
 .swap-exercise { margin-top: var(--space-2); }
 .set-card small { color: var(--muted); font-size: .75rem; }
+/* A new personal best (records.js): strength's own chart colour, quiet, on the card itself. */
+.set-card.set-card-best { border-color: var(--chart-strength); }
+.set-card small.set-best { color: var(--chart-strength); font-weight: 600; }
 .workout-note { display: block; margin-top: var(--space-4); }
 .workout-note-input { width: 100%; min-height: 76px; margin-top: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; resize: vertical; }
 .summary-note { max-width: 46ch; color: var(--text-soft); overflow-wrap: anywhere; }
