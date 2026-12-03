@@ -191,12 +191,19 @@
       el('p', { class: 'program-coach-status', role: 'status' }, coachMessage));
   }
   // Only the Coach section is drawn again, so the builder around it (and anything being edited there) stays as it is.
-  function redrawCoach(message = coachMessage, focusKey = null) {
+  // speak: the message is new (a switch turned or a log exported here), so a screen reader is told it.
+  function redrawCoach(message = coachMessage, focusKey = null, speak = true) {
     coachMessage = message;
     const old = main.querySelector('[data-coach-section]');
     if (!old) return;
-    old.replaceWith(coachSection());
+    const fresh = coachSection();
+    // The new section's status line starts empty and gets the message a moment after it is on the page: a screen
+    // reader only reads a live region's change, not the words it arrived with.
+    const status = fresh.querySelector('.program-coach-status');
+    if (speak) status.textContent = '';
+    old.replaceWith(fresh);
     if (focusKey) main.querySelector(byKey(focusKey))?.focus();
+    if (speak && message) setTimeout(() => { if (status.isConnected) status.textContent = message; }, 80);
   }
   // The switch turned or the log written in another tab.
   window.addEventListener('storage', event => {
@@ -204,7 +211,7 @@
     const section = main.querySelector('[data-coach-section]');
     // An unanswered setup question shows the stored switch, so it is drawn again too.
     if (state.step === 'questions' && state.coach === null) render(document.activeElement?.dataset.key ? byKey(document.activeElement.dataset.key) : null);
-    else redrawCoach(coachMessage, section?.contains(document.activeElement) ? document.activeElement.dataset.key : null);
+    else redrawCoach(coachMessage, section?.contains(document.activeElement) ? document.activeElement.dataset.key : null, false);
   });
 
   // ---------- step 1: the split ----------

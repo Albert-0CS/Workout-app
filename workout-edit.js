@@ -71,7 +71,9 @@ window.workoutEdit = (() => {
         });
         return button;
       }));
-      const effort = element('fieldset', { className: 'set-effort' }, element('legend', {}, 'Reps left in the tank'), ratings);
+      // Every set has the same fields, so each one's spoken name says which exercise and set (hidden on screen).
+      const which = () => element('span', { className: 'logger-sr' }, what + ' ');
+      const effort = element('fieldset', { className: 'set-effort' }, element('legend', {}, which(), 'Reps left in the tank'), ratings);
       const warm = element('input', { type: 'checkbox', checked: set.warmup === true });
       warm.addEventListener('change', () => {
         dirty = true;
@@ -89,11 +91,11 @@ window.workoutEdit = (() => {
       const row = element('li', { className: 'edit-set' },
         element('h4', {}, label),
         element('div', { className: 'set-fields' },
-          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: weight.id }, 'Weight'), unit), weight),
-          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: reps.id }, 'Reps')), reps)),
+          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: weight.id }, which(), 'Weight'), unit), weight),
+          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: reps.id }, which(), 'Reps')), reps)),
         effort,
         element('div', { className: 'edit-set-actions' },
-          element('label', { className: 'warmup-toggle' }, warm, ' Warm-up set'), remove));
+          element('label', { className: 'warmup-toggle' }, warm, which(), ' Warm-up set'), remove));
       row.setAttribute('aria-label', what);
       return row;
     }
@@ -111,14 +113,15 @@ window.workoutEdit = (() => {
       const noteInput = element('input', { id: noteId, className: 'exercise-note-input', type: 'text', maxLength: 140, value: exercise.note,
         autocomplete: 'off', enterKeyHint: 'done' });
       noteInput.addEventListener('input', () => { exercise.note = noteInput.value; exercise.noteChanged = true; dirty = true; });
-      // Enter closes the keyboard, as in the logger. It doesn't save and close the editor.
+      // Enter closes the keyboard, as in the logger. It doesn't save and close the editor. Focus stays on the note's
+      // box rather than falling to the page.
       noteInput.addEventListener('keydown', event => {
         if (event.key === 'Enter') {
           event.preventDefault();
-          noteInput.blur();
+          noteField.focus({ preventScroll: true });
         }
       });
-      const noteField = element('div', { className: 'exercise-note-field' },
+      const noteField = element('div', { className: 'exercise-note-field', tabIndex: -1 },
         element('label', { htmlFor: noteId }, 'Note on ' + name(exercise.exerciseId) + ' ', element('span', {}, '(optional)')), noteInput);
       return element('section', { className: 'edit-exercise' },
         element('h3', {}, name(exercise.exerciseId)),
@@ -181,7 +184,14 @@ window.workoutEdit = (() => {
       const result = collect();
       if (result.error) {
         status.textContent = result.error;
-        if (result.field) document.getElementById(result.field)?.focus();
+        const field = result.field ? document.getElementById(result.field) : null;
+        // A typed field that needs fixing is marked invalid and described by the message, until it is changed.
+        if (field?.matches('input')) {
+          field.setAttribute('aria-invalid', 'true');
+          field.setAttribute('aria-describedby', status.id);
+          field.addEventListener('input', () => { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }, { once: true });
+        }
+        field?.focus();
         return;
       }
       busy = true;

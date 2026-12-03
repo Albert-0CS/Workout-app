@@ -52,8 +52,17 @@
 
   for (const diagram of document.querySelectorAll('.anatomy-art')) {
     const tooltip = diagram.querySelector('.muscle-tooltip');
+    const named = new Set();
     for (const button of diagram.querySelectorAll('.muscle-hit')) {
       const muscle = { button, diagram, tooltip };
+      // A muscle drawn in two places (both legs, say) keeps both areas for touch and mouse, but keyboard and
+      // screen-reader users meet it once, as on the rotating figure.
+      const name = button.dataset.muscle + '|' + button.dataset.role;
+      if (named.has(name)) {
+        button.tabIndex = -1;
+        button.setAttribute('aria-hidden', 'true');
+      }
+      named.add(name);
       musclesByButton.set(button, muscle);
 
       button.addEventListener('pointerenter', event => {

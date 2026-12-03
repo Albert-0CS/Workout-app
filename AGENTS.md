@@ -82,6 +82,10 @@ Use the palette in `styles.css`: neutral graphite surfaces, borders and text (ow
 
 Every graph in the app uses the shared bar chart in `chart.js` / `chart.css` (`window.WorkoutChart.render`): the same layout, a labeled vertical axis on the left, and a details tooltip on hover, tap or keyboard focus (arrow keys move between bars). The homepage graph covers all workouts; a profile's history graph covers only that exercise. Don't add a separately drawn chart.
 
+# Accessibility
+
+The workout side (logger, library, profiles, Program page and setup, History) was checked against the accessibility tree on 2026-12-03. Keep these rules: every control has a name that says what it does, and a link repeated on a screen (such as "View exercise guide" on each card) names its exercise; arrows and chevrons in link text sit in `aria-hidden` spans (or CSS `content: '›' / ''`); each screen has one h1; every field has a label, and the editor's per-set fields name the exercise and set in hidden text (`logger-sr`); a muscle drawn twice on one figure is named and reached by Tab once, its second area touch only (`aria-hidden`, `tabIndex -1`); status lines are live regions that speak once (the rest timer counts silently and says "Rest over." once; a live region that is drawn anew gets its words after it is on the page); focus never falls to the page itself when content is redrawn, a dialog closes or Enter closes the keyboard in a note; the picker is a modal `<dialog>` (focus inside, Escape closes, focus back to its button); touch targets are at least 44 px on a phone; text is at least 4.5:1 (3:1 large) on the dark theme; animations and page fades stop under reduced motion. `C:\Claude\.tools\browser-checks\s-a11y.cjs` checks all of this for each screen and state and throws on a failure; run it after changing any of these pages (`APP_BASE_URL` for another server). It cannot replace VoiceOver on the iPhone.
+
 The brand link on every page goes to the homepage. Exercise names and the catalog count on the homepage come from `library.html`, and exercise IDs are the profile file names (e.g. `romanian-deadlift`).
 
 # Progression rules

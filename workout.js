@@ -48,6 +48,7 @@
   let lastSubmit = -Infinity;
   let tapGuard = { until: -Infinity, x: 0, y: 0 };
   let lightDismissTimer;
+  let pickerOpener = null;   // the button that opened the picker, for focus when it closes without a choice
   let leaving = false;
   // The exercise just closed with Finish exercise, named in the next-exercise prompt (not saved).
   let finishedId = null;
@@ -459,12 +460,15 @@
 
   function questionBlock(item, question) {
     const choices = question.choices ?? [{ label: question.yes, value: true }, { label: question.no, value: false }];
+    // Each answer is described by the question, so a screen reader that lands on an answer hears what it answers.
+    const textId = 'question-' + item.exerciseId;
     const button = ({ label, value }) => {
       const choice = element('button', { className: 'button', type: 'button' }, label);
+      choice.setAttribute('aria-describedby', textId);
       choice.addEventListener('click', event => answerQuestion(item, question, value, event));
       return choice;
     };
-    const block = element('div', { className: 'exercise-question' }, element('p', {}, question.text),
+    const block = element('div', { className: 'exercise-question' }, element('p', { id: textId }, question.text),
       element('div', { className: 'question-actions' }, ...choices.map(button)));
     block.setAttribute('role', 'group');
     block.setAttribute('aria-label', 'A question about ' + exerciseName(item.exerciseId));
@@ -1079,7 +1083,10 @@
     const details = element('div', {}, element('h2', {}, name));
     if (item.plannedSets) details.append(element('p', { className: 'exercise-plan' }, plural(item.plannedSets, 'set') + ' planned · ' + rangeText(item.repRange)));
     if (hasProfile(item.exerciseId)) {
-      details.append(element('a', { className: 'history-link', href: item.exerciseId + '.html' }, 'View exercise guide →'));
+      const guide = element('a', { className: 'history-link', href: item.exerciseId + '.html' }, 'View exercise guide →');
+      // Every card has this link, so its name says which exercise (the arrow is not read out).
+      guide.setAttribute('aria-label', 'View exercise guide for ' + name);
+      details.append(guide);
     }
     const card = element('article', { className: 'logger-panel exercise-card' },
       element('header', { className: 'editor-heading' }, ...exerciseTags(info, name), details,
@@ -1348,6 +1355,9 @@
     if (saving) return;
     $('#picker-title').textContent = swap && !swap.toId ? 'Swap ' + exerciseName(swap.fromId) + ': choose another' : 'Add exercise';
     search.value = '';
+    $('#picker-status').textContent = '';
+    pickerOpener = event?.currentTarget instanceof HTMLElement ? event.currentTarget
+      : document.activeElement !== document.body ? document.activeElement : null;
     renderPicker();
     // The second tap of a double tap would pick whatever item opened under the finger, or
     // light-dismiss the picker from its backdrop, so hold off both briefly (Escape still closes it).
@@ -1607,10 +1617,23 @@
         pressedOutside = false;
       });
     }
-    picker.addEventListener('close', () => { if (swap && !swap.toId) swap = null; });
+    picker.addEventListener('close', () => {
+      if (swap && !swap.toId) swap = null;
+      // Closed without a choice: focus goes back to the button that opened it. A tap on an iPhone doesn't focus that
+      // button, so without this focus would be left on the page itself.
+      const lost = document.activeElement === document.body || picker.contains(document.activeElement);
+      if (lost && pickerOpener?.isConnected && !pickerOpener.closest('[hidden]')) pickerOpener.focus({ preventScroll: true });
+      else if (lost) (draft?.active ? $('#set-title') : heading).focus({ preventScroll: true });
+      pickerOpener = null;
+    });
     swapButton.addEventListener('click', event => startSwap(draft.active, event));
     document.querySelectorAll('[data-pick]').forEach(button => button.addEventListener('click', openPicker));
-    search.addEventListener('input', renderPicker);
+    search.addEventListener('input', () => {
+      renderPicker();
+      // A screen reader hears how many exercises match what is typed.
+      const count = $('#picker-results').querySelectorAll('.picker-item').length;
+      $('#picker-status').textContent = count ? plural(count, 'exercise') : $('#picker-results .picker-empty')?.textContent ?? '';
+    });
     form.querySelectorAll('[data-rir]').forEach(button => button.addEventListener('click', () => {
       const rir = Number(button.dataset.rir);
       rirChoice = rirChoice === rir ? null : rir;   // A second tap takes the choice back.
@@ -1653,7 +1676,9 @@
     noteInput.addEventListener('keydown', event => {
       if (event.key === 'Enter') {
         event.preventDefault();
-        noteInput.blur();
+        // Closes the keyboard. Focus stays on the note's box rather than falling to the page, so a screen reader
+        // and the Tab key carry on from here.
+        $('#exercise-note-field').focus({ preventScroll: true });
       }
     });
     // The rest timer: one tap dismisses it, − and + change this rest and the next ones.
@@ -1740,21 +1765,15 @@
       if ($('#set-warmup').checked) set.warmup = true;
       else if (rirChoice !== null) set.rir = rirChoice;
       const exerciseId = draft.active;
-      if (!Number.isFinite(set.weight)) {
-        weightInput.setCustomValidity('Enter a weight of 0 or greater.');
-        weightInput.reportValidity();
-        return;
-      }
-      if (!Number.isSafeInteger(set.reps)) {
-        repsInput.setCustomValidity('Enter a smaller number of reps.');
-        repsInput.reportValidity();
-        return;
-      }
-      if (!workoutStorage.validSet(set)) {
-        weightInput.setCustomValidity('Enter a smaller weight or number of reps.');
-        weightInput.reportValidity();
-        return;
-      }
+      // The browser's bubble is not read out everywhere, so the same words go to the status line too.
+      const refuse = (input, message) => {
+        input.setCustomValidity(message);
+        input.reportValidity();
+        announce(message);
+      };
+      if (!Number.isFinite(set.weight)) return refuse(weightInput, 'Enter a weight of 0 or greater.');
+      if (!Number.isSafeInteger(set.reps)) return refuse(repsInput, 'Enter a smaller number of reps.');
+      if (!workoutStorage.validSet(set)) return refuse(weightInput, 'Enter a smaller weight or number of reps.');
       const adding = editing === null;
       let loggedIndex = null;
       if (await updateSets(sets => {
@@ -1986,7 +2005,8 @@
       if (!draft && catalog.length) {
         if (await startProgramDay(dayId, params.get('date'), params.get('program'), params.get('turn'))) {
           openLogger();
-          draft.active ? focusForm() : heading.focus();
+          // A question on the first card comes before its set form, so focus starts on it (reading order).
+          draft.active ? focusCard(draft.active) : heading.focus();
           return;
         }
         notice = notice || notOpen;
