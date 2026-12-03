@@ -579,7 +579,8 @@
         workout.note ? detail(`Note: ${workout.note}`) : null,
         el('ul', { class: 'workout-preview-list' }, ...workout.exercises.map(exercise => el('li', {},
           el('span', { class: 'exercise-name' }, exerciseName(exercise.exerciseId)),
-          el('span', { class: 'workout-preview-detail' }, exercise.sets.map(set => `${setLabel(set)}${set.warmup ? ' (warm-up)' : ''}`).join(' · '))))),
+          el('span', { class: 'workout-preview-detail' }, exercise.sets.map(set => `${setLabel(set)}${set.warmup ? ' (warm-up)' : ''}`).join(' · ') +
+            (typeof exercise.note === 'string' && exercise.note ? ` · Note: ${exercise.note}` : ''))))),
         workout.id ? el('div', { class: 'workout-feature-links' }, textLink('workout.html?summary=' + encodeURIComponent(workout.id), 'View workout summary →')) : null);
     });
     return { rest: !done.length, children };

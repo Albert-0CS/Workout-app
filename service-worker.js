@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = 'aa08691553';
+const shellVersion = 'ae2cac1fc6';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -39,6 +39,7 @@ const shellFiles = [
   'app-navigation.js', 'home.js', 'home-data.js', 'workout.js', 'workout-edit.js',
   'workout-storage.js', 'program.js', 'program-setup.js', 'progression.js', 'coach.js',
   'exercise-catalog.js', 'exercise-catalog-data.js', 'equipment.js', 'library.js',
+  'exercise-search.js', 'logger-extras.js',
   'anatomy.js', 'anatomy-rotation.js', 'anatomy-turntable.js', 'history.js', 'chart.js',
   'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js',
   'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
