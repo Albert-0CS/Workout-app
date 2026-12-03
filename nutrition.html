@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Food · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="nutrition.css">
+  <script src="nutrition-data.js" defer></script>
+  <script src="nutrition-storage.js" defer></script>
+  <script src="nutrition.js" defer></script>
+  <script src="app-navigation.js" defer blocking="render"></script>
+</head>
+<body class="nutrition-page">
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell food" tabindex="-1">
+    <div class="food-top">
+      <h1>Food</h1>
+      <button class="button food-menu-button" type="button" aria-label="More" aria-haspopup="dialog" data-open-menu hidden>
+        <span aria-hidden="true">⋯</span>
+      </button>
+    </div>
+
+    <p class="food-message" data-message role="status" hidden></p>
+    <noscript><p class="food-message">Logging food needs JavaScript.</p></noscript>
+
+    <div data-day hidden>
+      <nav class="date-row" aria-label="Day">
+        <button class="button date-step" type="button" data-step="-1" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
+        <button class="date-label" type="button" data-pick-date aria-live="polite"><strong data-date-title></strong><span data-date-sub></span></button>
+        <button class="button date-step" type="button" data-step="1" aria-label="Next day"><span aria-hidden="true">›</span></button>
+      </nav>
+      <input class="date-input" type="date" data-date-input tabindex="-1" aria-hidden="true">
+      <div class="under-date" data-under-date></div>
+
+      <section class="summary" aria-label="This day's totals" data-summary></section>
+      <div class="slots" data-slots></div>
+      <p class="note skipped-note" data-skipped hidden></p>
+    </div>
+  </main>
+
+  <div class="add-dock" data-dock hidden>
+    <div class="shell"><button class="button button-primary add-food" type="button" data-open-add>+ Add food</button></div>
+  </div>
+
+  <dialog class="sheet" data-sheet aria-labelledby="sheet-title"><div class="sheet-inner" data-sheet-body></div></dialog>
+  <dialog class="menu" data-menu aria-label="More"><ul class="menu-list" data-menu-list></ul></dialog>
+  <div class="toast" data-toast role="status" aria-live="polite" data-empty><span data-toast-text></span><button type="button" data-undo hidden>Undo</button></div>
+</body>
+</html>
