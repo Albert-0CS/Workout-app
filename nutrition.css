@@ -232,6 +232,36 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 .style-compare thead th { color: var(--muted); font-size: .8125rem; font-weight: 600; }
 .style-compare td:last-child { font-weight: 650; }
 
+/* Day | Progress (2d, D27), and the Progress view: weight, goal, body fat, measurements. The line charts are
+   chart.js's renderLine (its axis and tip use chart.css). */
+.view-switch, .range-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); margin-top: var(--space-3); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface); }
+.range-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; background: var(--surface-raised); }
+.view-switch .button, .range-switch .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); }
+.range-switch .button { font-size: .8125rem; white-space: nowrap; }
+.view-switch .button[aria-pressed="true"], .range-switch .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.progress { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.progress-card { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.progress-head h2 { font-size: 1rem; font-weight: 600; }
+.progress-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.progress-big span { font-size: 2rem; font-weight: 650; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.progress-big small { color: var(--muted); font-size: var(--font-label); }
+.progress-line { font-weight: 600; text-wrap: pretty; }
+.progress-mass { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-weight: 600; font-variant-numeric: tabular-nums; }
+.progress-form { display: grid; gap: var(--space-2); }
+.progress-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.progress-status:empty { display: none; }
+.progress-chart { min-width: 0; }
+.progress-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.progress-site { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.progress-site-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.progress-site-head h3 { font-size: .9375rem; font-weight: 600; }
+.progress-site-value { font-weight: 650; font-variant-numeric: tabular-nums; }
+.progress-more { display: grid; gap: var(--space-3); }
+.progress-more summary { display: flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); font-weight: 500; cursor: pointer; }
+.progress-more[open] summary { margin-bottom: var(--space-1); }
+.method-choice .choice-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field input[type="date"] { appearance: none; -webkit-appearance: none; min-width: 0; }
+
 @media (max-width: 700px) {
   .add-dock { bottom: var(--app-tabs-offset); padding-bottom: 4px; }
   body > .toast { bottom: calc(var(--app-tabs-offset) + var(--dock-height) + var(--space-1)); }
@@ -245,4 +275,8 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
   /* Each macro on two lines (the number, then its unit or "/ target g"), so the three bars sit level whatever the
      numbers, as on Home below 360 px. */
   .macro-nums small { display: block; }
+  .progress-form-fields { grid-template-columns: minmax(0, 1fr); }
+  /* "3 months" on one line at 320 px (review 2026-12-03, optional 12). */
+  .range-switch .button { padding-inline: 0; font-size: .75rem; }
+  .progress-card { padding: var(--space-3); }
 }

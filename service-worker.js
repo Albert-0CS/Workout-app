@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '09923aa012';
+const shellVersion = '8e9ac4008e';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -44,7 +44,7 @@ const shellFiles = [
   // The rotating figure's five pictures (about 290 KB), so the History page's figure works offline from the first visit.
   'deadlift-rotation-rear.webp', 'deadlift-rotation-rear-quarter.webp', 'deadlift-rotation-side.webp',
   'deadlift-rotation-front-quarter.webp', 'anatomy-model-front.webp',
-  'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js', 'home-nutrition.js',
+  'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js', 'home-nutrition.js', 'nutrition-progress.js',
   'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
   'assets/app-icon-192.png', 'assets/app-icon-512.png',
 ];

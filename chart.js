@@ -187,6 +187,162 @@
     return index => { selected = index; highlight(); };
   }
 
+  // ---------- line chart (2d, D33) ----------
+  // window.WorkoutChart.renderLine(container, {
+  //   points: [{ day: 'YYYY-MM-DD', value, long?, details?: [{ label, value }] }],  // dots (weigh-ins, readings)
+  //   trend: [{ day, value }] | null,      // a line (the smoothed trend, or the points joined)
+  //   min, max,                            // optional: the values the axis must cover; it starts near them, not at 0
+  //   unit: 'kg', ariaLabel, format: value => string, from, to (day keys, optional), height (200), emptyText,
+  //   breakDays,                           // optional: the trend is dashed across a gap of more days than this
+  // })
+  // Added for the Food tab's Progress view; render above is unchanged, so every bar chart stays as it was. The look is
+  // set inline here, so chart.css is unchanged too; the axis, gridlines and the tip reuse its classes.
+  const dayNum = key => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  const dayOf = n => new Date(n * 864e5);
+  function niceRange(low, high) {
+    if (!(high > low)) { const pad = Math.max(1, Math.abs(low) * 0.02); low -= pad; high += pad; }
+    const rough = (high - low) / 4;
+    const magnitude = 10 ** Math.floor(Math.log10(rough));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * magnitude).find(s => s >= rough);
+    const start = Math.floor(low / step + 1e-9) * step;
+    const ticks = [];
+    for (let t = start; t < high + step - 1e-9; t += step) ticks.push(Math.round(t * 1000) / 1000);
+    if (ticks.length < 2) ticks.push(ticks[0] + step);
+    return ticks;
+  }
+  function renderLine(container, options) {
+    const { unit = '', ariaLabel = '', emptyText = 'No readings yet' } = options;
+    const points = (options.points || []).filter(p => p && typeof p.value === 'number' && Number.isFinite(p.value)).sort((a, b) => (a.day < b.day ? -1 : 1));
+    const trend = (options.trend || []).filter(p => p && typeof p.value === 'number' && Number.isFinite(p.value)).sort((a, b) => (a.day < b.day ? -1 : 1));
+    const format = options.format || (value => value.toLocaleString('en-US', { maximumFractionDigits: 1 }));
+    const values = [...points, ...trend].map(p => p.value);
+    if (typeof options.min === 'number') values.push(options.min);
+    if (typeof options.max === 'number') values.push(options.max);
+    const ticks = values.length ? niceRange(Math.min(...values), Math.max(...values)) : [0, 1];
+    const lo = ticks[0], hi = ticks[ticks.length - 1];
+    const days = [...points, ...trend].map(p => dayNum(p.day));
+    let d0 = options.from ? dayNum(options.from) : Math.min(...days);
+    let d1 = options.to ? dayNum(options.to) : Math.max(...days);
+    if (!Number.isFinite(d0) || !Number.isFinite(d1)) { d0 = 0; d1 = 1; }
+
+    const width = Math.round(Math.max(240, container.clientWidth || 600));
+    const height = options.height || 200;
+    const axisLabels = ticks.map(format);
+    const left = Math.max(30, Math.max(...axisLabels.map(label => label.length)) * 6.6 + 12);
+    const right = 10, padTop = 10, padBottom = 26;
+    const plotWidth = width - left - right;
+    const plotHeight = height - padTop - padBottom;
+    const xOf = day => (d1 > d0 ? left + (dayNum(day) - d0) / (d1 - d0) * plotWidth : left + plotWidth / 2);
+    const yOf = value => padTop + plotHeight - (value - lo) / (hi - lo) * plotHeight;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'wo-chart wo-line';
+    const svg = svgEl('svg', { class: 'wo-chart-svg', viewBox: `0 0 ${width} ${height}`, width, height, role: 'img', tabindex: points.length ? '0' : '-1',
+      'aria-label': points.length ? `${ariaLabel} Use the left and right arrow keys to read each point.` : `${ariaLabel} ${emptyText}` });
+    ticks.forEach((tick, i) => {
+      const y = yOf(tick);
+      svg.append(svgEl('line', { class: i === 0 ? 'wo-chart-baseline' : 'wo-chart-grid', x1: left, x2: width - right, y1: y, y2: y }));
+      svg.append(svgEl('text', { class: 'wo-chart-axis', x: left - 8, y: y + 4, 'text-anchor': 'end' }, axisLabels[i]));
+    });
+    // Date labels along the bottom, as many as fit (about one per 70 px): "Dec 2", or "Dec 2026" over long spans.
+    const long = d1 - d0 > 120;
+    const labelCount = d1 > d0 ? Math.max(2, Math.min(5, Math.floor(plotWidth / 70))) : 1;
+    for (let i = 0; i < labelCount; i++) {
+      const n = labelCount === 1 ? (d0 + d1) / 2 : d0 + (d1 - d0) * i / (labelCount - 1);
+      const text = dayOf(Math.round(n)).toLocaleDateString('en-US', long ? { month: 'short', year: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' });
+      const x = labelCount === 1 ? left + plotWidth / 2 : left + plotWidth * i / (labelCount - 1);
+      svg.append(svgEl('text', { class: 'wo-chart-label', x, y: height - 8, 'text-anchor': labelCount === 1 ? 'middle' : i === 0 ? 'start' : i === labelCount - 1 ? 'end' : 'middle' }, text));
+    }
+    // The trend as solid runs; across a gap longer than breakDays (optional) it is drawn faint and dashed, as nothing was
+    // measured there, and the text equivalent says so.
+    let dashed = 0;
+    if (trend.length > 1) {
+      const at = p => `${xOf(p.day).toFixed(1)},${yOf(p.value).toFixed(1)}`;
+      const solid = 'stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round';
+      let run = [trend[0]];
+      const flush = () => { if (run.length > 1) svg.append(svgEl('polyline', { class: 'wo-line-trend', fill: 'none', points: run.map(at).join(' '), style: solid })); };
+      for (let i = 1; i < trend.length; i++) {
+        if (options.breakDays && dayNum(trend[i].day) - dayNum(trend[i - 1].day) > options.breakDays) {
+          flush();
+          dashed++;
+          svg.append(svgEl('line', { class: 'wo-line-gap', x1: xOf(trend[i - 1].day), y1: yOf(trend[i - 1].value), x2: xOf(trend[i].day), y2: yOf(trend[i].value),
+            style: 'stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .45' }));
+          run = [trend[i]];
+        } else run.push(trend[i]);
+      }
+      flush();
+    }
+    if (dashed) svg.setAttribute('aria-label', `${svg.getAttribute('aria-label')} The line is dashed where readings are more than ${options.breakDays} days apart.`);
+    const dots = points.map(p => {
+      const dot = svgEl('circle', { class: 'wo-line-dot', cx: xOf(p.day), cy: yOf(p.value), r: 3.5, style: 'fill: var(--muted); stroke: var(--surface); stroke-width: 1' });
+      svg.append(dot);
+      return dot;
+    });
+    if (!points.length) svg.append(svgEl('text', { class: 'wo-chart-empty', x: left + plotWidth / 2, y: padTop + plotHeight / 2, 'text-anchor': 'middle' }, emptyText));
+
+    const tip = document.createElement('div');
+    tip.className = 'wo-chart-tip';
+    tip.setAttribute('role', 'status');
+    tip.hidden = true;
+    wrapper.append(svg, tip);
+    let active = null;
+    function show(index) {
+      if (index === null || !points[index]) { hide(); return; }
+      active = index;
+      dots.forEach((dot, i) => {
+        dot.setAttribute('r', i === index ? 6 : 3.5);
+        dot.style.fill = i === index ? 'var(--primary)' : 'var(--muted)';
+      });
+      const point = points[index];
+      tip.replaceChildren();
+      const title = document.createElement('strong');
+      title.textContent = point.long || point.day;
+      const list = document.createElement('dl');
+      for (const row of (point.details?.length ? point.details : [{ label: 'Value', value: unit ? `${format(point.value)} ${unit}` : format(point.value) }])) {
+        const dt = document.createElement('dt'); dt.textContent = row.label;
+        const dd = document.createElement('dd'); dd.textContent = row.value;
+        list.append(dt, dd);
+      }
+      tip.append(title, list);
+      tip.hidden = false;
+      const scale = svg.getBoundingClientRect().width / width || 1;
+      const x = xOf(point.day) * scale;
+      tip.style.left = `${Math.min(Math.max(0, x - tip.offsetWidth / 2), Math.max(0, wrapper.clientWidth - tip.offsetWidth))}px`;
+      tip.style.top = `${Math.max(0, yOf(point.value) * scale - tip.offsetHeight - 12)}px`;
+    }
+    function hide() {
+      active = null;
+      tip.hidden = true;
+      dots.forEach(dot => { dot.setAttribute('r', 3.5); dot.style.fill = 'var(--muted)'; });
+    }
+    const nearest = clientX => {
+      if (!points.length) return null;
+      const box = svg.getBoundingClientRect();
+      const x = (clientX - box.left) * (width / box.width);
+      let best = 0;
+      points.forEach((p, i) => { if (Math.abs(xOf(p.day) - x) < Math.abs(xOf(points[best].day) - x)) best = i; });
+      return best;
+    };
+    svg.addEventListener('pointermove', event => show(nearest(event.clientX)));
+    svg.addEventListener('pointerdown', event => show(nearest(event.clientX)));
+    svg.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse' && document.activeElement !== svg) hide(); });
+    svg.addEventListener('focus', () => show(active ?? points.length - 1));
+    svg.addEventListener('blur', hide);
+    svg.addEventListener('keydown', event => {
+      if (!points.length) return;
+      const now = active ?? points.length - 1;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); show(Math.min(points.length - 1, Math.max(0, now + (event.key === 'ArrowRight' ? 1 : -1)))); }
+      else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); show(event.key === 'Home' ? 0 : points.length - 1); }
+      else if (event.key === 'Escape') hide();
+    });
+    release(container);
+    container.woChartOutside = event => { if (!wrapper.contains(event.target)) hide(); };
+    document.addEventListener('pointerdown', container.woChartOutside, { passive: true });
+    container.woChartShow = show;
+    container.replaceChildren(wrapper);
+    return { show, hide };
+  }
+
   // Load the matching stylesheet once, so pages only need the script.
   if (!document.querySelector('link[data-wo-chart]')) {
     const link = document.createElement('link');
@@ -196,5 +352,5 @@
     document.head.append(link);
   }
 
-  window.WorkoutChart = { render, release };
+  window.WorkoutChart = { render, release, renderLine };
 })();

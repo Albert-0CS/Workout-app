@@ -36,8 +36,13 @@
   // yesterday: the day before the shown day's entries, for Copy yesterday.
   // target: the shown day's targets; todayTarget: today's (the menu, the 2 kg prompt and the setup start from them);
   // profile: your setup answers (settings.profile).
-  const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null, todayTarget: null, profile: null };
+  // bodyFats: your body-fat readings (2d), for the re-check card and the setup's body-fat field.
+  // view: 'day' or 'progress' (D27: Progress is the Food tab's second view; ?view=progress opens on it).
+  const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null, todayTarget: null, profile: null,
+    bodyFats: [], view: new URLSearchParams(location.search).get('view') === 'progress' ? 'progress' : 'day' };
   const day = $('[data-day]');
+  const views = $('[data-views]');
+  const progressBox = $('[data-progress]');
   const dock = $('[data-dock]');
   const message = $('[data-message]');
   const menuButton = $('[data-open-menu]');
@@ -51,6 +56,8 @@
     message.hidden = false;
     day.hidden = true;
     dock.hidden = true;
+    views.hidden = true;
+    progressBox.hidden = true;
     menuButton.hidden = true;
     if (sheet.open) sheet.close();
   }
@@ -109,11 +116,11 @@
     const shown = state.shown;
     renderDate();
     try {
-      const [entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
+      const [entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
         S.allMeals(), S.entriesForDay(D.addDays(shown, -1), { count: false }), S.targetFor(state.today, { count: false }), S.readSetting('profile'),
-        S.targetsOffOn(state.today), S.readSetting('recheckNotNow')]);
+        S.targetsOffOn(state.today), S.readSetting('recheckNotNow'), S.bodyFatReadings()]);
       if (ticket !== loadCount) return;
-      Object.assign(state, { entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, loaded: shown });
+      Object.assign(state, { entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats, loaded: shown });
       render();
       // Records that failed their check are left out (D31); say so quietly rather than lose them silently.
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
@@ -148,6 +155,7 @@
     state.shown = D.dayAfterReturn(state.shown, state.today, now);
     state.today = now;
     if (!day.hidden) load();
+    if (!progressBox.hidden) window.foodProgress?.open();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkToday(); });
   window.addEventListener('pageshow', checkToday);
@@ -257,14 +265,19 @@
   const weighIns = () => { try { return window.workoutStorage?.readBodyweight() ?? []; } catch { return []; } };
   // Also when Lose is in force and your saved body fat is under the line for your sex (D49). Not now hides it until a
   // weigh-in on another date, or another body fat (remembered in settings, recheckNotNow, which is never in a backup).
+  // 2d: the body fat is the newer of your latest logged reading and the one saved with your answers (review 2026-12-03,
+  // optional 5), and the weight is your trend, as the Targets note says.
+  const fatNow = () => D.bodyFatNow({ records: state.bodyFats, profile: state.profile && typeof state.profile === 'object' ? state.profile : null, target: state.todayTarget });
   function renderRecheck() {
     const box = $('[data-recheck]');
-    const check = state.shown === state.today ? D.recheck(state.todayTarget, weighIns(), state.profile) : null;
+    const now = fatNow();
+    const profile = { ...(state.profile && typeof state.profile === 'object' ? state.profile : {}), bodyFat: now ? now.value : null };
+    const check = state.shown === state.today ? D.recheck(state.todayTarget, weighIns(), profile) : null;
     if (!check || check.date === state.notNow) { put(box); return; }
     const unit = unitNow();
     const text = check.kind === 'lowFat'
-      ? `Your saved body fat is ${check.bodyFat} %, under ${check.line} %. Losing weight isn't offered at this body fat. You can hold or gain. Work your targets out again?`
-      : `Your latest weigh-in is ${D.weekly(check.kg, unit)} ${check.kg > 0 ? 'up' : 'down'} from when you set your targets. Work them out again with your new weight?`;
+      ? `Your ${now?.from === 'log' ? 'latest body fat reading' : 'saved body fat'} is ${check.bodyFat} %, under ${check.line} %. Losing weight isn't offered at this body fat. You can hold or gain. Work your targets out again?`
+      : `Your weight trend is ${D.weekly(check.kg, unit)} ${check.kg > 0 ? 'up' : 'down'} from when you set your targets. Work them out again with your new weight?`;
     const notNow = async () => {
       try {
         await S.saveSetting('recheckNotNow', check.date);
@@ -371,8 +384,9 @@
 
   function render() {
     message.hidden = true;
-    day.hidden = false;
-    dock.hidden = false;
+    views.hidden = false;
+    day.hidden = state.view !== 'day';
+    dock.hidden = state.view !== 'day';
     menuButton.hidden = false;
     renderDate();
     renderChip();
@@ -1035,8 +1049,8 @@
     const latest = weighIns().at(-1);
     const draft = { unit, sex: D.sexes.includes(profile.sex) ? profile.sex : null, birthYear: Number.isInteger(profile.birthYear) ? String(profile.birthYear) : '',
       cm: '', ft: '', inch: '', weight: '', weightFrom: null,
-      // From your saved answers now; from 2d's body-fat log once it exists.
-      bodyFat: typeof profile.bodyFat === 'number' && Number.isFinite(profile.bodyFat) ? String(profile.bodyFat) : '',
+      // From your latest logged body fat (2d), else your saved answers.
+      bodyFat: typeof profile.bodyFat === 'number' && Number.isFinite(profile.bodyFat) ? String(profile.bodyFat) : '', bodyFatFrom: null,
       activity: D.activities.some(a => a.key === profile.activity) ? profile.activity : null,
       goal: D.goals.includes(before.goal) ? before.goal : 'lose', pace: before.pacePercent > 0 ? before.pacePercent : null };
     const cm = typeof profile.heightCm === 'number' && profile.heightCm > 0 ? profile.heightCm : null;
@@ -1051,6 +1065,11 @@
       draft.weightFrom = latest.date;
     } else if (before.weightKg > 0) draft.weight = String(D.round1(D.weightIn(before.weightKg, unit)));
     draft.pace ??= draft.goal === 'hold' ? null : T.startPace[draft.goal];
+    const now = fatNow();
+    if (now?.from === 'log') {
+      draft.bodyFat = String(now.value);
+      draft.bodyFatFrom = now.day;
+    }
     return draft;
   }
 
@@ -1102,7 +1121,8 @@
     const weightNote = draft.weightFrom ? h('p', { class: 'note', text: `From your weigh-in on ${D.dayDate(draft.weightFrom, state.today)}. Change it if it is not right now.` }) : null;
     // Body fat (D53): optional. With it, resting energy and protein come from your lean mass.
     const fatField = field('Body fat % (optional)', bind(numberInput(draft.bodyFat, 'decimal', { 'data-t': 'bodyFat' }), 'bodyFat'), errors.bodyFat);
-    const fatNote = h('p', { class: 'note', text: 'Leave blank if you don\'t know it.' });
+    const fatNote = h('p', { class: 'note', 'data-fat-from': draft.bodyFatFrom ? true : null,
+      text: draft.bodyFatFrom ? `From your body fat reading on ${D.dayDate(draft.bodyFatFrom, state.today)}. Leave blank if you don't know it.` : 'Leave blank if you don\'t know it.' });
     const activity = choice({ label: 'How active are you?', key: 'activity', list: true, error: errors.activity, get: () => draft.activity, set: value => { draft.activity = value; },
       options: () => D.activities.map(level => ({ value: level.key, name: level.name, text: level.text })) });
     const activityNote = h('p', { class: 'note', text: 'Your workouts are already counted in this, so calories burned in training are not added back.' });
@@ -1627,6 +1647,28 @@
     placeToast();
   });
 
+  // ---------- Day | Progress (D27, 2d) ----------
+  // The Progress view is drawn by nutrition-progress.js, which uses the helpers below (the same sheet, toast, busy
+  // guard and fields as the day screen). The address keeps ?view=progress, so a reload opens the same view.
+  function showView(view) {
+    state.view = view === 'progress' ? 'progress' : 'day';
+    views.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === state.view)));
+    day.hidden = state.view !== 'day';
+    dock.hidden = state.view !== 'day';
+    progressBox.hidden = state.view !== 'progress';
+    history.replaceState(null, '', state.view === 'progress' ? 'nutrition.html?view=progress' : 'nutrition.html');
+    clearTimeout(toastTimer);
+    clearToast();
+    // Back on Day, it reads again: a body fat logged on Progress can change the re-check card.
+    if (state.view === 'progress') window.foodProgress?.open(); else load();
+  }
+  views.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { if (button.dataset.view !== state.view) showView(button.dataset.view); }));
+  // Only what nutrition-progress.js uses; never the day screen's state (review 2026-12-03, optional 11).
+  window.foodTab = Object.freeze({
+    h, put, nowIso, toast, saveFailed, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
+    closeSheet: () => sheet.close(), refreshDay: () => load(),
+  });
+
   // ---------- start ----------
   const updated = 'The app was updated. Reload to continue.';
   S.onUpdate(() => showMessage('The app was updated in another window. Reload to continue.'));
@@ -1639,6 +1681,7 @@
     opened = true;
     clearTimeout(slow);
     load();
+    if (state.view === 'progress') showView('progress');
   }, error => {
     opened = true;
     clearTimeout(slow);

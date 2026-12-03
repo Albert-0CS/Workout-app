@@ -10,10 +10,14 @@
   <link rel="stylesheet" href="nutrition.css">
   <script src="nutrition-data.js" defer></script>
   <script src="nutrition-storage.js" defer></script>
-  <!-- Read only (2c): the program calendar for the training-day chip, the weight unit and the latest weigh-in. -->
+  <!-- The program calendar for the training-day chip (read only), the weight unit, and the weigh-ins: read by the targets
+       (2c), and read and written by Progress (2d) only through workoutStorage's weigh-in functions. -->
   <script src="program.js" defer></script>
   <script src="workout-storage.js" defer></script>
   <script src="nutrition.js" defer></script>
+  <!-- 2d: the Progress view (weight trend, goal, body fat, measurements) and its line chart. -->
+  <script src="chart.js" defer></script>
+  <script src="nutrition-progress.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
 <body class="nutrition-page">
@@ -38,6 +42,11 @@
       </button>
     </div>
 
+    <div class="view-switch" role="group" aria-label="View" data-views hidden>
+      <button class="button" type="button" data-view="day" aria-pressed="true">Day</button>
+      <button class="button" type="button" data-view="progress" aria-pressed="false">Progress</button>
+    </div>
+
     <p class="food-message" data-message role="status" hidden></p>
     <noscript><p class="food-message">Logging food needs JavaScript.</p></noscript>
 
@@ -56,6 +65,8 @@
       <div class="slots" data-slots></div>
       <p class="note skipped-note" data-skipped hidden></p>
     </div>
+
+    <div class="progress" data-progress hidden></div>
   </main>
 
   <div class="add-dock" data-dock hidden>

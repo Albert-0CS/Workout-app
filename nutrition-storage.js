@@ -199,6 +199,7 @@
   // Records that fail their check are not shown; how many were left out of the latest read is kept, so
   // the page can say so (D31).
   const skipped = { entries: 0, foods: 0, meals: 0, targets: 0 };
+  let skippedMeasurements = 0;
   const upgraded = (store, list, check) => {
     const good = list.map(D.upgrade).filter(check);
     if (store) skipped[store] = list.length - good.length;
@@ -306,6 +307,29 @@
       for (const [key, value] of Object.entries(plan.settings)) tx.objectStore('settings').put({ key, value });
       if (plan.deleted.length) await pruneTombstones(tx);
       return plan.counts;
+    }),
+
+    // ---------- measurements and body fat (2d) ----------
+    // Every measurement and body-fat reading that passes its check; how many failed is kept for the Progress view.
+    allMeasurements: () => run(['measurements'], 'readonly', async tx => {
+      const all = (await ask(tx.objectStore('measurements').getAll())).map(D.upgrade);
+      const good = all.filter(D.checkMeasurement);
+      skippedMeasurements = all.length - good.length;
+      return good;
+    }),
+    skippedMeasurements: () => skippedMeasurements,
+    // Body-fat readings only (the day screen's re-check card and the setup read the latest), by the site index.
+    bodyFatReadings: () => run(['measurements'], 'readonly', async tx =>
+      (await ask(tx.objectStore('measurements').index('site').getAll(D.bodyFatSite))).map(D.upgrade).filter(D.checkMeasurement)),
+    // Removes and puts measurements in one transaction (an edit that moves a reading to another day is both). No
+    // tombstones (D9). Gives what each touched id held before ({ id: record | null }), for Undo.
+    changeMeasurements: ({ remove = [], put = [] }) => run(['measurements'], 'readwrite', async tx => {
+      const store = tx.objectStore('measurements');
+      const before = {};
+      for (const id of [...remove, ...put.map(record => record.id)]) if (!(id in before)) before[id] = (await ask(store.get(id))) ?? null;
+      for (const id of remove) store.delete(id);
+      for (const record of put) store.put(record);
+      return before;
     }),
 
     readSetting: key => run(['settings'], 'readonly', async tx => (await ask(tx.objectStore('settings').get(key)))?.value ?? null),

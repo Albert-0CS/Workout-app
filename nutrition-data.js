@@ -1192,18 +1192,22 @@
   // The targets a day is judged against: a good record that is not "off", or null.
   const targetInForce = record => (checkTarget(record) && record.off !== true ? record : null);
 
-  // The 2 kg prompt: your latest weigh-in dated after the day the targets start from, against the weight they were
-  // worked out from. A weigh-in on that day itself is left out (D46, changed in review 2026-12-03): the setup may have
-  // corrected it. weighIns: oldest first, as workoutStorage.readBodyweight gives them. Gives { kg, date } (kg signed)
-  // or null. From 2d the trend replaces the latest weigh-in.
+  // The 2 kg prompt: your weight trend (2d: the smoothed average of every weigh-in, as the Progress view shows it) on
+  // your latest weigh-in, against the weight the targets were worked out from, once that latest weigh-in is dated after
+  // the day the targets start from. A weigh-in on that day itself does not set it off (D46, changed in review
+  // 2026-12-03): the setup may have corrected it. weighIns: as workoutStorage.readBodyweight gives them. Gives
+  // { kg, date } (kg signed; date: the latest weigh-in, the key for Not now) or null. Before 2d: the latest weigh-in.
   function weightMoved(record, weighIns) {
     const was = record?.inputs?.weightKg;
     if (!(typeof was === 'number' && was > 0) || !isDay(record.from)) return null;
-    const since = (weighIns ?? []).filter(entry => entry && typeof entry.date === 'string' && entry.date > record.from && entry.weight > 0);
-    const latest = since[since.length - 1];
-    if (!latest) return null;
-    const moved = kgFrom(latest.weight, latest.unit) - was;
-    return Math.abs(moved) > targetSettings.recheckKg ? { kg: round2(moved), date: latest.date } : null;
+    const latest = weightTrend(weighIns).at(-1);
+    if (!latest || latest.day <= record.from) return null;
+    const moved = latest.trend - was;
+    // Both the trend and the latest weigh-in more than 2 kg away, on the same side (review 2026-12-03, optional 1): the
+    // setup's weight is a weigh-in, so a trend that lags behind it alone must not set the card off the day after.
+    const weighed = latest.value - was;
+    const limit = targetSettings.recheckKg;
+    return Math.abs(moved) > limit && Math.abs(weighed) > limit && Math.sign(moved) === Math.sign(weighed) ? { kg: round2(moved), date: latest.day } : null;
   }
 
   // The re-check card: Lose in force while your saved body fat (settings.profile, from the setup now and from 2d's log
@@ -1217,6 +1221,389 @@
     const moved = weightMoved(record, weighIns);
     return moved ? { kind: 'moved', ...moved } : null;
   }
+
+  // ---------- progress (2d, first commit): weight trend, weekly change, goal, body fat, measurements ----------
+  // Spec: "Nutrition - Weight Tracking" (D16, D17, D33). All maths in kg: weigh-ins saved in lb are converted with
+  // / 2.20462 first, and results converted back for the screen. The kg thresholds are the rule in every unit.
+  const progressSettings = {
+    smoothing: 0.1,            // each day's trend moves 10 % of the way from yesterday's trend to the weigh-in
+    lineFrom: 3,               // the trend line (and the body-fat trend) shows from 3 readings
+    rateSpanDays: 14,          // weekly change: from the trend at the last weigh-in 14 or more days before the latest,
+                               // divided by the real days between them, times 7 (D16, changed in review 2026-12-03)
+    enoughDays: 28,            // weekly change and the goal date need this run's first weigh-in 28 days before the latest (D16)
+    enoughCount: 8,            // ... and 8 or more weigh-ins in this run
+    breakDays: 7,              // a break of more than this between two weigh-ins starts a new run (review 2026-12-03, M1)
+    recentDays: 7,             // ... and 2 or more in the last 7 days: today and the 6 days before
+    recentCount: 2,
+    freshDays: 7,              // the goal's dates need a weigh-in at most this many days old (M2); older, "as of" the trend
+    chartBreakDays: 14,        // the chart's trend line is dashed across a gap longer than this (optional 6)
+    jumpPoints: 10,            // a body fat this many points from the last by the same method asks "Save it anyway?"
+    flatKg: 0.05,              // under this a week, no goal date: "Your weight is holding steady" (D17)
+    atGoalKg: 0.5,             // within this of the goal: "You're at your goal."
+    farDays: 730,              // a goal date more than 2 years out is not shown (D17)
+    weightKg: [20, 300],       // a weigh-in or goal typed on Progress (Home's own form keeps its own limit)
+    nearDays: 30,              // lean and fat mass use the weight trend nearest the reading, within this many days
+    measureCm: [5, 300],       // a measurement typed in cm, and in inches
+    measureIn: [2, 120],
+    ranges: [{ key: 'month', name: '1 month', days: 30 }, { key: 'quarter', name: '3 months', days: 91 },
+      { key: 'year', name: '1 year', days: 365 }, { key: 'all', name: 'All', days: null }],
+  };
+  const sites = [{ key: 'waist', name: 'Waist', hint: 'At the navel.' }, { key: 'hips', name: 'Hips' }, { key: 'chest', name: 'Chest' },
+    { key: 'neck', name: 'Neck' }, { key: 'upper-arm', name: 'Upper arm' }, { key: 'thigh', name: 'Thigh' }];
+  // Body fat is kept in the measurements store as its own site, one reading per day, with how it was measured.
+  const bodyFatSite = 'body-fat';
+  const bodyFatMethods = [{ key: 'scale', name: 'Smart scale' }, { key: 'calipers', name: 'Calipers' }, { key: 'scan', name: 'Scan' }, { key: 'estimate', name: 'Estimate' }];
+
+  // Whole days from one day key to another, on the calendar (a clock change never makes a day 23 or 25 hours).
+  const dayNumber = key => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+  const daysBetween = (from, to) => dayNumber(to) - dayNumber(from);
+  const byDay = (a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+
+  // The smoothed average (The Hacker's Diet): the first trend is the first reading; a reading n days after the last
+  // one moves the trend (1 - 0.9^n) of the way to it, so a gap of one day is the ordinary 10 % step, and days without
+  // a reading keep the last trend. points: [{ day, value }] oldest first, one a day. Gives each with its trend.
+  function smooth(points) {
+    const keep = 1 - progressSettings.smoothing;
+    let trend = null;
+    let last = null;
+    return points.map(point => {
+      trend = trend === null ? point.value : trend + (1 - keep ** daysBetween(last, point.day)) * (point.value - trend);
+      last = point.day;
+      return { ...point, trend };
+    });
+  }
+  // Weigh-ins as workoutStorage.readBodyweight gives them ({ date, weight, unit }), in kg, oldest first, one a day.
+  function weightPoints(weighIns) {
+    const found = new Map();
+    for (const w of Array.isArray(weighIns) ? weighIns : []) {
+      if (!w || !isDay(w.date) || !['kg', 'lb'].includes(w.unit) || !(typeof w.weight === 'number' && Number.isFinite(w.weight) && w.weight > 0)) continue;
+      found.set(w.date, { day: w.date, value: kgFrom(w.weight, w.unit), weight: w.weight, unit: w.unit });
+    }
+    return [...found.values()].sort(byDay);
+  }
+  const weightTrend = weighIns => smooth(weightPoints(weighIns));
+  // "Trend on a date": the trend after the last reading on or before it, or null.
+  function trendOn(series, day) {
+    let found = null;
+    for (const point of series) if (point.day <= day) found = point; else break;
+    return found ? found.trend : null;
+  }
+  // Weekly change in kg (negative: down), D16 as changed in review 2026-12-03 (M1): the anchor is the last weigh-in on or
+  // before 14 days before the latest, and the change is divided by the real days between the two, times 7. With daily
+  // weigh-ins that is (trend now - trend 14 days before) / 2, as before; after a gap it is never stretched over 14 days.
+  function weeklyChange(series) {
+    const latest = series.at(-1);
+    if (!latest) return null;
+    const limit = addDays(latest.day, -progressSettings.rateSpanDays);
+    let anchor = null;
+    for (const point of series) if (point.day <= limit) anchor = point; else break;
+    return anchor === null ? null : (latest.trend - anchor.trend) / daysBetween(anchor.day, latest.day) * 7;
+  }
+  // The current run of weigh-ins: those since the last break of more than 7 days between two weigh-ins (M1).
+  function currentRun(series) {
+    let start = series.length - 1;
+    while (start > 0 && daysBetween(series[start - 1].day, series[start].day) <= progressSettings.breakDays) start--;
+    return series.slice(Math.max(0, start));
+  }
+  // What a weekly change and a goal date still wait for (D16, changed in review 2026-12-03): in the current run, the
+  // first weigh-in at least 28 days before the latest and 8 or more weigh-ins; and 2 or more in the last 7 days (today
+  // and the 6 days before). A weigh-in dated after today never counts. Gives [] when ready, else the missing parts in
+  // order: 'span', 'count', 'recent'.
+  function rateMissing(series, today) {
+    const p = progressSettings;
+    const known = series.filter(point => point.day <= today);
+    if (!known.length) return ['span', 'count', 'recent'];
+    const run = currentRun(known);
+    const missing = [];
+    if (daysBetween(run[0].day, run.at(-1).day) < p.enoughDays) missing.push('span');
+    if (run.length < p.enoughCount) missing.push('count');
+    if (known.filter(point => daysBetween(point.day, today) < p.recentDays).length < p.recentCount) missing.push('recent');
+    return missing;
+  }
+  const rateReady = (series, today) => rateMissing(series, today).length === 0;
+  // The line that says what is missing (optional 7), or null when ready.
+  function rateWait(series, today) {
+    const missing = rateMissing(series, today);
+    if (!missing.length) return null;
+    const p = progressSettings;
+    const run = currentRun(series.filter(point => point.day <= today));
+    const broke = run.length < series.filter(point => point.day <= today).length;
+    if (missing.includes('span') || missing.includes('count')) {
+      const from = run.length ? run[0].day : today;
+      const since = broke ? ` since your break (from ${shortDay(from, today)})` : '';
+      const span = run.length ? daysBetween(run[0].day, run.at(-1).day) : 0;
+      const have = `You have ${run.length} ${run.length === 1 ? 'weigh-in' : 'weigh-ins'}${span ? ` over ${span} ${span === 1 ? 'day' : 'days'}` : ''}.`;
+      return `Weekly change and a goal date show once your weigh-ins${since} cover ${p.enoughDays} days, with ${p.enoughCount} or more and ${p.recentCount} in the last ${p.recentDays} days. ${have}`;
+    }
+    return `Weigh in ${p.recentCount === 2 ? 'twice' : `${p.recentCount} times`} this week to see your weekly change.`;
+  }
+
+  // The goal date at a pace (kg a week, negative: down) from a trend on a day. Gives { kind: 'atGoal' } (within
+  // 0.5 kg), 'flat' (under 0.05 kg a week), 'away' (moving away from the goal), 'far' (more than 2 years) or
+  // { kind: 'date', days, date }. Rounded to the day.
+  function projectGoal({ day, trendKg, goalKg, weeklyKg }) {
+    const p = progressSettings;
+    const left = goalKg - trendKg;
+    if (Math.abs(left) <= p.atGoalKg) return { kind: 'atGoal' };
+    if (!(Math.abs(weeklyKg) >= p.flatKg)) return { kind: 'flat' };
+    if (Math.sign(left) !== Math.sign(weeklyKg)) return { kind: 'away' };
+    const days = Math.round(clean(left / weeklyKg * 7));
+    if (days > p.farDays) return { kind: 'far', days };
+    return { kind: 'date', days, date: addDays(day, days) };
+  }
+
+  // Words. Dates in the app's en-US style: "Nov 28", with the year when it is not this year's; a goal date always with it.
+  const shortDay = (key, today = null) => fromDay(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(today && key.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) });
+  const longDay = key => fromDay(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const fmt1 = n => round1(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
+  // A weight in your unit, to 0.1: "81.4 kg".
+  const weightText = (kg, unit) => `${fmt1(weightIn(kg, unit))} ${unit}`;
+  // "Down 0.5 kg a week", in your unit to 0.1. Under 0.05 kg a week (the goal's own "holding steady", D17) it says so in
+  // every unit, so the two lines never disagree (optional 12).
+  function rateLine(weeklyKg, unit) {
+    if (!(Math.abs(weeklyKg) >= progressSettings.flatKg)) return 'Holding steady';
+    const amount = round1(Math.abs(weightIn(weeklyKg, unit)));
+    return `${weeklyKg < 0 ? 'Down' : 'Up'} ${fmt1(amount)} ${unit} a week`;
+  }
+  // Before the 28-day rule: "Trend down 0.9 kg since Nov 28" (the first weigh-in's date).
+  function sinceLine(series, unit, today = null, word = 'Trend') {
+    const first = series[0];
+    const change = series.at(-1).trend - first.trend;
+    const amount = round1(Math.abs(weightIn(change, unit)));
+    return amount === 0 ? `${word} unchanged since ${shortDay(first.day, today)}` : `${word} ${change < 0 ? 'down' : 'up'} ${fmt1(amount)} ${unit} since ${shortDay(first.day, today)}`;
+  }
+  const projectionWords = { atGoal: 'You\'re at your goal.', flat: 'Your weight is holding steady.', away: 'Your trend is moving away from your goal.', far: 'More than two years at this pace.' };
+  const projectionLine = projection => (projection.kind === 'date' ? `At this pace: around ${longDay(projection.date)}.` : projectionWords[projection.kind]);
+
+  // The goal weight (settings.goal): { weight, unit, setOn, startTrendKg, goal: 'lose' | 'gain' }, or { cleared: true,
+  // setOn } once cleared (so a restore of an older file does not bring a cleared goal back: settings come from a file
+  // only when this phone has none).
+  function checkGoal(goal) {
+    if (!goal || typeof goal !== 'object' || Array.isArray(goal) || !isDay(goal.setOn)) return false;
+    if (goal.cleared === true) return true;
+    if (!['kg', 'lb'].includes(goal.unit) || !(typeof goal.weight === 'number' && Number.isFinite(goal.weight))) return false;
+    const kg = kgFrom(goal.weight, goal.unit);
+    const [low, high] = progressSettings.weightKg;
+    if (kg < low - 0.05 || kg > high + 0.05) return false;
+    return (goal.startTrendKg === null || goal.startTrendKg === undefined || (typeof goal.startTrendKg === 'number' && Number.isFinite(goal.startTrendKg))) &&
+      (goal.goal === undefined || goal.goal === null || ['lose', 'gain'].includes(goal.goal));
+  }
+  const goalKgOf = goal => (checkGoal(goal) && goal.cleared !== true ? kgFrom(goal.weight, goal.unit) : null);
+  const makeGoal = ({ weight, unit, setOn, startTrendKg }) => ({ weight, unit, setOn, startTrendKg: startTrendKg === null ? null : round3(startTrendKg),
+    goal: startTrendKg !== null && kgFrom(weight, unit) > startTrendKg ? 'gain' : 'lose' });
+
+  // A weight typed on Progress (a weigh-in or a goal), in your unit, to 0.1. Gives { ok, value, error }.
+  function readWeight(text, unit) {
+    const n = parseNumber(text);
+    const [low, high] = progressSettings.weightKg.map(kg => round0(weightIn(kg, unit)));
+    if (n === null) return { ok: false, error: `Type a weight in ${unit}.` };
+    if (Number.isNaN(n)) return { ok: false, error: `Type a number, like ${unit === 'lb' ? '180.5' : '81.5'}.` };
+    const value = round1(n);
+    if (value < low || value > high) return { ok: false, error: `Type a weight between ${low} and ${high} ${unit}.` };
+    return { ok: true, value };
+  }
+  // A body fat percentage: whole or one decimal, 3 to 60 (the setup's range).
+  function readBodyFat(text) {
+    const n = parseNumber(text);
+    const [low, high] = targetSettings.bodyFat;
+    if (n === null) return { ok: false, error: 'Type your body fat %.' };
+    if (Number.isNaN(n)) return { ok: false, error: 'Type a number, like 18.5.' };
+    const value = round1(n);
+    if (value < low || value > high) return { ok: false, error: `Type a body fat between ${low} and ${high} %.` };
+    return { ok: true, value };
+  }
+  // A measurement in cm or inches, to 0.1.
+  function readMeasure(text, unit) {
+    const n = parseNumber(text);
+    const [low, high] = unit === 'in' ? progressSettings.measureIn : progressSettings.measureCm;
+    if (n === null) return { ok: false, error: `Type it in ${unit}.` };
+    if (Number.isNaN(n)) return { ok: false, error: `Type a number, like ${unit === 'in' ? '33.5' : '84.5'}.` };
+    const value = round1(n);
+    if (value < low || value > high) return { ok: false, error: `Type a number between ${low} and ${high} ${unit}.` };
+    return { ok: true, value };
+  }
+  // Measurements follow the app's unit (D6): inches when it is lb, cm when it is kg.
+  const measureUnit = unit => (unit === 'kg' ? 'cm' : 'in');
+  const measureIn = (value, from, to) => (from === to ? value : to === 'in' ? value / targetSettings.cmPerInch : value * targetSettings.cmPerInch);
+
+  // A measurement or body-fat reading as stored: { id: 'day:site', v: 1, day, site, value, unit, createdAt, updatedAt },
+  // body fat with unit '%' and its method. before: the record it replaces, which keeps its createdAt.
+  const makeMeasurement = ({ day, site, value, unit, now, before = null, method = undefined }) => ({
+    id: `${day}:${site}`, v: 1, day, site, value, unit, ...(site === bodyFatSite ? { method: method ?? null } : {}),
+    createdAt: before?.createdAt ?? now, updatedAt: now });
+  // A stored or restored measurement (D31). Body fat: '%' within 3 to 60 and a known method; any other site: cm or in,
+  // above 0 and at most 1,000 (review 2026-12-03).
+  function checkMeasurement(m) {
+    if (!m || typeof m !== 'object' || Array.isArray(m) || m.v !== 1 || !isDay(m.day) || typeof m.site !== 'string' || !/^[a-z-]{1,40}$/.test(m.site)) return false;
+    if (m.id !== `${m.day}:${m.site}` || !isAmount(m.value) || m.value <= 0) return false;
+    if (![m.createdAt, m.updatedAt].every(at => at === undefined || isTime(at))) return false;
+    if (m.site === bodyFatSite) {
+      const [low, high] = targetSettings.bodyFat;
+      return m.unit === '%' && m.value >= low && m.value <= high && (m.method === undefined || m.method === null || bodyFatMethods.some(way => way.key === m.method));
+    }
+    return ['cm', 'in'].includes(m.unit) && m.value <= 1000;
+  }
+
+  // The weight report for the Progress view. weighIns as stored; today: the day key; goal: settings.goal; target: the
+  // targets in force today (its worked.realPaceKg is the real pace after the cap and the floor). Gives the series
+  // (each weigh-in with its trend, in kg) and every line to show, or { count: 0 }.
+  // The way a goal points: its stored direction (D66), else from the trend it was set at, else none.
+  function goalDirection(goal, goalKg) {
+    if (goal?.goal === 'lose' || goal?.goal === 'gain') return goal.goal;
+    if (typeof goal?.startTrendKg === 'number' && Number.isFinite(goal.startTrendKg)) return goalKg > goal.startTrendKg ? 'gain' : 'lose';
+    return null;
+  }
+  function weightReport({ weighIns, today, unit, goal = null, target = null }) {
+    const p = progressSettings;
+    // A weigh-in dated after today (a time zone change, a restored file) is not shown or counted (optional 12).
+    const all = weightTrend(weighIns);
+    const series = all.filter(point => point.day <= today);
+    if (!series.length) return { series, count: 0, future: all.length };
+    const latest = series.at(-1);
+    const showTrend = series.length >= p.lineFrom;
+    const ready = rateReady(series, today);
+    const weeklyKg = ready ? weeklyChange(series) : null;
+    const age = daysBetween(latest.day, today);
+    const report = { series, count: series.length, future: all.length - series.length, latest, trendKg: latest.trend, showTrend, ready, weeklyKg,
+      rate: weeklyKg === null ? null : rateLine(weeklyKg, unit), since: showTrend ? sinceLine(series, unit, today) : null,
+      // Over 7 days old, the trend is "as of" its date (optional 7), and the goal's dates wait for a weigh-in (M2).
+      age, stale: age > p.freshDays, asOf: age > p.freshDays ? shortDay(latest.day, today) : null,
+      wait: ready || !showTrend ? null : rateWait(series, today) };
+    const goalKg = goalKgOf(goal);
+    if (goalKg === null) return report;
+    const left = goalKg - latest.trend;
+    const direction = goalDirection(goal, goalKg);
+    report.goalKg = goalKg;
+    report.direction = direction;
+    // Past the goal in its own direction by more than 0.5 kg (M5): said plainly, with no date lines.
+    // left = goal - trend: a Lose goal is passed when the trend is under it (left above 0), a Gain goal when over it.
+    const past = direction === 'lose' ? left > p.atGoalKg : direction === 'gain' ? -left > p.atGoalKg : false;
+    if (past) {
+      report.past = true;
+      report.left = `You're ${fmt1(Math.abs(weightIn(left, unit)))} ${unit} past your goal.`;
+      return report;
+    }
+    if (Math.abs(left) <= p.atGoalKg) { report.left = projectionWords.atGoal; report.atGoal = true; return report; }
+    report.left = `${fmt1(Math.abs(weightIn(left, unit)))} ${unit} to go`;
+    // Both dates count from today, and need a weigh-in at most 7 days old (M2), so neither is ever before today.
+    if (report.stale) { report.datesWait = 'Weigh in to see your dates.'; return report; }
+    if (weeklyKg !== null) {
+      report.projection = projectGoal({ day: today, trendKg: latest.trend, goalKg, weeklyKg });
+      report.projectionText = projectionLine(report.projection);
+    }
+    // The planned pace: the targets' real pace (kg lost a week; negative is a gain), compared on the same footing.
+    const pace = target?.worked?.realPaceKg;
+    if (typeof pace === 'number' && Number.isFinite(pace) && pace !== 0) {
+      const planned = projectGoal({ day: today, trendKg: latest.trend, goalKg, weeklyKg: -pace });
+      const at = `At your planned pace (${pace > 0 ? 'down' : 'up'} ${weekly(pace, unit)} a week)`;
+      report.planned = planned.kind === 'date' ? `${at}: around ${longDay(planned.date)}.` : planned.kind === 'far' ? `${at}: more than two years.`
+        : planned.kind === 'away' ? `${at}, your targets move you away from your goal.` : null;
+    }
+    return report;
+  }
+
+  // Body-fat readings: the measurements with site 'body-fat', oldest first.
+  const bodyFatReadings = records => (Array.isArray(records) ? records : []).filter(m => m?.site === bodyFatSite && checkMeasurement(m)).sort(byDay);
+  // The latest logged body fat (the setup fills from it, and the re-check card reads it), or null.
+  const latestBodyFat = records => bodyFatReadings(records).at(-1) ?? null;
+  // The weight trend nearest a day (the last weigh-in on or before it, or the first after), within 30 days: { kg, day }.
+  function weightNear(series, day) {
+    let best = null;
+    for (const point of series) {
+      const gap = Math.abs(daysBetween(point.day, day));
+      if (gap <= progressSettings.nearDays && (!best || gap < best.gap)) best = { kg: point.trend, day: point.day, gap };
+    }
+    return best ? { kg: best.kg, day: best.day } : null;
+  }
+  // Lean and fat mass from a weight and a body fat (lean = weight x (1 - body fat)).
+  const leanAndFat = (weightKg, bodyFat) => ({ leanKg: leanKgOf(weightKg, bodyFat), fatKg: weightKg - leanKgOf(weightKg, bodyFat) });
+
+  // The body-fat report. Only readings by the latest reading's method are in one line, so methods are never mixed; from
+  // 3 of them the trend (the same smoothing as weight) is what is shown, not the last reading. Lean and fat mass come
+  // from the weight trend nearest the latest reading and the body fat shown.
+  function bodyFatReport({ records, weighIns, unit, today = null }) {
+    const all = bodyFatReadings(records);
+    if (!all.length) return { count: 0 };
+    const latest = all.at(-1);
+    const method = latest.method ?? null;
+    const same = all.filter(m => (m.method ?? null) === method);
+    const series = smooth(same.map(m => ({ day: m.day, value: m.value })));
+    const showTrend = series.length >= progressSettings.lineFrom;
+    const percent = showTrend ? series.at(-1).trend : latest.value;
+    const weights = weightTrend(weighIns);
+    const weightNow = weightNear(weights, latest.day);
+    const report = { count: all.length, latest, method, series, showTrend, percent: round1(percent), others: all.length - same.length };
+    if (weightNow) {
+      const now = leanAndFat(weightNow.kg, percent);
+      Object.assign(report, { leanKg: now.leanKg, fatKg: now.fatKg, weightDay: weightNow.day,
+        lean: `Lean mass ${weightText(now.leanKg, unit)}`, fat: `Fat mass ${weightText(now.fatKg, unit)}` });
+      // "Lean mass up or down since" only from 3 readings by one method, so one odd reading is not shown as a fact
+      // (optional 8).
+      const first = series[0];
+      const weightThen = series.length >= progressSettings.lineFrom ? weightNear(weights, first.day) : null;
+      if (weightThen) {
+        const change = now.leanKg - leanAndFat(weightThen.kg, first.trend).leanKg;
+        const amount = round1(Math.abs(weightIn(change, unit)));
+        report.leanSince = amount === 0 ? `Lean mass unchanged since ${shortDay(first.day, today)}` : `Lean mass ${change < 0 ? 'down' : 'up'} ${fmt1(amount)} ${unit} since ${shortDay(first.day, today)}`;
+      }
+    }
+    return report;
+  }
+
+  // The goal-weight guard (Weight Tracking note, changed 2026-12-03 at your direction: body fat, not a height-and-weight
+  // index). With a body fat logged, a goal under your weight that would leave your body fat under the Lose line for your
+  // sex, with your lean mass held, is refused. No body fat: no check. leanKg: the lean mass the body-fat card shows (its
+  // reading paired with the weight trend nearest it, D67; review 2026-12-03, optional 2), else today's weight x the body
+  // fat. The refusal says the number (optional 4).
+  function goalGuard({ goalKg, weightKg, bodyFat, sex, leanKg = null }) {
+    if (!hasBodyFat(bodyFat) || !(weightKg > 0) || !(goalKg > 0) || goalKg >= weightKg) return { ok: true };
+    const line = targetSettings.lowBodyFat[sexes.includes(sex) ? sex : 'unsaid'];
+    const lean = typeof leanKg === 'number' && leanKg > 0 ? leanKg : leanKgOf(weightKg, bodyFat);
+    const atGoal = clean((1 - lean / goalKg) * 100);
+    return atGoal < line ? { ok: false, atGoal: round1(atGoal), line, error: 'That goal would take your body fat lower than the app sets targets for, so it won\'t set it.' }
+      : { ok: true, atGoal: round1(atGoal), line };
+  }
+  // "At 68 kg, with your lean mass held, your body fat would be about 6 %."
+  const goalGuardNumber = (guard, goalKg, unit) => `At ${weightText(goalKg, unit)}, with your lean mass held, your body fat would be about ${fmtInt(Math.max(0, guard.atGoal))} %.`;
+  // A body fat more than 10 points from the last reading by the same method (not the one being edited) asks "Save it
+  // anyway?" (optional 8). Gives that last reading, or null.
+  function bodyFatJump(records, { value, method, id = null }) {
+    const last = bodyFatReadings(records).filter(m => (m.method ?? null) === (method ?? null) && m.id !== id).at(-1);
+    return last && Math.abs(value - last.value) > progressSettings.jumpPoints ? last : null;
+  }
+  // The body fat the re-check card and the setup use (optional 5): the newer of your latest reading (its updatedAt) and
+  // the one saved with your answers (when today's targets were saved, their createdAt). Gives { value, day, from:
+  // 'log' | 'setup' } or null.
+  function bodyFatNow({ records, profile = null, target = null }) {
+    const reading = latestBodyFat(records);
+    const saved = hasBodyFat(profile?.bodyFat) ? profile.bodyFat : null;
+    const savedAt = typeof target?.createdAt === 'string' ? Date.parse(target.createdAt) : NaN;
+    const readAt = reading ? Date.parse(reading.updatedAt ?? reading.createdAt ?? '') : NaN;
+    if (reading && (saved === null || !Number.isFinite(savedAt) || !(readAt < savedAt))) return { value: reading.value, day: reading.day, from: 'log' };
+    return saved === null ? null : { value: saved, day: null, from: 'setup' };
+  }
+
+  // A measurement site's report in your unit: its readings oldest first (each in the unit shown), the latest and its
+  // change since the first ("Waist down 3.5 cm since Dec 2"). No smoothing: measurements are raw points.
+  function measureReport(records, site, unit, today = null) {
+    const shownIn = measureUnit(unit);
+    const list = (Array.isArray(records) ? records : []).filter(m => m?.site === site && checkMeasurement(m)).sort(byDay)
+      .map(m => ({ ...m, shown: measureIn(m.value, m.unit, shownIn) }));
+    const name = sites.find(s => s.key === site)?.name ?? site;
+    if (!list.length) return { site, name, unit: shownIn, count: 0, list };
+    const latest = list.at(-1);
+    const report = { site, name, unit: shownIn, count: list.length, list, latest, latestText: `${fmt1(latest.shown)} ${shownIn}` };
+    if (list.length > 1) {
+      const change = latest.shown - list[0].shown;
+      const amount = round1(Math.abs(change));
+      report.since = amount === 0 ? `${name} unchanged since ${shortDay(list[0].day, today)}` : `${name} ${change < 0 ? 'down' : 'up'} ${fmt1(amount)} ${shownIn} since ${shortDay(list[0].day, today)}`;
+    }
+    return report;
+  }
+
+  // The first day a chart range shows (1 month, 3 months, 1 year), or null for all.
+  const rangeStart = (key, today) => { const days = progressSettings.ranges.find(range => range.key === key)?.days; return days ? addDays(today, -days) : null; };
+
   // ---------- records ----------
   // Tombstones beyond the newest 5,000 are pruned on write (D9).
   const tombstonesToDrop = count => Math.max(0, count - settings.tombstones);
@@ -1283,8 +1670,8 @@
       totalsWithin(entry) && amountWithin(entry.amount, entry.unit) && perWithin(entry.per) && (entry.createdAt === undefined || isTime(entry.createdAt)),
     // The same check as on read (2c): what the setup and a hand edit can save, and "off" records.
     targets: checkTarget,
-    measurements: m => m?.v === 1 && isDay(m.day) && isText(m.site, 40) && /^[a-z-]{1,40}$/.test(m.site) && m.id === `${m.day}:${m.site}` &&
-      isAmount(m.value) && m.value > 0 && m.value <= 1000 && ['cm', 'in'].includes(m.unit),
+    // Measurements and (2d) body-fat readings, the same check as on read.
+    measurements: checkMeasurement,
   };
   const keyOf = { foods: r => r.id, meals: r => r.id, entries: r => r.id, targets: r => r.from, measurements: r => r.id };
 
@@ -1312,7 +1699,10 @@
       // A body fat in your answers is held to the setup's range (review 2026-12-03), so a file cannot show "2 %".
       const fatOk = key !== 'profile' || value.bodyFat === undefined || value.bodyFat === null ||
         (typeof value.bodyFat === 'number' && value.bodyFat >= targetSettings.bodyFat[0] && value.bodyFat <= targetSettings.bodyFat[1]);
-      if (plainValues(value) && fatOk) data.settings[key] = { ...value };
+      // A goal is held to checkGoal (review 2026-12-03, optional 9): a bad one is skipped and counted, so it never stands
+      // in for a good goal from a later file.
+      const goalOk = key !== 'goal' || checkGoal(value);
+      if (plainValues(value) && fatOk && goalOk) data.settings[key] = { ...value };
       else skipped.settings++;
     }
     if (Array.isArray(part.deleted)) {
@@ -1365,11 +1755,12 @@
   // ---------- Home's backup reminder (ruled in review 2026-12-03) ----------
   // Whether the food log has changed since the last backup made here; Home joins it with the workouts' own reminder
   // (workoutStorage.backupReminder). Pure. part: the food part as nutritionStorage.exportNutrition gives it.
-  // Gives null, { reason: 'never' } (no backup on record, and a food, meal or entry saved), or { reason: 'old', days }
-  // (the last backup is more than 14 days old, and a food, meal or entry was saved or a record deleted after it).
+  // Gives null, { reason: 'never' } (no backup on record, and a food, meal, entry, measurement or body-fat reading
+  // saved), or { reason: 'old', days } (the last backup is more than 14 days old, and one of those was saved, or a record
+  // deleted, after it). Measurements and body fat count from 2d; they have no tombstones, so deleting one does not.
   function foodBackupDue({ lastExport = null, part = null, now = new Date() } = {}) {
     if (!part) return null;
-    const records = [...(part.foods ?? []), ...(part.meals ?? []), ...(part.entries ?? [])];
+    const records = [...(part.foods ?? []), ...(part.meals ?? []), ...(part.entries ?? []), ...(part.measurements ?? [])];
     const exported = typeof lastExport === 'string' ? Date.parse(lastExport) : NaN;
     if (!Number.isFinite(exported)) return records.length ? { reason: 'never' } : null;
     const age = now.getTime() - exported;
@@ -1395,6 +1786,11 @@
     targetInForce, weightMoved, recheck, paceSentence, kcalSentence, resultLines, aboutLines,
     dietStyles, styleById, styleName, styleAbout, limitStyles, styleBase, fatRest, carbsRest, carbLimit, checkSplit, readSplit, splitOf, splitMacros, styleOf,
     styleCaution, styleLines, editStyled, fatRestText, overLimitText, styleRecord, styledCalc, restyle, sameText, mediterraneanText, netCarbsText, round10,
+    progressSettings, sites, bodyFatSite, bodyFatMethods, daysBetween, smooth, weightPoints, weightTrend, trendOn, weeklyChange, rateReady, projectGoal,
+    currentRun, rateMissing, rateWait, goalDirection, goalGuardNumber, bodyFatJump, bodyFatNow,
+    shortDay, longDay, weightText, rateLine, sinceLine, projectionLine, checkGoal, goalKgOf, makeGoal, readWeight, readBodyFat, readMeasure, measureUnit,
+    measureIn, makeMeasurement, checkMeasurement, weightReport, bodyFatReadings, latestBodyFat, weightNear, leanAndFat, bodyFatReport, goalGuard,
+    measureReport, rangeStart,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;
