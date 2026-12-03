@@ -48,7 +48,8 @@
   let lastSubmit = -Infinity;
   let tapGuard = { until: -Infinity, x: 0, y: 0 };
   let lightDismissTimer;
-  let pickerOpener = null;   // the button that opened the picker, for focus when it closes without a choice
+  let pickerOpener = null;
+  let pickerCountTimer;      // the picker's spoken count waits for a pause in typing   // the button that opened the picker, for focus when it closes without a choice
   let leaving = false;
   // The exercise just closed with Finish exercise, named in the next-exercise prompt (not saved).
   let finishedId = null;
@@ -427,8 +428,11 @@
     const coachOwn = item.targetSource === 'coach';
     const button = element('button', { className: 'button coach-choice', type: 'button' }, coachOwn ? C.lines.useRule(item.coach.ruleTargets) : 'Use the coach\'s target');
     button.addEventListener('click', () => chooseTargets(item, coachOwn));
+    // The button is described by the coach's sentence, so it explains itself when focus reaches it.
+    const textId = 'coach-' + item.exerciseId;
+    button.setAttribute('aria-describedby', textId);
     const block = element('div', { className: 'exercise-question exercise-coach' },
-      element('p', {}, coachOwn ? 'Coach: ' + item.coach.reason : 'Using the rule\'s target. The coach suggested ' +
+      element('p', { id: textId }, coachOwn ? 'Coach: ' + item.coach.reason : 'Using the rule\'s target. The coach suggested ' +
         item.coach.coachTargets.map(setLabel).join(' · ') + '.'), button);
     block.setAttribute('role', 'group');
     block.setAttribute('aria-label', 'The coach\'s target for ' + exerciseName(item.exerciseId));
@@ -438,9 +442,10 @@
   // Shown on the card after "No, a typo", until a working set is logged on it.
   function fixBlock(offer) {
     const link = element('a', { href: 'workout.html?summary=' + encodeURIComponent(offer.workoutId) + '&edit=1' }, 'Fix it now');
-    link.setAttribute('aria-label', 'Fix the mistyped workout now');
+    // Named by its own words (so voice control can say them), described by the sentence before it.
+    link.setAttribute('aria-describedby', 'fix-text');
     const block = element('div', { className: 'exercise-question exercise-fix' },
-      element('p', {}, 'Marked as a typo, so that workout isn\'t built on. Fix the weight and it counts again. Your workout here stays open. '), link);
+      element('p', { id: 'fix-text' }, 'Marked as a typo, so that workout isn\'t built on. Fix the weight and it counts again. Your workout here stays open. '), link);
     block.setAttribute('role', 'group');
     block.setAttribute('aria-label', 'Fix a mistyped workout');
     return block;
@@ -1355,6 +1360,7 @@
     if (saving) return;
     $('#picker-title').textContent = swap && !swap.toId ? 'Swap ' + exerciseName(swap.fromId) + ': choose another' : 'Add exercise';
     search.value = '';
+    clearTimeout(pickerCountTimer);
     $('#picker-status').textContent = '';
     pickerOpener = event?.currentTarget instanceof HTMLElement ? event.currentTarget
       : document.activeElement !== document.body ? document.activeElement : null;
@@ -1502,8 +1508,11 @@
     // A checklist: each finished exercise gets a check, ticked off in turn when celebrating.
     $('#summary-exercises').replaceChildren(...workout.exercises.map((exercise, index) => {
       const name = exerciseName(exercise.exerciseId);
+      // The chevron is decoration, kept out of the link's name on every iOS version.
+      const chevron = element('span', { className: 'summary-chevron' }, ' ›');
+      chevron.setAttribute('aria-hidden', 'true');
       const title = element('h3', {}, hasProfile(exercise.exerciseId)
-        ? element('a', { href: exercise.exerciseId + '.html#history' }, name)
+        ? element('a', { href: exercise.exerciseId + '.html#history' }, name, chevron)
         : name);
       const check = element('span', { className: 'summary-check' });
       check.setAttribute('aria-hidden', 'true');
@@ -1630,9 +1639,14 @@
     document.querySelectorAll('[data-pick]').forEach(button => button.addEventListener('click', openPicker));
     search.addEventListener('input', () => {
       renderPicker();
-      // A screen reader hears how many exercises match what is typed.
-      const count = $('#picker-results').querySelectorAll('.picker-item').length;
-      $('#picker-status').textContent = count ? plural(count, 'exercise') : $('#picker-results .picker-empty')?.textContent ?? '';
+      // A screen reader hears how many exercises match what is typed, once typing pauses (about half a second), so
+      // the count doesn't stutter after every letter.
+      clearTimeout(pickerCountTimer);
+      $('#picker-status').textContent = '';
+      pickerCountTimer = setTimeout(() => {
+        const count = $('#picker-results').querySelectorAll('.picker-item').length;
+        $('#picker-status').textContent = count ? plural(count, 'exercise') : $('#picker-results .picker-empty')?.textContent ?? '';
+      }, 450);
     });
     form.querySelectorAll('[data-rir]').forEach(button => button.addEventListener('click', () => {
       const rir = Number(button.dataset.rir);
@@ -2005,8 +2019,18 @@
       if (!draft && catalog.length) {
         if (await startProgramDay(dayId, params.get('date'), params.get('program'), params.get('turn'))) {
           openLogger();
-          // A question on the first card comes before its set form, so focus starts on it (reading order).
-          draft.active ? focusCard(draft.active) : heading.focus();
+          if (!draft.active) heading.focus();
+          else {
+            // The screen as before: the set form through Log set, with the least scroll.
+            focusForm();
+            // A question on the card comes before its set form, so focus moves to its first answer (reading order),
+            // without moving the screen. The coach's line is information with an undo, so it never takes this focus.
+            const card = $('#exercise-stack').children[draft.exercises.findIndex(exercise => exercise.exerciseId === draft.active)];
+            const above = card?.querySelector('.exercise-question');   // a question or the coach's line
+            card?.querySelector('.exercise-question:not(.exercise-coach) button')?.focus({ preventScroll: true });
+            // On a short screen the form fills it: bring whatever sits above it back into view at the top.
+            if (above && above.getBoundingClientRect().top < 0) above.scrollIntoView({ block: 'start' });
+          }
           return;
         }
         notice = notice || notOpen;

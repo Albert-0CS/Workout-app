@@ -190,20 +190,36 @@
         el('span', { class: 'program-hint' }, logged ? `${cardCount(logged)} logged, newest 500 kept.` : 'No cards logged yet.')),
       el('p', { class: 'program-coach-status', role: 'status' }, coachMessage));
   }
-  // Only the Coach section is drawn again, so the builder around it (and anything being edited there) stays as it is.
-  // speak: the message is new (a switch turned or a log exported here), so a screen reader is told it.
+  // The Coach section is updated in place (its switch, Export button, count and status line), so the builder around
+  // it and the focus stay as they are, and the status line stays the same live region, which a screen reader reads
+  // when its words change. speak: the message is new (a switch turned or a log exported here), so it is said again
+  // even when the words are the same as last time.
+  let coachSpeech;
   function redrawCoach(message = coachMessage, focusKey = null, speak = true) {
     coachMessage = message;
-    const old = main.querySelector('[data-coach-section]');
-    if (!old) return;
-    const fresh = coachSection();
-    // The new section's status line starts empty and gets the message a moment after it is on the page: a screen
-    // reader only reads a live region's change, not the words it arrived with.
-    const status = fresh.querySelector('.program-coach-status');
-    if (speak) status.textContent = '';
-    old.replaceWith(fresh);
-    if (focusKey) main.querySelector(byKey(focusKey))?.focus();
-    if (speak && message) setTimeout(() => { if (status.isConnected) status.textContent = message; }, 80);
+    const section = main.querySelector('[data-coach-section]');
+    if (!section) return;
+    let on = false;
+    let logged = 0;
+    try {
+      on = storage.readCoach().on === true;
+      logged = storage.readCoachLog().length;
+    } catch {
+      // Shown as off with nothing logged.
+    }
+    for (const radio of section.querySelectorAll('input[name="coach-mode"]')) radio.checked = (radio.value === 'on') === on;
+    section.querySelector('[data-coach-export]').disabled = !logged;
+    section.querySelector('.program-coach-actions .program-hint').textContent = logged ? `${cardCount(logged)} logged, newest 500 kept.` : 'No cards logged yet.';
+    const status = section.querySelector('.program-coach-status');
+    clearTimeout(coachSpeech);
+    if (!speak) {
+      status.textContent = message;
+    } else {
+      status.textContent = '';
+      coachSpeech = setTimeout(() => { status.textContent = message; }, 70);
+    }
+    // A button turned off can't keep focus; the switch keeps it.
+    if (focusKey && !section.contains(document.activeElement)) main.querySelector(byKey(focusKey))?.focus();
   }
   // The switch turned or the log written in another tab.
   window.addEventListener('storage', event => {

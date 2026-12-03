@@ -6,12 +6,10 @@
   const exerciseId = location.pathname.split('/').pop().replace(/\.html$/, '');
   const preview = new URLSearchParams(location.search).get('preview') === 'sample';
   let log;
-  // The link's words, with its arrow kept out of what a screen reader says.
+  // The link's words with an arrow on screen; its name is the words alone, so the arrow is not read out.
   const setLog = words => {
-    const arrow = document.createElement('span');
-    arrow.setAttribute('aria-hidden', 'true');
-    arrow.textContent = '→';
-    log.replaceChildren(words + ' ', arrow);
+    log.textContent = words + ' →';
+    log.setAttribute('aria-label', words);
   };
   if (profile) {
     log = document.createElement('a');

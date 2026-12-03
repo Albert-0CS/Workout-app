@@ -30,7 +30,7 @@
   function showMuscle(next, pin = false) {
     if (active && active !== next) {
       active.button.removeAttribute('data-active');
-      active.button.setAttribute('aria-pressed', 'false');
+      (active.named ?? active.button).setAttribute('aria-pressed', 'false');
       active.tooltip.hidden = true;
     }
 
@@ -40,7 +40,8 @@
 
     const { button, tooltip } = active;
     button.setAttribute('data-active', '');
-    button.setAttribute('aria-pressed', String(pinned));
+    // A tap on a muscle's second area shows the state on its first, named button, which is what a screen reader reads.
+    (active.named ?? button).setAttribute('aria-pressed', String(pinned));
     tooltip.querySelector('strong').textContent = button.dataset.muscle;
     tooltip.querySelector('span').textContent = button.dataset.role;
     const description = tooltip.querySelector('.muscle-tooltip-description');
@@ -52,7 +53,7 @@
 
   for (const diagram of document.querySelectorAll('.anatomy-art')) {
     const tooltip = diagram.querySelector('.muscle-tooltip');
-    const named = new Set();
+    const named = new Map();
     for (const button of diagram.querySelectorAll('.muscle-hit')) {
       const muscle = { button, diagram, tooltip };
       // A muscle drawn in two places (both legs, say) keeps both areas for touch and mouse, but keyboard and
@@ -61,8 +62,8 @@
       if (named.has(name)) {
         button.tabIndex = -1;
         button.setAttribute('aria-hidden', 'true');
-      }
-      named.add(name);
+        muscle.named = named.get(name);
+      } else named.set(name, button);
       musclesByButton.set(button, muscle);
 
       button.addEventListener('pointerenter', event => {

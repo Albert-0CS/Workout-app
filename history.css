@@ -112,7 +112,7 @@
 .history-section select {
   max-width: 100%;
   padding: 4px 24px 4px 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);

@@ -71,9 +71,12 @@ window.workoutEdit = (() => {
         });
         return button;
       }));
-      // Every set has the same fields, so each one's spoken name says which exercise and set (hidden on screen).
-      const which = () => element('span', { className: 'logger-sr' }, what + ' ');
-      const effort = element('fieldset', { className: 'set-effort' }, element('legend', {}, which(), 'Reps left in the tank'), ratings);
+      // Every set has the same fields, so each one's spoken name is its visible word, then which exercise and set:
+      // 'Weight, Barbell Back Squat set 1'. (aria-label, so it isn't copied with the page's text.)
+      const named = (node, words) => { node.setAttribute('aria-label', words + ', ' + what); return node; };
+      named(weight, 'Weight');
+      named(reps, 'Reps');
+      const effort = named(element('fieldset', { className: 'set-effort' }, element('legend', {}, 'Reps left in the tank'), ratings), 'Reps left in the tank');
       const warm = element('input', { type: 'checkbox', checked: set.warmup === true });
       warm.addEventListener('change', () => {
         dirty = true;
@@ -82,7 +85,7 @@ window.workoutEdit = (() => {
       });
       warm.id = id + '-warmup';
       const remove = element('button', { className: 'button button-quiet', type: 'button' }, 'Remove set');
-      remove.setAttribute('aria-label', 'Remove ' + what);
+      remove.setAttribute('aria-label', 'Remove set, ' + what);
       remove.addEventListener('click', () => {
         exercise.sets.splice(index, 1);
         dirty = true;
@@ -91,11 +94,11 @@ window.workoutEdit = (() => {
       const row = element('li', { className: 'edit-set' },
         element('h4', {}, label),
         element('div', { className: 'set-fields' },
-          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: weight.id }, which(), 'Weight'), unit), weight),
-          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: reps.id }, which(), 'Reps')), reps)),
+          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: weight.id }, 'Weight'), unit), weight),
+          element('div', {}, element('div', { className: 'field-heading' }, element('label', { htmlFor: reps.id }, 'Reps')), reps)),
         effort,
         element('div', { className: 'edit-set-actions' },
-          element('label', { className: 'warmup-toggle' }, warm, which(), ' Warm-up set'), remove));
+          element('label', { className: 'warmup-toggle' }, named(warm, 'Warm-up set'), ' Warm-up set'), remove));
       row.setAttribute('aria-label', what);
       return row;
     }
@@ -122,7 +125,10 @@ window.workoutEdit = (() => {
         }
       });
       const noteField = element('div', { className: 'exercise-note-field', tabIndex: -1 },
-        element('label', { htmlFor: noteId }, 'Note on ' + name(exercise.exerciseId) + ' ', element('span', {}, '(optional)')), noteInput);
+        element('label', { htmlFor: noteId, id: noteId + '-label' }, 'Note on ' + name(exercise.exerciseId) + ' ', element('span', {}, '(optional)')), noteInput);
+      // A named group, so the place focus waits after Enter is announced as the note.
+      noteField.setAttribute('role', 'group');
+      noteField.setAttribute('aria-labelledby', noteId + '-label');
       return element('section', { className: 'edit-exercise' },
         element('h3', {}, name(exercise.exerciseId)),
         exercise.sets.length ? element('ol', { className: 'edit-sets' }, ...exercise.sets.map((_, index) => setRow(exercise, index)))
@@ -181,6 +187,11 @@ window.workoutEdit = (() => {
     async function submit(event) {
       event.preventDefault();
       if (busy) return;
+      // Each save starts with no field marked, so an old mark never points at a newer message.
+      for (const marked of form.querySelectorAll('[aria-invalid="true"]')) {
+        marked.removeAttribute('aria-invalid');
+        marked.removeAttribute('aria-describedby');
+      }
       const result = collect();
       if (result.error) {
         status.textContent = result.error;

@@ -252,7 +252,7 @@
     const lead = $('[data-history-lead]');
     if (!workouts.length) {
       lead.replaceChildren('No workouts yet. Each workout you finish shows up here, newest first. ',
-        el('a', { class: 'history-link', href: 'workout.html?quick=1' }, 'Start a workout ', el('span', { 'aria-hidden': 'true' }, '→')));
+        el('a', { class: 'history-link', href: 'workout.html?quick=1', 'aria-label': 'Start a workout' }, 'Start a workout →'));
       $('[data-all-workouts]').hidden = true;
       $('[data-week]').hidden = true;
       $('[data-scope]').hidden = true;
