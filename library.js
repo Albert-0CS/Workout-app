@@ -32,7 +32,13 @@ const tagGroup = tag => window.exerciseTagSection?.(tag) ??
   (tag.startsWith('movement-action:') ? 'movement-action' : 'lower-body');
 
 // The search itself, nicknames included, is exercise-search.js, shared with the logger's add-exercise picker.
-const finder = window.exerciseSearch;
+// If that file failed to load, a plain search stands in: every typed word inside the name, file name, equipment or a tag.
+const plainWords = text => String(text ?? '').toLowerCase().normalize('NFKD').replace(/\p{Mark}/gu, '').match(/[a-z0-9]+/g) ?? [];
+const finder = window.exerciseSearch ?? {
+  words: plainWords,
+  labels: ({ name, id, equipment, tags = [] }) => [name, id, equipment, ...tags].filter(Boolean).map(text => plainWords(text).join('')),
+  matches: (text, labels) => plainWords(text).every(word => labels.some(label => label.includes(word))),
+};
 
 const exercises = [...document.querySelectorAll('.exercise-result')].map(card => {
   const tags = new Set();

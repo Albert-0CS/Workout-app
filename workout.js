@@ -807,7 +807,7 @@
   function renderLastNote(exerciseId) {
     const line = $('#last-exercise-note');
     const last = N ? N.lastNote(workouts, exerciseId) : null;
-    line.textContent = last ? (last.latest ? 'Your note last time: ' : 'Your note from ' + shortDate.format(new Date(last.date + 'T12:00:00')) + ': ') + last.note : '';
+    line.textContent = last ? 'Your note on this exercise' + (last.latest ? '' : ', ' + shortDate.format(new Date(last.date + 'T12:00:00'))) + ': ' + last.note : '';
     line.hidden = !last;
   }
 
@@ -834,7 +834,11 @@
     $('#rest-label').textContent = shown.done ? 'Time for your next set' : 'Rest · ' + R.clock(rest.lengths[rest.timer.kind] * 1000);
     $('#rest-left').textContent = shown.done ? 'Rest over' : R.clock(shown.remaining);
     restBox.style.setProperty('--rest-left', String(shown.remaining / shown.total));
-    restBox.querySelectorAll('[data-rest-step]').forEach(button => { button.hidden = shown.done; });
+    // − and + go once the rest is over. If one of them had focus, it moves to the dismiss button beside them.
+    const steps = [...restBox.querySelectorAll('[data-rest-step]')];
+    const stepFocused = shown.done && steps.includes(document.activeElement);
+    steps.forEach(button => { button.hidden = shown.done; });
+    if (stepFocused) $('#rest-dismiss').focus({ preventScroll: true });
     // The moment it ends while you're looking: a buzz where the phone has one (iPhones don't), and a spoken line.
     if (shown.done && restRunning) {
       if (Date.now() - rest.timer.endsAt < 5000) {
@@ -1188,7 +1192,7 @@
     const planned = current.plannedSets && setIndex < current.plannedSets ? ' of ' + current.plannedSets : '';
     $('#set-title').textContent = editing === null ? 'Log set ' + (setIndex + 1) + planned : 'Edit ' + setName(current.sets, editing).toLowerCase();
     renderTarget(current, target, setIndex);
-    $('#last-note').textContent = last?.note ? 'Your note from last time: ' + last.note : '';
+    $('#last-note').textContent = last?.note ? 'Workout note last time: ' + last.note : '';
     $('#last-note').hidden = !last?.note;
     rirChoice = selected && Number.isInteger(selected.rir) ? selected.rir : null;
     $('#set-warmup').checked = selected?.warmup === true;
@@ -1339,17 +1343,17 @@
     (matchMedia('(pointer: coarse), (max-width: 600px)').matches ? $('#picker-title') : search).focus();
   }
 
-  // The weight buttons move by the exercise's own jump, when it has one in the unit shown. Otherwise, as in a free
-  // workout, by the jump for its equipment (equipment.js freeJump): 5 lb or 2.5 kg when that isn't known.
+  // The weight buttons move by the exercise's own jump, when it has one in the unit shown. An exercise your program
+  // doesn't have (a free workout) moves by the jump for its equipment. See equipment.js loggerJump.
   function weightJump() {
     const item = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     const step = item?.plan ? item.plan.step : program?.exercises?.[draft.active]?.step;
-    if (step && step.unit === unitSelect.value && Number.isFinite(step.value) && step.value > 0) return step.value;
+    const known = Boolean(item?.plan) || Object.hasOwn(program?.exercises ?? {}, draft.active);
     try {
-      const jump = E.freeJump(exerciseName(draft.active), unitSelect.value, program);
-      if (Number.isFinite(jump) && jump > 0) return jump;
-    } catch { /* the usual jump below */ }
-    return unitSelect.value === 'kg' ? 2.5 : 5;
+      return E.loggerJump({ step, known, name: exerciseName(draft.active), unit: unitSelect.value, program });
+    } catch {
+      return step && step.unit === unitSelect.value && step.value > 0 ? step.value : unitSelect.value === 'kg' ? 2.5 : 5;
+    }
   }
 
   // Focus options are the library sidebar's muscle groups, in the same sections and order.
@@ -1638,6 +1642,14 @@
     restBox.querySelectorAll('[data-rest-step]').forEach(button => button.addEventListener('click', () => stepRest(Number(button.dataset.restStep))));
     // A phone that was locked or in another app shows the right time as soon as you're back.
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renderRest(); });
+    // On iPhone the keyboard can move the visible part of the page down, which would leave a timer fixed to the
+    // top of the page above the screen. It follows the visible part instead, where the browser reports it.
+    const view = window.visualViewport;
+    if (view) {
+      const follow = () => { restBox.style.transform = view.offsetTop > 0 ? `translateY(${Math.round(view.offsetTop)}px)` : ''; };
+      view.addEventListener('resize', follow);
+      view.addEventListener('scroll', follow);
+    }
     window.addEventListener('storage', event => {
       if (!R || event.storageArea !== localStorage || ![R.keys.timer, R.keys.lengths, null].includes(event.key)) return;
       try { rest = R.load(localStorage); } catch { /* keep what is shown */ }
@@ -1881,6 +1893,8 @@
       // An older cached styles.css lacks the completion green, which would hide the checks.
       if (!getComputedStyle(document.documentElement).getPropertyValue('--green')) return 'styles';
       if (typeof window.loadExerciseCatalog === 'function' && typeof window.exerciseTagSection !== 'function') return 'catalog';
+      // An older cached workout-storage.js can't save a note on an exercise.
+      if (typeof workoutStorage.cleanNote !== 'function') return 'storage';
       return '';
     };
     let problem = outdated();

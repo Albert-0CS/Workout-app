@@ -174,6 +174,31 @@ const T0 = Date.UTC(2026, 11, 2, 18, 0, 0);
     assert.equal(here.json('workouts')[0].exercises[0].plannedSets, 3, 'the plan stays');
   });
 
+  await test('workout-storage: a note-only edit keeps your answers about the workout, and so the next target; a set edit drops them', async () => {
+    const lp = (id, date, weight, reps) => ({ id, date, name: 'Legs', format: 2, finishedAt: date + 'T18:00:00.000Z',
+      exercises: [{ exerciseId: 'leg-press', sets: [{ weight, unit: 'lb', reps, rir: 1 }], plannedSets: 1, repRange: [8, 12] }] });
+    const history = [lp('a', '2026-11-20', 200, 10), lp('b', '2026-11-23', 210, 8), lp('c', '2026-11-26', 400, 11)];
+    const answers = { confirmed: ['c'], setAside: [], oldWarmups: {}, stallReset: { 'leg-press': 'c' } };
+    const here = browser({ 'workout-optimizer:workouts': history, 'workout-optimizer:answers': answers });
+    const plan = { repRange: [8, 12], sets: 1, step: { value: 10, unit: 'lb' } };
+    const target = () => {
+      const saved = here.storage.readAnswers();
+      return p(nextTargets({ workouts: p(here.storage.readWorkouts()), exerciseId: 'leg-press', plan, today: '2026-11-28', confirmed: saved.confirmed, setAside: saved.setAside }).targets);
+    };
+    const before = target();
+    const shown = () => here.storage.readWorkouts().find(workout => workout.id === 'c');
+    const entry = () => shown().exercises.map(exercise => ({ exerciseId: exercise.exerciseId, sets: exercise.sets }));
+    await here.storage.updateWorkout('c', { exercises: entry().map(item => ({ ...item, note: 'New seat' })), opened: shown() });
+    assert.deepEqual(here.json('answers'), answers, 'the answers are exactly as they were');
+    assert.deepEqual(target(), before, 'the next target is the same');
+    assert.equal(here.json('workouts')[2].exercises[0].note, 'New seat');
+    assert.ok(here.json('workouts')[2].editedAt, 'editedAt is still stamped');
+    // The rating counts as a set change too.
+    await here.storage.updateWorkout('c', { exercises: entry().map(item => ({ ...item, sets: [{ ...item.sets[0], rir: 2 }] })), opened: shown() });
+    assert.deepEqual(here.json('answers').confirmed, [], 'a changed set drops the typo answer');
+    assert.equal(here.json('answers').stallReset['leg-press'], undefined, 'and the stall count started after it');
+  });
+
   await test('workout-storage: notes go in a backup and come back in a restore, and the backup version is untouched', async () => {
     const saved = [{ id: 'n', date: '2026-11-21', name: 'Back', exercises: [{ exerciseId: 'lat-pulldown', sets: [{ weight: 100, unit: 'lb', reps: 10, rir: 1 }], note: 'Wide grip' }] },
       { id: 'm', date: '2026-11-22', name: 'Old', exercises: [{ exerciseId: 'leg-press', sets: [{ weight: 200, unit: 'lb', reps: 10 }] }] }];
@@ -200,11 +225,22 @@ const T0 = Date.UTC(2026, 11, 2, 18, 0, 0);
     const program = { unit: 'lb', steps: { barbell: { value: 2.5, unit: 'lb' }, dumbbell: { value: 10, unit: 'lb' }, smith: { value: 5, unit: 'lb' } } };
     assert.equal(E.freeJump('Barbell Back Squat', 'lb', program), 2.5, 'your setup answer');
     assert.equal(E.freeJump('Dumbbell Curl', 'lb', program), 10);
-    assert.equal(E.freeJump('Barbell Back Squat', 'kg', program), 2.5, 'an answer in the other unit isn\'t used');
+    assert.equal(E.freeJump('Dumbbell Curl', 'kg', program), 2.5, 'the 10 lb answer isn\'t used in kg');
     assert.equal(E.freeJump('Leg Press', 'lb', { steps: { plate: { value: 90, unit: 'lb' } } }), 10, 'only barbell, dumbbell and Smith take an answer');
     assert.equal(E.freeJump('Pull-Ups', 'lb', program), 5, 'bodyweight: added weight moves by 5 lb');
     assert.equal(E.freeJump('Some New Machine', 'kg', program), 2.5, 'unknown: as before');
     assert.equal(E.freeJump('Barbell Back Squat', 'lb', { steps: { barbell: { value: 0, unit: 'lb' } } }), 5, 'a jump of 0 is never used');
+  });
+
+  await test('a program exercise keeps its own jump, and in the other unit moves as it always did', () => {
+    const program = { unit: 'lb', steps: { barbell: { value: 2.5, unit: 'lb' } } };
+    const lb10 = { value: 10, unit: 'lb' };
+    assert.equal(E.loggerJump({ step: lb10, known: true, name: 'Leg Press', unit: 'lb', program }), 10, 'its own jump');
+    assert.equal(E.loggerJump({ step: { value: 45, unit: 'lb' }, known: true, name: 'Leg Press', unit: 'lb', program }), 45, 'its own jump, even an unusual one');
+    assert.equal(E.loggerJump({ step: lb10, known: true, name: 'Leg Press', unit: 'kg', program }), 2.5, 'plate-loaded program exercise in kg: 2.5 kg, as before');
+    assert.equal(E.loggerJump({ step: null, known: true, name: 'Pull-Ups', unit: 'lb', program }), 5, 'bodyweight in a program: 5 lb, as before');
+    assert.equal(E.loggerJump({ step: undefined, known: false, name: 'Leg Press', unit: 'kg', program }), 5, 'the same machine in a free workout: 5 kg');
+    assert.equal(E.loggerJump({ step: undefined, known: false, name: 'Barbell Back Squat', unit: 'lb', program }), 2.5, 'a free barbell: your setup answer');
   });
 
   // ---------- search ----------
@@ -263,6 +299,39 @@ const T0 = Date.UTC(2026, 11, 2, 18, 0, 0);
     for (const [query, most] of Object.entries({ ohp: 6, bss: 3, skull: 3, rdl: 6, sldl: 2, ghr: 2, cgbp: 2, 'lat pull': 6, 'pec deck': 3 })) {
       assert.ok(find(query).length <= most, `"${query}" finds ${find(query).length}: ${find(query).join(', ')}`);
     }
+  });
+
+  await test('muscle plurals stay plural: "lats" finds the Lats-tagged exercises only', () => {
+    const tagged = muscle => library.filter(exercise => exercise.tags.includes(muscle)).map(exercise => exercise.name);
+    assert.deepEqual(find('lats'), tagged('Lats'));
+    assert.ok(!find('lats').includes('Leg Press') && !find('lats').includes('Flat Bench Press') && !find('lats').includes('Lateral Raise'));
+    for (const muscle of ['Glutes', 'Quads', 'Calves', 'Abs', 'Biceps', 'Triceps', 'Forearms', 'Obliques', 'Adductors', 'Abductors', 'Hamstrings']) {
+      assert.deepEqual(find(muscle.toLowerCase()), tagged(muscle), muscle);
+    }
+    assert.ok(!find('delts').includes('Leg Press'));
+    assert.ok(!find('arms').some(name => /Single-Arm|One-Arm|Straight-Arm/.test(name)), '"arms" isn\'t read as "arm"');
+  });
+
+  await test('a typed hyphen keeps a word whole, plurals of nicknames agree, and "ez" means curls and triceps extensions', () => {
+    assert.deepEqual(find('t-bar'), find('tbar'));
+    assert.equal(find('t-bar').length, 2);
+    assert.deepEqual(find('glute-ham'), ['Glute-Ham Raise']);
+    assert.deepEqual(find('leg raises'), find('leg raise'));
+    assert.deepEqual(find('lat raises'), find('lat raise'));
+    const ez = find('ez');
+    assert.ok(ez.includes('Barbell Curls') && ez.includes('Skullcrushers') && ez.includes('Standing Barbell Triceps Extension'), ez.join(', '));
+    assert.ok(!ez.includes('Barbell Back Squat') && !ez.includes('Flat Bench Press'), 'not every barbell exercise');
+    assert.ok(find('ez bar curl').includes('Barbell Curls'));
+  });
+
+  await test('every typed word must be found, run-together words can\'t be pieced from tags, and the equipment counts', () => {
+    assert.deepEqual(find('leg press zzzz'), [], 'one word not found: nothing');
+    assert.ok(find('barbell curl').every(name => /curl/i.test(name)) && find('barbell curl').every(name => library.find(e => e.name === name).equipment === 'Barbell'));
+    // "gluteham" is in no tag alone; Glutes and Hamstrings tags together must not give it.
+    assert.equal(S.matches('ghr', S.labels({ name: 'Romanian Deadlift', tags: ['Glutes', 'Hamstrings'] })), false);
+    assert.equal(S.matches('ohp', S.labels({ name: 'Machine Shoulder Press', tags: ['Overhead', 'Front Delts'] })), false);
+    assert.ok(find('db').includes('Lateral Raise'), 'Lateral Raise is a dumbbell exercise by its equipment label');
+    assert.ok(find('plate-loaded').includes('Leg Press'));
   });
 
   await test('a nickname that is a real word only adds: whatever the words find as typed is still found', () => {

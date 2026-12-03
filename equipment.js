@@ -117,5 +117,15 @@
     return kind === 'plate' ? plateJumps(unit)[1] : stackJumps(unit)[0];
   }
 
-  root.workoutEquipment = { labels, of, hasStack, stackJumps, plateJumps, jumpsFor, jumpQuestion, startingStep, freeJump };
+  // What the logger's − and + move the weight by. step: the exercise's own jump (from its plan or your program), or
+  // null/undefined. known: it has a plan, or your program has it. An exercise's own jump in the unit shown always
+  // wins. A known exercise shown in the other unit moves 5 lb or 2.5 kg, as it always has; only an exercise
+  // your program doesn't have (a free workout) takes freeJump.
+  function loggerJump({ step, known, name, unit, program }) {
+    if (step && step.unit === unit && Number.isFinite(step.value) && step.value > 0) return step.value;
+    const jump = known ? NaN : freeJump(name, unit, program);
+    return Number.isFinite(jump) && jump > 0 ? jump : unit === 'kg' ? 2.5 : 5;
+  }
+
+  root.workoutEquipment = { labels, of, hasStack, stackJumps, plateJumps, jumpsFor, jumpQuestion, startingStep, freeJump, loggerJump };
 })(window);

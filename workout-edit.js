@@ -111,6 +111,13 @@ window.workoutEdit = (() => {
       const noteInput = element('input', { id: noteId, className: 'exercise-note-input', type: 'text', maxLength: 140, value: exercise.note,
         autocomplete: 'off', enterKeyHint: 'done' });
       noteInput.addEventListener('input', () => { exercise.note = noteInput.value; exercise.noteChanged = true; dirty = true; });
+      // Enter closes the keyboard, as in the logger. It doesn't save and close the editor.
+      noteInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          noteInput.blur();
+        }
+      });
       const noteField = element('div', { className: 'exercise-note-field' },
         element('label', { htmlFor: noteId }, 'Note on ' + name(exercise.exerciseId) + ' ', element('span', {}, '(optional)')), noteInput);
       return element('section', { className: 'edit-exercise' },

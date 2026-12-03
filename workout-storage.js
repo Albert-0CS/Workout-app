@@ -237,7 +237,7 @@ window.workoutStorage = (() => {
   // where it is. One left with no sets is dropped. opened: the workout as the editor read it (readWorkouts). If it
   // has changed since, in another tab, the edit is refused rather than undoing that change.
   // Everything else about the workout (id, date, name, program fields, finish time, targets) is kept, and editedAt is
-  // stamped. Your typo answer about it is dropped, so the question is judged again on the new numbers.
+  // stamped. When a set changed, your typo answer about it is dropped, so the question is judged again on the new numbers.
   // Gives the workout as readWorkouts would. Rejects with a RangeError: 'no-sets' when nothing would be left (delete
   // it instead), 'bad-set' for a set that can't be saved; and with an Error: 'not-found' when the workout isn't saved
   // here, 'changed' when it changed after the editor opened.
@@ -254,11 +254,16 @@ window.workoutStorage = (() => {
       const places = old.exercises.map((exercise, place) => place).filter(place => readExercises([old.exercises[place]])[0]?.sets.length);
       if (edits.length !== places.length || edits.some((entry, i) => entry?.exerciseId !== old.exercises[places[i]].exerciseId)) throw new Error('changed');
       const exercises = [];
+      // Only a changed set (weight, unit, reps, warm-up or rating), or an exercise left with none, makes your answers
+      // about this workout out of date. A note alone leaves them, and so the next targets, as they were.
+      const setKey = set => [set.weight, set.unit, set.reps, set.warmup === true, Number.isInteger(set.rir) ? set.rir : null].join('|');
+      let setsChanged = false;
       old.exercises.forEach((exercise, place) => {
         const i = places.indexOf(place);
         if (i < 0) { exercises.push(exercise); return; }
         const sets = editedSets(edits[i].sets, shown.exercises[i].sets);
         if (!sets) throw new RangeError('bad-set');
+        if (sets.map(setKey).join(',') !== shown.exercises[i].sets.map(setKey).join(',')) setsChanged = true;
         if (sets.length) exercises.push(withExerciseNote({ ...exercise, sets }, edits[i].note));
       });
       if (!readExercises(exercises).some(exercise => exercise.sets.length)) throw new RangeError('no-sets');
@@ -267,7 +272,7 @@ window.workoutStorage = (() => {
       const updated = { ...rest, exercises, ...(note ? { note } : {}), editedAt: now.toISOString() };
       const next = workouts.slice();
       next[index] = updated;
-      const answers = answersWithout(id);
+      const answers = setsChanged ? answersWithout(id) : null;
       writeTogether([[keys.workouts, JSON.stringify(next)], ...(answers ? [[keys.answers, JSON.stringify(answers)]] : [])]);
       return readWorkout(updated);
     });
