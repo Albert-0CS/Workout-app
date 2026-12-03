@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '4f518b9a6d';
+const shellVersion = 'fb2f7ae583';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;

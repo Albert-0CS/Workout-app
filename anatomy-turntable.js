@@ -20,15 +20,15 @@
   const pair = (x, y, rx, ry) => [[x, y, rx, ry], [100 - x, y, rx, ry]];
   const atlas = {
     'Upper Chest': ['Helps bring the upper arm forward and across the chest.', {
-      [front]: pair(40, 20.4, 8.5, 2.5), [frontQuarter]: [[39, 19.6, 8, 2.4], [53, 20.4, 6, 2.6]],
-      [side]: [[44.4, 19.8, 3.2, 2.5]],
+      [front]: pair(40, 20.4, 8.5, 2.5), [frontQuarter]: [[41, 19.6, 6, 2.4], [53, 20.4, 6, 2.6]],
+      [side]: [[41.8, 19.8, 2, 1.8]],
     }],
     Chest: ['Draws the upper arm across the chest.', {
-      [front]: pair(40, 22.5, 8.8, 4.2), [frontQuarter]: [[39, 22, 8.6, 3.8], [53, 22.2, 6.9, 4.1]],
-      [side]: [[42.7, 21.9, 3.8, 3.3]],
+      [front]: pair(40, 22.5, 8.8, 4.2), [frontQuarter]: [[41, 22, 6, 3.8], [53, 22.2, 6.9, 4.1]],
+      [side]: [[41, 22.6, 2.4, 2.6]],
     }],
     'Front Delts': ['Help raise the arm forward and assist pressing.', {
-      [front]: pair(29, 20.7, 4.3, 4.5), [frontQuarter]: [[32.8, 21, 3.3, 3.8], [61.5, 20.1, 4, 4.1]],
+      [front]: pair(29.5, 20.7, 4, 4.5), [frontQuarter]: [[32.8, 21, 3.3, 3.8], [61.5, 20.1, 4, 4.1]],
       [side]: [[45.6, 19.8, 3.2, 3.6]],
     }],
     'Side Delts': ['Raise the upper arm out to the side.', {
@@ -54,7 +54,8 @@
       [rear]: pair(16.8, 39.7, 3.4, 6.1),
     }],
     Lats: ['Help draw the upper arm down and back toward the torso.', {
-      [frontQuarter]: [[59, 29, 2.6, 4]], [side]: [[59.1, 28.1, 2.2, 5.3]],
+      // No side region: from the side the lat is hidden behind the upper arm.
+      [frontQuarter]: [[59, 29, 2.6, 4]],
       [rearQuarter]: [[42.3, 29.1, 5, 5.1], [61.5, 29.4, 4.2, 5.4]], [rear]: pair(37.5, 30.2, 4.3, 6.1),
     }],
     Traps: ['Help position and draw back the shoulder blades.', {
@@ -63,6 +64,9 @@
     'Upper Traps': ['Lift the shoulder blades during a shrug.', {
       [front]: pair(38, 16.5, 3.5, 1.5), [frontQuarter]: [[56, 15.1, 5, 2.2]], [side]: [[56.3, 15.5, 2.2, 2.8]],
       [rearQuarter]: [[48.2, 15.2, 9.5, 3]], [rear]: pair(43, 15.5, 5.8, 2.8),
+    }],
+    'Lower Traps': ['Draw the shoulder blades down and help lift the arm overhead.', {
+      [rearQuarter]: [[51.5, 28, 3.2, 3], [56, 28, 2, 2.8]], [rear]: pair(46, 27, 3.5, 4),
     }],
     Rhomboids: ['Draw the shoulder blades toward the spine.', {
       [rearQuarter]: [[50.6, 23.6, 5.2, 3.2], [57, 23.7, 3.1, 3.1]], [rear]: pair(45.5, 24.3, 3.8, 3.2),
@@ -73,11 +77,11 @@
     }],
     Abs: ['Flex the trunk and bring the ribs toward the pelvis.', {
       [front]: [[50, 34.2, 8.8, 7.6]], [frontQuarter]: [[43.2, 34.1, 8.2, 7.4]],
-      [side]: [[39.6, 34.4, 3.2, 6.1]],
+      [side]: [[38.8, 34.4, 2, 6.1]],
     }],
     Obliques: ['Help rotate the trunk and control the return.', {
       [front]: pair(37.4, 36.1, 3.5, 6.4), [frontQuarter]: [[54.8, 35.7, 4, 7.1]],
-      [side]: [[43.6, 36, 3.1, 6.6]],
+      [side]: [[42.3, 35.5, 2.2, 5.8]],
     }],
     Abductors: ['Move the thigh out to the side at the hip.', {
       [front]: pair(34.7, 43.2, 3, 3.1), [frontQuarter]: [[62.5, 44.8, 3.9, 3.7]], [side]: [[58.1, 42.6, 3.6, 3.1]],
@@ -91,8 +95,8 @@
       [side]: [[40.9, 44.5, 2.6, 3.1]],
     }],
     Quads: ['Straighten the knee.', {
-      [front]: pair(36.6, 52.7, 6.2, 8.1), [frontQuarter]: [[36.1, 52, 5.7, 7.6], [54.7, 53.3, 6.8, 7.7]],
-      [side]: [[45, 53.6, 4.7, 8.3]],
+      [front]: pair(36.6, 52.7, 6.2, 8.1), [frontQuarter]: [[36.1, 53, 5.7, 6.6], [54.7, 54, 6.8, 7]],
+      [side]: [[44.6, 61.2, 2.6, 4.2]],
     }],
     'Gluteus maximus': ['Assists hip extension as the thigh moves back or you stand up.', {
       [side]: [[62.6, 46.6, 3.6, 4.6]], [rearQuarter]: [[43.9, 46.4, 6.5, 4.1], [61, 46.2, 5.3, 3.8]],
@@ -103,16 +107,17 @@
       [rear]: pair(40.5, 57.8, 6.4, 6.1),
     }],
     Calves: ['Lift the heel by pointing the foot down at the ankle.', {
-      [side]: [[56.8, 77.1, 5.1, 7.1]], [rearQuarter]: [[38.9, 77.3, 4.3, 6.8], [60.3, 77.8, 3.7, 6.3]],
-      [rear]: pair(37.4, 77.4, 6.6, 7.2),
+      [front]: pair(41.8, 75.5, 1.6, 3.5), [frontQuarter]: [[41.3, 75.5, 1.8, 3.6]],
+      [side]: [[56.8, 75.5, 5.1, 6]], [rearQuarter]: [[38.9, 75.5, 4.3, 6], [60.3, 76, 3.7, 6]],
+      [rear]: pair(37.4, 75.5, 6.6, 6),
     }],
     'Tibialis anterior': ['Raises the forefoot toward the shin.', {
-      [front]: pair(36, 78.1, 3.5, 6.4), [frontQuarter]: [[31.8, 77.7, 3.1, 6.4], [56.7, 78.4, 3.0, 6.2]],
+      [front]: pair(36, 78.1, 3.5, 6.4), [frontQuarter]: [[36.5, 77.7, 2.2, 6.2], [57.6, 78.4, 2.4, 6.2]],
       [side]: [[49.3, 78.1, 1.9, 5.8]],
     }],
     Soleus: ['Helps lift the heel with the knee bent.', {
-      [side]: [[55.8, 81.7, 3.6, 5.7]], [rearQuarter]: [[39.4, 83, 3.5, 5.4], [60.7, 82, 2.8, 5.3]],
-      [rear]: pair(38.4, 81.8, 4, 5.6),
+      [side]: [[55.8, 83.5, 3.6, 4.2]], [rearQuarter]: [[39.4, 83.5, 3.5, 4.2], [60.7, 83.5, 2.8, 4.2]],
+      [rear]: pair(38.4, 83.5, 4, 4.2),
     }],
   };
   const aliases = { Glutes: 'Gluteus maximus', 'Lower Back': 'Erector spinae' };
@@ -155,23 +160,47 @@
     image.src = source;
     frame.append(image);
 
+    const regionsOf = ([name, role]) => {
+      const entry = atlas[aliases[name] ?? name];
+      // An unknown name (a page newer than this script) paints nothing instead of stopping the figure.
+      if (!entry) return [];
+      const [description, views] = entry;
+      return (views[angle] ?? []).map(([cx, y, rx, ry], index) => ({
+        name, role, description, index, x: mirrored ? 100 - cx : cx, y, rx, ry,
+      }));
+    };
+
+    // Paint: secondaries first, so a primary's paint is never covered by a secondary's.
+    const ordered = [...muscles].sort((a, b) => (a[1] === 'Primary') - (b[1] === 'Primary'));
+    for (const { role, x, y, rx, ry } of ordered.flatMap(regionsOf)) {
+      // The overlay tints; the lift brightens the same area where it lies on the dark shorts.
+      for (const className of ['rotation-muscle-overlay', 'rotation-muscle-lift']) {
+        const span = document.createElement('span');
+        span.className = className;
+        span.dataset.role = role;
+        span.setAttribute('aria-hidden', 'true');
+        span.style.left = `${x}%`;
+        span.style.top = `${y}%`;
+        span.style.width = `${rx * 2}%`;
+        span.style.height = `${ry * 2}%`;
+        frame.append(span);
+      }
+    }
+
+    // Hotspots in the page's own order (primary before secondary for keyboard and screen readers),
+    // with primaries raised so a click on a primary's paint always opens the primary.
     let primaryCount = 0;
-    for (const [name, role] of muscles) {
-      const [description, views] = atlas[aliases[name] ?? name];
-      const regions = views[angle] ?? [];
-      if (role === 'Primary' && regions.length) primaryCount++;
-      regions.forEach(([cx, y, rx, ry], index) => {
-        const x = mirrored ? 100 - cx : cx;
-        const overlay = document.createElement('span');
-        overlay.className = 'rotation-muscle-overlay';
-        overlay.dataset.role = role;
-        overlay.setAttribute('aria-hidden', 'true');
-        overlay.style.left = `${x}%`;
-        overlay.style.top = `${y}%`;
-        overlay.style.width = `${rx * 2}%`;
-        overlay.style.height = `${ry * 2}%`;
-        frame.append(overlay, createHotspot(name, role, description, x, y, rx, ry, index === 0));
-      });
+    let showsFirstPrimary = false;
+    const firstPrimary = muscles.find(([, role]) => role === 'Primary')?.[0];
+    for (const muscle of muscles) {
+      const regions = regionsOf(muscle);
+      if (muscle[1] === 'Primary' && regions.length) primaryCount++;
+      if (muscle[0] === firstPrimary && regions.length) showsFirstPrimary = true;
+      for (const { name, role, description, index, x, y, rx, ry } of regions) {
+        const button = createHotspot(name, role, description, x, y, rx, ry, index === 0);
+        if (role === 'Primary') button.style.zIndex = 1;
+        frame.append(button);
+      }
     }
 
     const tooltip = document.createElement('div');
@@ -182,14 +211,18 @@
     description.className = 'muscle-tooltip-description';
     tooltip.append(document.createElement('strong'), document.createElement('span'), description);
     frame.append(tooltip);
-    return { frame, primaryCount };
+    return { frame, primaryCount, showsFirstPrimary };
   }
 
   for (const stage of document.querySelectorAll('[data-rotation-stage][data-anatomy-muscles]')) {
     const muscles = JSON.parse(stage.dataset.anatomyMuscles);
     const views = frames.map(frame => buildFrame(frame, muscles));
-    // Start with a full front or back view that shows the most primary targets.
-    const initial = views[4].primaryCount > views[0].primaryCount ? views[4] : views[0];
+    // Start with a full front or back view that shows the most primary targets; on a tie, the one that
+    // shows the first-listed primary; otherwise the back.
+    const [back, front] = [views[0], views[4]];
+    const initial = front.primaryCount !== back.primaryCount
+      ? (front.primaryCount > back.primaryCount ? front : back)
+      : (front.showsFirstPrimary && !back.showsFirstPrimary ? front : back);
     initial.frame.hidden = false;
     stage.replaceChildren(...views.map(({ frame }) => frame));
   }
