@@ -76,6 +76,12 @@
     // The reference profile remains available when browser storage is blocked.
   }
   try {
+    // Calendar months, week by week (Decision - Month Definition, 2026-12-02). Without it, Month keeps the last 4 weeks.
+    await import('./weekly-sets.js');
+  } catch {
+    // The 4-week fallback below.
+  }
+  try {
     await import('./chart.js'); // Shared bar chart used by every graph in the app.
   } catch {
     // Without the chart, the values table below still lists every period.
@@ -137,7 +143,27 @@
   const monthStart = offset => new Date(Date.UTC(lastWorkout.getUTCFullYear(), lastWorkout.getUTCMonth() + offset, 1));
   const byStrength = ([weightA, repsA], [weightB, repsB]) => weightB - weightA || repsB - repsA;
 
+  function periodOf(start, end, workouts, monthly = false) {
+    const sets = workouts.flatMap(session => session.sets);
+    return {
+      start, end, workouts, setCount: sets.length,
+      label: monthly ? monthLabel.format(start) : shortDateLabel.format(start),
+      detail: monthly ? monthYearLabel.format(start) : dateLabel.formatRange(start, addDays(end, -1)),
+      volume: sets.reduce((total, [weight, reps]) => total + weight * reps, 0),
+      strength: sets.sort(byStrength)[0],
+    };
+  }
+  const sessionsIn = (start, end) => sessions.filter(session => {
+    const loggedOn = toDate(session.date);
+    return loggedOn >= start && loggedOn < end;
+  });
+
   function buildPeriods(range) {
+    // Month: the calendar month of your last session, Monday-to-Sunday weeks, the first and last cut at the month's edges.
+    if (range === 'month' && window.weeklySets) {
+      return window.weeklySets.monthWeeks(lastWorkout.getUTCFullYear(), lastWorkout.getUTCMonth() + 1)
+        .map(({ start, end }) => periodOf(toDate(start), toDate(end), sessionsIn(toDate(start), toDate(end))));
+    }
     const monthly = range === 'year';
     const count = { week: 7, month: 4, year: 12 }[range];
     const span = range === 'week' ? 1 : 7;
@@ -146,18 +172,7 @@
       const offset = index - count + 1;
       const start = monthly ? monthStart(offset) : addDays(lastWorkout, 1 + (offset - 1) * span);
       const end = monthly ? monthStart(offset + 1) : addDays(start, span);
-      const workouts = sessions.filter(session => {
-        const loggedOn = toDate(session.date);
-        return loggedOn >= start && loggedOn < end;
-      });
-      const sets = workouts.flatMap(session => session.sets);
-      return {
-        start, workouts, setCount: sets.length,
-        label: monthly ? monthLabel.format(start) : shortDateLabel.format(start),
-        detail: monthly ? monthYearLabel.format(start) : dateLabel.formatRange(start, addDays(end, -1)),
-        volume: sets.reduce((total, [weight, reps]) => total + weight * reps, 0),
-        strength: sets.sort(byStrength)[0],
-      };
+      return periodOf(start, end, sessionsIn(start, end), monthly);
     });
   }
 
@@ -377,7 +392,9 @@
   function updateTrends() {
     const strengthMode = metric.value === 'strength';
     const grouping = { week: 'by day', month: 'by week', year: 'by month' }[range];
-    const dateRange = dateLabel.formatRange(periods[0].start, lastWorkout);
+    // A calendar month shows all of it; the other ranges end on your last session.
+    const calendarMonth = range === 'month' && Boolean(window.weeklySets);
+    const dateRange = dateLabel.formatRange(periods[0].start, calendarMonth ? addDays(periods.at(-1).end, -1) : lastWorkout);
     const title = strengthMode ? 'Heaviest sets' : 'Total training volume';
     const description = strengthMode ? `Heaviest logged weight ${grouping} (${unit.value}).` : `Weight × reps, summed ${grouping} (${unit.value}).`;
     const rangeTotal = periods.reduce((total, period) => total + period.volume, 0);
