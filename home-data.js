@@ -128,6 +128,7 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    storage.markExported();
     renderBackup(`Downloaded ${storage.backupName()}: ${count(data.workouts.length, 'workout')}${data.program ? ', your program' : ''}` +
       `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}. Keep it somewhere other than this phone.`);
   }
@@ -152,6 +153,7 @@
     try {
       const done = await storage.restoreBackup(backup, { useProgram });
       pending = null;
+      askedToKeep = storage.askToKeep();
       const parts = [done.workouts ? count(done.workouts, 'workout') : null, done.weighIns ? count(done.weighIns, 'weigh-in') : null,
         done.program ? 'the program' : null].filter(Boolean);
       const skipped = done.skipped ? ` ${count(done.skipped, 'workout')} you deleted ${done.skipped === 1 ? 'was' : 'were'} left out.` : '';
@@ -197,11 +199,45 @@
     return block;
   }
 
+  // ---------- data safety (added 2026-12-02) ----------
+  // Asked once a workout is saved (the logger's Finish asks too), and again at most every 7 days while the browser says no.
+  // The line waits for the answer. A restore asks again (restore), so the line is right after restoring onto an empty browser.
+  let askedToKeep = storage.askToKeep();
+  const savedWorkouts = () => { try { return storage.readWorkouts(); } catch { return []; } };
+  const keepWords = {
+    kept: 'This device has agreed not to clear your data when it runs low on space. A backup is still your only other copy.',
+    'may-clear': 'This device may clear your data if it runs low on space. Keep a backup.',
+    unknown: 'This browser doesn\'t say whether it keeps your data. Keep a backup.',
+  };
+  // Whether the browser keeps the data. Hidden until it is known, and while nothing is saved yet unless it is kept.
+  function keepLine() {
+    const line = el('p', { class: 'home-data-note', 'data-backup-keep': '', hidden: true });
+    askedToKeep.then(() => storage.keepState()).then(state => {
+      if (state !== 'kept' && !savedWorkouts().length) return;
+      line.textContent = keepWords[state];
+      line.dataset.backupKeep = state;
+      line.hidden = false;
+    });
+    return line;
+  }
+  function reminderLine() {
+    const due = storage.backupReminder({ lastExport: storage.readLastExport(), workouts: savedWorkouts() });
+    if (!due) return null;
+    return el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason },
+      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've trained since.`);
+  }
+  function sizeLine() {
+    const size = storage.storageUsed();
+    if (size === null) return null;
+    return el('p', { class: 'home-data-note', 'data-backup-size': '' }, `Your data takes up ${storage.sizeText(size)} of the roughly 5 MB a browser allows.`);
+  }
+
   function renderBackup(message = '') {
     const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, 'data-backup-file': '',
       onchange: event => { choose(event.target.files?.[0]); event.target.value = ''; } });
     dataPanel.replaceChildren(
       el('p', { class: 'home-data-note' }, 'Your workouts are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
+      ...[keepLine(), reminderLine(), sizeLine()].filter(Boolean),
       el('div', { class: 'home-data-actions' },
         el('button', { class: 'button button-primary', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'),
         el('button', { class: 'button', type: 'button', 'data-backup-restore': '', disabled: Boolean(pending), onclick: () => input.click() }, 'Restore from file'),
@@ -253,6 +289,13 @@
   renderBodyweight();
   renderBackup();
   renderCoach();
+  // Back to Home from the back/forward cache (home.js redraws the dashboard the same way): a workout finished or a
+  // backup made meanwhile changes the data safety lines. A restore waiting for Restore or Cancel is left as it is.
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted || pending) return;
+    askedToKeep = storage.askToKeep();
+    renderBackup(dataPanel.querySelector('.home-data-status')?.textContent ?? '');
+  });
   window.addEventListener('storage', event => {
     if (!storage.isCoachChange(event) && event.key !== 'workout-optimizer:coach-log') return;
     const focus = coachPanel.contains(document.activeElement) ? document.activeElement.dataset.focus : null;

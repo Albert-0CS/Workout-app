@@ -116,9 +116,18 @@ for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyP
   for (const name of ['Lat Pulldown', 'Seated Row', 'Face Pulls', 'Tricep Pushdowns']) assert.equal(E.of(name), 'cable', name);
   assert.equal(E.labels.plate, 'Plate-loaded');
 }
-for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'mutate.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
+// Exercise ID lock (added 2026-12-02): saved workouts point at these IDs, so none may leave the catalog by accident.
+// New IDs pass and are listed. To lock them: node tools/exercise-lock.cjs --update (see that file).
+{
+  const lock = require('./exercise-lock.cjs');
+  const result = lock.checkLock(lock.readLock(), profiles.map(file => file.replace(/\.html$/, '')));
+  if (result.added.length) console.log(`New exercise IDs, add to the lock (node tools/exercise-lock.cjs --update): ${result.added.join(', ')}`);
+  assert.ok(result.ok, lock.explain(result));
+}
+for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
+require('./test-exercise-lock.cjs'); // the exercise ID lock in exercise-lock.cjs; prints its own PASS line
 require('./test-backup.cjs'); // backup, restore and the body-weight log in workout-storage.js; prints its own PASS line, and sets a failing exit code itself
 console.log(`PASS: homepage, ${profiles.length} unique linked profiles, ${refs} local references, source JavaScript syntax, profile/card tags, skip navigation, brand links, rotation markup/script order and JSON inputs.`);

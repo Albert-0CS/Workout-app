@@ -134,6 +134,8 @@
 .home-data-check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-label); }
 .home-data-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); flex-shrink: 0; }
 .home-data-check:has(input:disabled) { color: var(--muted); }
+/* Data safety (2026-12-02): the backup reminder reads a step brighter than the notes around it, with no box or color. */
+.home-data-reminder { color: var(--text-soft); }
 
 /* Stats for one split: a plain labeled select above the numbers. */
 .stats-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--text-soft); font-size: var(--font-label); }

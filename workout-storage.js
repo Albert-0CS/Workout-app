@@ -12,6 +12,9 @@ window.workoutStorage = (() => {
     // Neither is in a backup: they are about how this browser coached you, not your training.
     coach: 'workout-optimizer:coach',
     coachLog: 'workout-optimizer:coach-log',
+    // Data safety (added 2026-12-02). Both are about this device, not your training, so neither is in a backup.
+    lastExport: 'workout-optimizer:last-export', // when Download backup last made a file here (ISO time)
+    keepAsked: 'workout-optimizer:keep-asked',   // when the browser was asked to keep the data (navigator.storage.persist)
   };
   const MAX_COACH_LOG = 500;
   const COACH_QUESTIONS = ['swap', 'raise-range'];
@@ -343,6 +346,99 @@ window.workoutStorage = (() => {
   const backupName = (now = new Date()) =>
     `workout-optimizer-backup-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
 
+  // ---------- data safety (added 2026-12-02) ----------
+  // None of this is in a backup, and every save here fails quietly: it must never stand between you and a workout.
+  const DAY = 24 * 60 * 60 * 1000;
+  const REMIND_AFTER_DAYS = 14;
+  const readTime = text => {
+    if (typeof text !== 'string') return null;
+    const time = Date.parse(text);
+    return Number.isFinite(time) ? time : null;
+  };
+  // The time Download backup last made a file in this browser, as an ISO string, or null.
+  const readLastExport = () => {
+    try {
+      const time = readTime(JSON.parse(localStorage.getItem(keys.lastExport)));
+      return time === null ? null : new Date(time).toISOString();
+    } catch {
+      return null;
+    }
+  };
+  const markExported = (now = new Date()) => quietly(() => localStorage.setItem(keys.lastExport, JSON.stringify(now.toISOString())));
+
+  // When a workout was last saved or changed: editedAt, else finishedAt. One saved with neither has only its date, and
+  // counts as the end of that day: a workout dated the day of a backup is taken as made after it, because it may have
+  // been. When unsure, remind.
+  function savedTime(workout) {
+    const stamps = [readTime(workout?.editedAt), readTime(workout?.finishedAt)].filter(time => time !== null);
+    if (stamps.length) return Math.max(...stamps);
+    return isWorkout(workout) ? Date.parse(workout.date + 'T23:59:59.999') : null;
+  }
+
+  // Whether Home should remind you to download a backup. Pure: it is given everything it looks at.
+  // Gives null (no reminder), or { reason: 'never' } when no backup was made here and a workout is saved, or
+  // { reason: 'old', days } when the last backup is more than 14 days old and a workout was saved or changed after it.
+  function backupReminder({ lastExport = null, workouts = [], now = new Date() } = {}) {
+    const list = Array.isArray(workouts) ? workouts : [];
+    const exported = readTime(lastExport);
+    if (exported === null) return list.some(isWorkout) ? { reason: 'never' } : null;
+    const age = now.getTime() - exported;
+    if (age <= REMIND_AFTER_DAYS * DAY) return null;
+    if (!list.some(workout => (savedTime(workout) ?? -Infinity) > exported)) return null;
+    return { reason: 'old', days: Math.floor(age / DAY) };
+  }
+
+  // How much of this browser's storage the app's own keys take, in characters of text (one byte each for the plain
+  // text the app saves). entries: [[key, value]]. Pure, so it can be tested; storageUsed reads the real storage.
+  const dataSize = entries => entries.reduce((sum, [key, value]) =>
+    String(key).startsWith('workout-optimizer:') ? sum + String(key).length + String(value ?? '').length : sum, 0);
+  function storageUsed(store = localStorage) {
+    try {
+      const entries = [];
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (key !== null) entries.push([key, store.getItem(key)]);
+      }
+      return dataSize(entries);
+    } catch {
+      return null;
+    }
+  }
+  // 240 KB, 1.2 MB, or "less than 1 KB".
+  const sizeText = size => size < 1024 ? 'less than 1 KB' : size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
+
+  // Asks the browser to keep the app's data rather than clear it when space runs low. It asks only once a workout is
+  // saved, and never throws: without the API, or if the browser refuses, nothing happens.
+  // Gives true when the browser said yes, false otherwise.
+  // A browser that said no is asked again, at most once every 7 days, while it still hasn't agreed (decided 2026-12-02).
+  const ASK_AGAIN_DAYS = 7;
+  async function askToKeep(given, now = new Date()) {
+    try {
+      const api = given === undefined ? globalThis.navigator?.storage : given;
+      if (typeof api?.persist !== 'function') return false;
+      let asked = null;
+      try { asked = readTime(JSON.parse(localStorage.getItem(keys.keepAsked))); } catch { /* unreadable: ask as if never asked */ }
+      if (asked !== null && now.getTime() - asked < ASK_AGAIN_DAYS * DAY) return false;
+      if (!readWorkouts().length) return false;
+      if (typeof api.persisted === 'function' && await api.persisted()) return true;
+      // Noted before asking, so a page closed mid-ask doesn't ask again before the 7 days are up.
+      if (!quietly(() => localStorage.setItem(keys.keepAsked, JSON.stringify(now.toISOString())))) return false;
+      return (await api.persist()) === true;
+    } catch {
+      return false;
+    }
+  }
+  // 'kept' when the browser has agreed to keep the data, 'may-clear' when it hasn't, 'unknown' without the API.
+  async function keepState(given) {
+    try {
+      const api = given === undefined ? globalThis.navigator?.storage : given;
+      if (typeof api?.persisted !== 'function') return 'unknown';
+      return (await api.persisted()) === true ? 'kept' : 'may-clear';
+    } catch {
+      return 'unknown';
+    }
+  }
+
   // A workout from a file counts when it has a plain id (letters, digits and . _ : -, as this app makes them, so it
   // is always safe in a link), a real date and at least one set this app can read.
   const restorable = workout => isWorkout(workout) && typeof workout.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(workout.id) &&
@@ -541,6 +637,10 @@ window.workoutStorage = (() => {
       const workouts = readAll();
       if (!workouts.some(saved => saved?.id === workout.id)) withRoom(() => write('workouts', [...workouts, workout]));
       removeDraft();
+    }).then(result => {
+      // A workout is saved now, so ask the browser to keep the data (once; Home asks too). Not waited for.
+      askToKeep();
+      return result;
     }),
     discard: previous => changeDraft(previous, removeDraft),
     format, readProgram, readAnswers,
@@ -563,5 +663,6 @@ window.workoutStorage = (() => {
     hasDraft: () => localStorage.getItem(keys.draft) !== null,
     readBodyweight, saveBodyweight, removeBodyweight,
     exportAll, backupName, readBackup, restoreBackup,
+    readLastExport, markExported, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
   };
 })();

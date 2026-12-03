@@ -8,8 +8,8 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'workout-storage.js'), 'utf8');
 const KEY = name => `workout-optimizer:${name}`;
 
-// A fresh browser: its own storage, no Locks API. failOn: a storage key whose next write throws, like a full disk.
-function browser(seed = {}) {
+// A fresh browser: its own storage, no Locks API (navigator: a stand-in, e.g. with storage.persist). failOn: a storage key whose next write throws, like a full disk.
+function browser(seed = {}, navigator = {}) {
   const data = new Map(Object.entries(seed).map(([key, value]) => [key, typeof value === 'string' ? value : JSON.stringify(value)]));
   const control = { failOn: null };
   const localStorage = {
@@ -20,9 +20,11 @@ function browser(seed = {}) {
       data.set(key, String(value));
     },
     removeItem: key => data.delete(key),
+    get length() { return data.size; },
+    key: i => [...data.keys()][i] ?? null,
   };
   const window = {};
-  vm.runInNewContext(source, { window, localStorage, navigator: {}, JSON, Date, Number, Math, Map, Set, Array, Object, String, Promise, Error, RangeError, TypeError });
+  vm.runInNewContext(source, { window, localStorage, navigator, JSON, Date, Number, Math, Map, Set, Array, Object, String, Promise, Error, RangeError, TypeError });
   return { storage: window.workoutStorage, data, control, get: name => data.get(KEY(name)), json: name => JSON.parse(data.get(KEY(name)) ?? 'null') };
 }
 
@@ -423,6 +425,139 @@ const test = async (name, run) => { await run(); passed.push(name); };
     const broken = browser({ [KEY('coach')]: '{oops', [KEY('coach-log')]: '{"not":"a list"}' });
     assert.deepEqual([broken.storage.readCoach().on, broken.storage.readCoachLog().length], [false, 0]);
     assert.equal(b.storage.coachLogName(new Date(2026, 10, 8)), 'workout-coach-log-2026-11-08.json');
+  });
+
+  await test('data safety: the last export is stored, read back, and never put in a backup', () => {
+    const b = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')] });
+    assert.equal(b.storage.readLastExport(), null, 'none yet');
+    assert.equal(b.storage.markExported(new Date('2026-12-01T09:30:00Z')), true);
+    assert.equal(b.get('last-export'), '"2026-12-01T09:30:00.000Z"');
+    assert.equal(b.storage.readLastExport(), '2026-12-01T09:30:00.000Z');
+    assert.ok(!JSON.stringify(b.storage.exportAll()).includes('2026-12-01T09:30'), 'device state, not backup content');
+    for (const bad of ['{oops', '"not a date"', '42', 'null']) assert.equal(browser({ [KEY('last-export')]: bad }).storage.readLastExport(), null, bad);
+    // A full browser: the date isn't saved, nothing throws, and the old one stands.
+    b.control.failOn = KEY('last-export');
+    assert.equal(b.storage.markExported(new Date('2026-12-02T09:30:00Z')), false);
+    assert.equal(b.storage.readLastExport(), '2026-12-01T09:30:00.000Z');
+    // An old backup still restores: the file format is unchanged.
+    assert.equal(b.storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('z', '2026-10-01')] })).ok, true);
+  });
+
+  await test('data safety: a restore leaves the last-export marker alone', async () => {
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, exportedAt: '2026-11-01T08:00:00.000Z',
+      workouts: [workout('r', '2026-10-30')], program: PROGRAM, unit: 'kg', bodyweight: [{ date: '2026-10-30', weight: 80, unit: 'kg' }] });
+    const marked = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')] });
+    marked.storage.markExported(new Date('2026-11-25T09:00:00Z'));
+    const done = await marked.storage.restoreBackup(marked.storage.readBackup(file).backup, { useProgram: true });
+    assert.equal(done.workouts, 1, 'the restore did happen');
+    assert.equal(marked.storage.readLastExport(), '2026-11-25T09:00:00.000Z', 'not the file\'s exportedAt, and not cleared');
+    const fresh = browser();
+    await fresh.storage.restoreBackup(fresh.storage.readBackup(file).backup, { useProgram: true });
+    assert.equal(fresh.storage.readLastExport(), null, 'a restore is not a backup made here');
+    assert.equal(fresh.get('last-export'), undefined);
+  });
+
+  await test('data safety: the backup reminder, each branch', () => {
+    const { storage } = browser();
+    const now = new Date('2026-12-02T12:00:00Z');
+    const remind = (lastExport, workouts) => p(storage.backupReminder({ lastExport, workouts, now }));
+    const trained = { ...workout('t', '2026-11-25'), finishedAt: '2026-11-25T18:00:00.000Z' };
+    // Never exported.
+    assert.deepEqual(remind(null, [trained]), { reason: 'never' }, 'never exported, with a workout saved');
+    assert.equal(remind(null, []), null, 'never exported, nothing saved: nothing to back up');
+    assert.equal(remind('garbage', []), null);
+    assert.deepEqual(remind('garbage', [trained]), { reason: 'never' }, 'an unreadable date counts as never');
+    // Exported 14 days ago or less: quiet, whatever was saved since.
+    assert.equal(remind('2026-11-20T12:00:00.000Z', [trained]), null, '12 days');
+    assert.equal(remind('2026-11-18T12:00:00.000Z', [{ ...trained, finishedAt: '2026-12-01T18:00:00.000Z' }]), null, 'exactly 14 days');
+    // Older than 14 days: only when a workout was saved or changed after the export.
+    assert.deepEqual(remind('2026-11-10T12:00:00.000Z', [trained]), { reason: 'old', days: 22 }, 'finished after the export');
+    assert.equal(remind('2026-11-10T12:00:00.000Z', [{ ...workout('o', '2026-11-01'), finishedAt: '2026-11-01T18:00:00.000Z' }]), null, 'nothing new since');
+    assert.deepEqual(remind('2026-11-10T12:00:00.000Z', [{ ...workout('e', '2026-11-01'), finishedAt: '2026-11-01T18:00:00.000Z', editedAt: '2026-11-20T08:00:00.000Z' }]),
+      { reason: 'old', days: 22 }, 'an edit after the export counts');
+    assert.deepEqual(remind('2026-11-10T12:00:00.000Z', [workout('d', '2026-11-12')]), { reason: 'old', days: 22 }, 'no stamps: a later date counts');
+    assert.equal(remind('2026-11-10T12:00:00.000Z', [workout('d', '2026-11-09')]), null, 'no stamps: an earlier date doesn\'t');
+    // No stamps, dated the day of the export: it may have been made after it, so it counts (end of that day, local time).
+    const morning = new Date(2026, 10, 10, 9, 0).toISOString();
+    assert.equal(remind(morning, [workout('s', '2026-11-10')])?.reason, 'old', 'no stamps, same day as the export: remind');
+    assert.equal(remind(morning, [workout('s', '2026-11-09')]), null, 'no stamps, the day before: no reminder');
+    // The 14 days are pinned: one minute past them reminds.
+    assert.deepEqual(remind('2026-11-18T11:59:00.000Z', [{ ...trained, finishedAt: '2026-12-01T18:00:00.000Z' }]), { reason: 'old', days: 14 }, '14 days and one minute');
+    assert.equal(remind('2026-11-10T12:00:00.000Z', []), null, 'no workouts at all');
+    assert.equal(remind('2026-11-10T12:00:00.000Z', [{ id: 'junk', date: '2026-13-40', exercises: [] }]), null, 'an unreadable workout doesn\'t count');
+    // The reminder goes as soon as a backup is made.
+    const b = browser({ [KEY('workouts')]: [trained] });
+    assert.equal(b.storage.backupReminder({ lastExport: b.storage.readLastExport(), workouts: b.storage.readWorkouts(), now }).reason, 'never');
+    b.storage.markExported(now);
+    assert.equal(b.storage.backupReminder({ lastExport: b.storage.readLastExport(), workouts: b.storage.readWorkouts(), now }), null);
+  });
+
+  await test('data safety: the storage used counts only the app\'s own keys', () => {
+    const b = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')], 'someone-else': 'x'.repeat(5000) });
+    const expected = KEY('workouts').length + b.get('workouts').length;
+    assert.equal(b.storage.storageUsed(), expected);
+    assert.equal(b.storage.dataSize([['workout-optimizer:a', 'abc'], ['other', 'abcdef']]), 'workout-optimizer:a'.length + 3);
+    assert.deepEqual([0, 1023, 1024, 245760, 1048576, 1300000].map(b.storage.sizeText), ['less than 1 KB', 'less than 1 KB', '1 KB', '240 KB', '1.0 MB', '1.2 MB']);
+    assert.equal(b.storage.storageUsed({ get length() { throw new Error('blocked'); } }), null, 'storage that can\'t be read gives null, not a crash');
+  });
+
+  await test('data safety: the browser is asked to keep the data after the first workout, again at most every 7 days, and never throws', async () => {
+    const calls = [];
+    const api = (granted = true) => ({ persisted: async () => { calls.push('persisted'); return false; }, persist: async () => { calls.push('persist'); return granted; } });
+    // Not before a workout is saved.
+    const empty = browser({}, { storage: api() });
+    assert.equal(await empty.storage.askToKeep(), false);
+    assert.deepEqual([calls.includes('persist'), empty.get('keep-asked')], [false, undefined]);
+    // After one: asked, noted, and not asked again.
+    calls.length = 0;
+    const one = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')] }, { storage: api() });
+    assert.equal(await one.storage.askToKeep(), true);
+    assert.ok(one.get('keep-asked'), 'the ask is noted');
+    assert.equal(await one.storage.askToKeep(), false);
+    assert.deepEqual(calls.filter(call => call === 'persist').length, 1, 'asked once within 7 days');
+    // finish asks, once the workout is saved.
+    calls.length = 0;
+    const fresh = browser({ [KEY('draft')]: '"x"' }, { storage: api(false) });
+    await fresh.storage.finish(workout('f', '2026-12-01'), '"x"');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual([calls.includes('persist'), Boolean(fresh.get('keep-asked'))], [true, true], 'finish asks, and the ask is noted');
+    // A refusal: asked again at most once every 7 days while the browser still says no.
+    calls.length = 0;
+    const no = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')] }, { storage: api(false) });
+    const at = days => new Date(Date.parse('2026-12-01T10:00:00.000Z') + days * 24 * 60 * 60 * 1000);
+    const asks = () => calls.filter(call => call === 'persist').length;
+    assert.equal(await no.storage.askToKeep(undefined, at(0)), false);
+    assert.equal(no.get('keep-asked'), '"2026-12-01T10:00:00.000Z"', 'the time of the ask is kept');
+    assert.equal(await no.storage.askToKeep(undefined, at(1)), false);
+    assert.equal(await no.storage.askToKeep(undefined, at(6.99)), false);
+    assert.equal(asks(), 1, 'not again within 7 days');
+    await no.storage.askToKeep(undefined, at(7));
+    assert.equal(asks(), 2, 'asked again after 7 days');
+    assert.equal(no.get('keep-asked'), JSON.stringify(at(7).toISOString()), 'and the new time is kept');
+    await no.storage.askToKeep(undefined, at(10));
+    assert.equal(asks(), 2, 'the 7 days count from the latest ask');
+    // An unreadable note counts as never asked.
+    calls.length = 0;
+    const damaged = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')], [KEY('keep-asked')]: '{oops' }, { storage: api(false) });
+    await damaged.storage.askToKeep();
+    assert.equal(asks(), 1);
+    // Already kept: no ask needed, even when the 7 days are up.
+    calls.length = 0;
+    const kept = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')] }, { storage: { persisted: async () => true, persist: async () => { calls.push('persist'); return true; } } });
+    assert.equal(await kept.storage.askToKeep(), true);
+    assert.deepEqual(calls, []);
+    // No API, a throwing API, or a full browser: false, never an error.
+    const seed = { [KEY('workouts')]: [workout('a', '2026-11-20')] };
+    assert.equal(await browser(seed).storage.askToKeep(), false);
+    assert.equal(await browser(seed, { storage: { persist: async () => { throw new Error('denied'); } } }).storage.askToKeep(), false);
+    const full = browser(seed, { storage: api() });
+    full.control.failOn = KEY('keep-asked');
+    assert.equal(await full.storage.askToKeep(), false, 'not asked when the ask can\'t be noted, so it can\'t repeat');
+    // The state read for Home.
+    assert.equal(await browser().storage.keepState(), 'unknown');
+    assert.equal(await browser({}, { storage: { persisted: async () => true } }).storage.keepState(), 'kept');
+    assert.equal(await browser({}, { storage: { persisted: async () => false } }).storage.keepState(), 'may-clear');
+    assert.equal(await browser({}, { storage: { persisted: async () => { throw new Error('x'); } } }).storage.keepState(), 'unknown');
   });
 
   await test('the backup file name carries the date', () => {
