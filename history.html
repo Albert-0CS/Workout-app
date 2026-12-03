@@ -8,8 +8,11 @@
   <title>History · Workout Optimizer</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="history-page.css">
+  <script src="exercise-catalog-data.js" defer></script>
+  <script src="exercise-catalog.js" defer></script>
   <script src="workout-storage.js" defer></script>
   <script src="records.js" defer></script>
+  <script src="weekly-sets.js" defer></script>
   <script src="history-page.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
@@ -31,6 +34,21 @@
     <h1>History</h1>
     <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
     <noscript><p class="history-page-lead">The history needs JavaScript.</p></noscript>
+
+    <!-- Weekly sets per muscle (weekly-sets.js). The week buttons step one week at a time, Monday to Sunday. -->
+    <section class="history-page-section" aria-labelledby="week-title" data-week hidden>
+      <h2 id="week-title">Sets per muscle</h2>
+      <div class="week-nav">
+        <button class="button week-step" type="button" data-week-step="-1" aria-label="Previous week"><span aria-hidden="true">‹</span></button>
+        <p class="week-range" data-week-range aria-live="polite"></p>
+        <button class="button week-step" type="button" data-week-step="1" aria-label="Next week"><span aria-hidden="true">›</span></button>
+      </div>
+      <p class="week-summary" data-week-summary></p>
+      <div class="week-body">
+        <ul class="week-muscles" data-week-muscles aria-label="Working sets per muscle this week"></ul>
+      </div>
+      <p class="week-note">Each working set counts 1 for the exercise's main muscles and ½ for its helper muscles, rounded. Warm-ups are left out.</p>
+    </section>
 
     <section class="history-page-section" aria-labelledby="all-workouts-title" data-all-workouts hidden>
       <h2 id="all-workouts-title">All workouts</h2>

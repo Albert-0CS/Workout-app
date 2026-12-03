@@ -71,6 +71,73 @@
     $('[data-workout-list]').replaceChildren(fragment);
   }
 
+  // ---------- sets per muscle, one week at a time (weekly-sets.js) ----------
+  const W = window.weeklySets;
+  let catalog = null;
+  // The library's tags say which muscles each exercise works. Without it, the week says it can't count them.
+  function readCatalog() {
+    if (catalog === null) {
+      try { catalog = window.loadExerciseCatalog(); } catch { catalog = []; }
+    }
+    return catalog;
+  }
+  const isoDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const shortLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  // start: the Monday shown. first: the week of your first workout. now: this week.
+  const week = { start: null, first: null, now: null, workouts: [] };
+  // Called after the week is drawn; the figure (piece 4) listens.
+  const weekListeners = [];
+
+  function renderWeek() {
+    const result = W.weekSets(week.workouts, readCatalog(), week.start);
+    const when = result.start === week.now ? 'This week' : result.start === W.addDays(week.now, -7) ? 'Last week' : 'Week of ' + shortLabel.format(parseDate(result.start));
+    $('[data-week-range]').textContent = `${when} · ${shortLabel.formatRange(parseDate(result.start), parseDate(W.addDays(result.start, 6)))}`;
+    const [previous, next] = [$('[data-week-step="-1"]'), $('[data-week-step="1"]')];
+    previous.disabled = result.start <= week.first;
+    next.disabled = result.start >= week.now;
+    const parts = result.workouts ? [countLabel(result.workouts, 'workout'), countLabel(result.sets, 'working set')] : ['No workouts this week.'];
+    if (result.unknown) parts.push(`${countLabel(result.unknown, 'set')} not counted: the exercise isn't in this copy of the library`);
+    if (result.sets && !readCatalog().length) parts.push('The exercise library could not load, so the sets could not be counted by muscle.');
+    $('[data-week-summary]').textContent = parts.join(' · ');
+    $('[data-week-muscles]').replaceChildren(...result.muscles.map(muscle => {
+      const detail = [muscle.primarySets ? `${countLabel(muscle.primarySets, 'set')} as a main muscle` : '', muscle.secondarySets ? `${countLabel(muscle.secondarySets, 'set')} as a helper` : '']
+        .filter(Boolean).join(' · ');
+      const shown = W.shown(muscle.sets);
+      const item = el('li', { 'data-muscle': muscle.key, 'data-role': muscle.role },
+        el('span', { class: 'week-muscle-dot', 'aria-hidden': 'true' }),
+        el('span', { class: 'week-muscle-name' }, muscle.label),
+        el('span', { class: 'week-muscle-sets' }, countLabel(shown, 'set')),
+        el('span', { class: 'week-muscle-detail' }, detail));
+      item.dataset.sets = String(muscle.sets);
+      return item;
+    }));
+    for (const listener of weekListeners) listener(result);
+  }
+
+  function stepWeek(step) {
+    const start = W.addDays(week.start, step * 7);
+    if (start < week.first || start > week.now) return;
+    week.start = start;
+    renderWeek();
+    // A button that just became unusable hands focus to the other one, so the keyboard isn't lost.
+    const used = $(`[data-week-step="${step}"]`);
+    if (used.disabled) $(`[data-week-step="${-step}"]`).focus();
+  }
+  for (const button of document.querySelectorAll('[data-week-step]')) {
+    button.addEventListener('click', () => stepWeek(Number(button.dataset.weekStep)));
+  }
+
+  function showWeek(workouts) {
+    week.workouts = workouts;
+    week.now = W.weekStart(isoDate(new Date()));
+    week.first = W.weekStart(workouts.at(-1).date);
+    if (week.first > week.now) week.first = week.now; // only workouts dated after today: start on this week
+    // Keep the week you picked when the page draws again; otherwise open on this week.
+    if (!week.start || week.start < week.first || week.start > week.now) week.start = week.now;
+    $('[data-week]').hidden = false;
+    renderWeek();
+  }
+
   function render() {
     let saved;
     try {
@@ -78,6 +145,7 @@
     } catch {
       $('[data-history-lead]').textContent = 'Saved workouts could not be read from this browser.';
       $('[data-all-workouts]').hidden = true;
+      $('[data-week]').hidden = true;
       return;
     }
     const workouts = [...saved].sort(newestFirst);
@@ -86,6 +154,7 @@
       lead.replaceChildren('No workouts yet. Each workout you finish shows up here, newest first. ',
         el('a', { href: 'workout.html?quick=1' }, 'Start a workout'));
       $('[data-all-workouts]').hidden = true;
+      $('[data-week]').hidden = true;
       $('[data-workout-list]').replaceChildren();
       return;
     }
@@ -100,6 +169,8 @@
       }
     } catch { /* the list still shows */ }
     renderList(workouts, bestCounts);
+    // Without weekly-sets.js (an older cached copy) the section stays hidden.
+    if (W) showWeek(workouts);
   }
 
   render();

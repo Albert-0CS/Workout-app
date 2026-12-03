@@ -47,3 +47,27 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 }
 .workout-row-arrow { flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
 .workout-row-best { justify-self: start; padding: 1px var(--space-2); border: 1px solid var(--chart-strength); border-radius: var(--radius-full); color: var(--chart-strength); font-size: .75rem; font-weight: 600; }
+
+/* Sets per muscle, one week at a time. Amber: a main muscle this week; cyan: only a helper (as on the figure). */
+.week-nav { display: flex; align-items: center; gap: var(--space-2); }
+.week-step { flex-shrink: 0; width: 48px; min-height: 48px; padding: 0; font-size: 1.375rem; line-height: 1; }
+.week-step:disabled { opacity: .4; cursor: default; }
+.week-range { flex: 1; min-width: 0; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
+.week-summary { margin-top: var(--space-2); color: var(--muted); font-size: var(--font-label); text-align: center; overflow-wrap: anywhere; }
+.week-body { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.week-muscles { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.week-muscles li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.week-muscle-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); }
+.week-muscles li[data-role="primary"] .week-muscle-dot { background: var(--amber); }
+.week-muscle-name { font-weight: 500; overflow-wrap: anywhere; }
+.week-muscle-sets { font-variant-numeric: tabular-nums; font-weight: 600; }
+.week-muscle-detail { grid-column: 2 / -1; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.week-note { margin-top: var(--space-3); color: var(--muted); font-size: .8125rem; }

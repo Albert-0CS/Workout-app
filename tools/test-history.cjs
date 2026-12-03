@@ -1,4 +1,5 @@
-// Tests for Stage 4, history and progress (added 2026-12-03): personal bests (records.js).
+// Tests for Stage 4, history and progress (added 2026-12-03): personal bests (records.js), and weekly sets per muscle,
+// calendar months and the figure's muscles (weekly-sets.js).
 // Run: node tools/test-history.cjs. verify-project.cjs runs it too.
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -124,10 +125,90 @@ test('records.js and Home use one definition (home.js reads records.js)', () => 
   assert.doesNotMatch(home, /pounds\(set\) > pounds\(best\)/);
 });
 
+// ---------- weekly-sets.js ----------
+const W = require(path.join(root, 'weekly-sets.js'));
+const fs = require('node:fs');
+const tag = (label, role = 'primary') => ({ key: 'muscle-group:' + label.toLowerCase().replace(/ /g, '-'), label, ...(role === 'secondary' ? { muscleRole: 'secondary' } : {}) });
+const catalog = [
+  { id: 'rdl', tags: [{ key: 'movement-action:hip-extension', label: 'Hip Extension' }, tag('Hamstrings'), tag('Glutes', 'secondary'), tag('Lower Back', 'secondary')] },
+  { id: 'bench', tags: [tag('Chest'), tag('Front Delts', 'secondary'), tag('Triceps', 'secondary')] },
+  { id: 'dip', tags: [tag('Triceps'), tag('Chest', 'secondary')] },
+];
+
+test('weeks start on Monday', () => {
+  assert.equal(W.weekStart('2026-12-03'), '2026-11-30'); // a Thursday
+  assert.equal(W.weekStart('2026-11-30'), '2026-11-30'); // a Monday
+  assert.equal(W.weekStart('2026-12-06'), '2026-11-30'); // a Sunday is the week's last day
+  assert.equal(W.weekStart('2027-01-01'), '2026-12-28'); // across a year
+  assert.equal(W.weekStart('2026-03-29'), '2026-03-23'); // across a clock change
+});
+
+test('weekly sets: primary counts 1, secondary 0.5, warm-ups none, other weeks none', () => {
+  const week = W.weekSets([
+    workout('2026-11-30', [ex('rdl', [set(95, 8, { warmup: true }), set(185, 8), set(185, 8), set(185, 7)])]),
+    workout('2026-12-02', [ex('bench', [set(135, 8), set(135, 8)]), ex('dip', [set(0, 10)])]),
+    workout('2026-12-07', [ex('rdl', [set(185, 8)])]),  // next Monday: next week
+    workout('2026-11-29', [ex('bench', [set(135, 8)])]), // last Sunday: last week
+  ], catalog, '2026-12-06');
+  assert.equal(week.start, '2026-11-30');
+  assert.equal(week.end, '2026-12-07');
+  assert.equal(week.workouts, 2);
+  assert.equal(week.sets, 6);
+  const by = Object.fromEntries(week.muscles.map(m => [m.label, [m.sets, m.primarySets, m.secondarySets, m.role]]));
+  assert.deepEqual(by, {
+    Hamstrings: [3, 3, 0, 'primary'], Glutes: [1.5, 0, 3, 'secondary'], 'Lower Back': [1.5, 0, 3, 'secondary'],
+    Chest: [2.5, 2, 1, 'primary'], 'Front Delts': [1, 0, 2, 'secondary'], Triceps: [2, 1, 2, 'primary'],
+  });
+  // Most sets first, then by name.
+  assert.deepEqual(week.muscles.map(m => m.label), ['Hamstrings', 'Chest', 'Triceps', 'Glutes', 'Lower Back', 'Front Delts']);
+  assert.equal(W.shown(1.5), 2);
+  assert.equal(W.shown(2.5), 3);
+  assert.equal(W.shown(2), 2);
+});
+
+test('weekly sets: an exercise the library does not list is counted apart', () => {
+  const week = W.weekSets([workout('2026-12-01', [ex('mystery', [set(10, 10), set(10, 10)]), ex('bench', [set(135, 5)])])], catalog, '2026-12-01');
+  assert.equal(week.unknown, 2);
+  assert.equal(week.sets, 3);
+  assert.deepEqual(week.muscles.map(m => m.label), ['Chest', 'Front Delts', 'Triceps']);
+  assert.deepEqual(W.weekSets([], catalog, '2026-12-01').muscles, []);
+});
+
+test('calendar month, week by week, with partial first and last weeks', () => {
+  // November 2026 starts on a Sunday and ends on a Monday.
+  assert.deepEqual(W.monthWeeks(2026, 11), [
+    { start: '2026-11-01', end: '2026-11-02' }, { start: '2026-11-02', end: '2026-11-09' }, { start: '2026-11-09', end: '2026-11-16' },
+    { start: '2026-11-16', end: '2026-11-23' }, { start: '2026-11-23', end: '2026-11-30' }, { start: '2026-11-30', end: '2026-12-01' },
+  ]);
+  // February 2027 starts on a Monday: four whole weeks.
+  assert.deepEqual(W.monthWeeks(2027, 2).map(w => w.start), ['2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22']);
+  assert.equal(W.monthWeeks(2027, 2).at(-1).end, '2027-03-01');
+  // December runs into January's first day as its end.
+  assert.equal(W.monthWeeks(2026, 12).at(-1).end, '2027-01-01');
+  assert.equal(W.monthWeeks(2026, 12)[0].start, '2026-12-01');
+});
+
+test('every library muscle group has a region on the rotating figure', () => {
+  const labels = new Set([...fs.readFileSync(path.join(root, 'exercise-catalog-data.js'), 'utf8')
+    .matchAll(/data-tag=\\"muscle-group:[a-z-]+\\"[^>]*>([^<]+)</g)].map(m => m[1]));
+  assert.ok(labels.size >= 19, 'found the library tags');
+  const turntable = fs.readFileSync(path.join(root, 'anatomy-turntable.js'), 'utf8');
+  const atlas = new Set([...turntable.matchAll(/^ {4}(?:'([^']+)'|(\w+)): \['/gm)].map(m => m[1] ?? m[2]));
+  const aliases = Object.keys(Function(`return ${turntable.match(/const aliases = (\{[^}]+\})/)[1]}`)());
+  for (const label of labels) {
+    for (const [name, role] of W.figureMuscles([{ label, role: 'primary' }])) {
+      assert.ok(atlas.has(name) || aliases.includes(name), `${label} paints ${name}, which the figure has`);
+      assert.equal(role, 'Primary');
+    }
+  }
+  assert.deepEqual(W.figureMuscles([{ label: 'Glutes', role: 'secondary' }, { label: 'Upper Back', role: 'primary' }]),
+    [['Traps', 'Primary'], ['Rhomboids', 'Primary'], ['Glutes', 'Secondary']]);
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const [name, run] of tests) {
   try { run(); } catch (error) { failed++; console.error(`FAIL: ${name}\n  ${error.message}`); }
 }
 if (failed) { console.error(`${failed} of ${tests.length} history tests failed.`); process.exitCode = 1; }
-else console.log(`PASS: ${tests.length} history tests (personal bests).`);
+else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months).`);
