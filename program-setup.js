@@ -190,13 +190,36 @@
         el('span', { class: 'program-hint' }, logged ? `${cardCount(logged)} logged, newest 500 kept.` : 'No cards logged yet.')),
       el('p', { class: 'program-coach-status', role: 'status' }, coachMessage));
   }
-  // Only the Coach section is drawn again, so the builder around it (and anything being edited there) stays as it is.
-  function redrawCoach(message = coachMessage, focusKey = null) {
+  // The Coach section is updated in place (its switch, Export button, count and status line), so the builder around
+  // it and the focus stay as they are, and the status line stays the same live region, which a screen reader reads
+  // when its words change. speak: the message is new (a switch turned or a log exported here), so it is said again
+  // even when the words are the same as last time.
+  let coachSpeech;
+  function redrawCoach(message = coachMessage, focusKey = null, speak = true) {
     coachMessage = message;
-    const old = main.querySelector('[data-coach-section]');
-    if (!old) return;
-    old.replaceWith(coachSection());
-    if (focusKey) main.querySelector(byKey(focusKey))?.focus();
+    const section = main.querySelector('[data-coach-section]');
+    if (!section) return;
+    let on = false;
+    let logged = 0;
+    try {
+      on = storage.readCoach().on === true;
+      logged = storage.readCoachLog().length;
+    } catch {
+      // Shown as off with nothing logged.
+    }
+    for (const radio of section.querySelectorAll('input[name="coach-mode"]')) radio.checked = (radio.value === 'on') === on;
+    section.querySelector('[data-coach-export]').disabled = !logged;
+    section.querySelector('.program-coach-actions .program-hint').textContent = logged ? `${cardCount(logged)} logged, newest 500 kept.` : 'No cards logged yet.';
+    const status = section.querySelector('.program-coach-status');
+    clearTimeout(coachSpeech);
+    if (!speak) {
+      status.textContent = message;
+    } else {
+      status.textContent = '';
+      coachSpeech = setTimeout(() => { status.textContent = message; }, 70);
+    }
+    // A button turned off can't keep focus; the switch keeps it.
+    if (focusKey && !section.contains(document.activeElement)) main.querySelector(byKey(focusKey))?.focus();
   }
   // The switch turned or the log written in another tab.
   window.addEventListener('storage', event => {
@@ -204,7 +227,7 @@
     const section = main.querySelector('[data-coach-section]');
     // An unanswered setup question shows the stored switch, so it is drawn again too.
     if (state.step === 'questions' && state.coach === null) render(document.activeElement?.dataset.key ? byKey(document.activeElement.dataset.key) : null);
-    else redrawCoach(coachMessage, section?.contains(document.activeElement) ? document.activeElement.dataset.key : null);
+    else redrawCoach(coachMessage, section?.contains(document.activeElement) ? document.activeElement.dataset.key : null, false);
   });
 
   // ---------- step 1: the split ----------

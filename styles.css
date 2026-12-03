@@ -17,6 +17,9 @@
   --surface-tonal: #15302c;
   --border: #27292b;
   --border-strong: #4c5054;
+  /* Outlines of text fields, number fields, selects and text areas: at least 3:1 against the page, a card and a
+     raised surface (3.57, 3.38, 3.13:1), as WCAG asks of a control's edge. Cards and chips keep --border-strong. */
+  --field-border: #696d72;
   --text: #ececed;
   --muted: #a4a7ac;
   --text-soft: var(--muted);
@@ -264,6 +267,9 @@ h1 {
   margin-bottom: 12px;
 }
 .profile-heading { flex: 0 0 100%; min-width: 0; }
+/* A page kept for saved workouts after its exercise left the library (assisted-dip.html, assisted-pull-up.html). */
+.profile-retired { max-width: var(--description-width); margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); }
+.profile-retired a, .profile-retired-history a { display: inline-block; min-height: 44px; padding-block: 11px; margin-block: -11px; color: var(--primary); }
 .profile-movement-column {
   display: grid;
   justify-items: center;

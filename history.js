@@ -6,11 +6,16 @@
   const exerciseId = location.pathname.split('/').pop().replace(/\.html$/, '');
   const preview = new URLSearchParams(location.search).get('preview') === 'sample';
   let log;
+  // The link's words with an arrow on screen; its name is the words alone, so the arrow is not read out.
+  const setLog = words => {
+    log.textContent = words + ' →';
+    log.setAttribute('aria-label', words);
+  };
   if (profile) {
     log = document.createElement('a');
     log.className = 'history-link';
     log.href = 'workout.html?exercise=' + encodeURIComponent(exerciseId);
-    log.textContent = 'Log this exercise →';
+    setLog('Log this exercise');
     document.getElementById('rotation-hint')?.after(log);
   }
 
@@ -25,11 +30,11 @@
       if (!log) return;
       try {
         const draft = workoutStorage.readDraft().workout;
-        log.textContent = draft?.exercises.some(exercise => exercise.exerciseId === exerciseId)
-          ? 'Log in current workout →'
-          : draft ? 'Add to current workout →' : 'Log this exercise →';
+        setLog(draft?.exercises.some(exercise => exercise.exerciseId === exerciseId)
+          ? 'Log in current workout'
+          : draft ? 'Add to current workout' : 'Log this exercise');
       } catch {
-        log.textContent = 'Log this exercise →';
+        setLog('Log this exercise');
       }
     }
     updateLogLink();
@@ -278,6 +283,8 @@
   function drawChart() {
     if (!lastSession || !window.WorkoutChart || chart.hidden || trends.hidden) return;
     chartWidth = chart.clientWidth;
+    // The chart is drawn anew, so focus on it (a bar opened with Enter, a unit change) is put back on the new one.
+    const chartHadFocus = chart.contains(document.activeElement);
     const strengthMode = metric.value === 'strength';
     chart.dataset.metric = strengthMode ? 'strength' : 'weight';
     const grouping = { week: 'by day', month: 'by week', year: 'by month' }[range];
@@ -299,6 +306,7 @@
       selected: selectedPeriod,
       onSelect: index => openPeriod(index, chartHint),
     });
+    if (chartHadFocus && !chart.contains(document.activeElement)) chart.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
   }
 
   function updateDay() {
@@ -415,12 +423,15 @@
     trends.querySelector('.history-highlight').innerHTML = `<strong>${highlight}</strong><span>${highlightLabel}</span>`;
     trends.querySelector('caption').textContent = `${title} ${grouping}, ${dateRange}`;
     trends.querySelector('.history-volume-header').textContent = strengthMode ? 'Heaviest set' : `Volume (${unit.value})`;
+    // The table is written anew: a period button that had focus gets it back.
+    const focusedPeriod = valuesBody.contains(document.activeElement) ? document.activeElement.dataset.period : undefined;
     valuesBody.innerHTML = periods.map((period, index) => {
       const value = strengthMode
         ? (period.strength ? formatStrength(period.strength) : '—')
         : volumeLabel.format(displayWeight(period.volume));
       return `<tr><th scope="row"><button type="button" data-period="${index}" aria-controls="history-period-workouts">${period.detail}</button></th><td>${value}</td></tr>`;
     }).join('');
+    if (focusedPeriod !== undefined) valuesBody.querySelector(`[data-period="${focusedPeriod}"]`)?.focus({ preventScroll: true });
     chart.setAttribute('aria-label', `${title} ${grouping} in ${unit.value}, ${dateRange}`);
     updatePeriodWorkouts();
     drawChart();

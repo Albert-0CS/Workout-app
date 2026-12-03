@@ -169,7 +169,14 @@ Severity: wrong anatomy or wrong tag = high; hotspot centre off its paint = medi
 
 ### Known, left open (from the expansion review, not re-reported)
 
-R15 (dip uprights), R26 (Neutral-Grip Pulldown near-arm cyan), R29 (belt-squat chain angle), R34 (reverse-crunch pulley height, glute-kickback sneakers, GHR footplate), R46 (side-plank upper oblique, Copenhagen foot), R54 (goblet-squat glute wrap) and L2 (amber tone). Also known non-defects: colour stored in fully transparent pixels, and style drift in the generated figures (the originals' sneakers and faces).
+R15 (dip uprights), R26 (Neutral-Grip Pulldown near-arm cyan), R29 (belt-squat chain angle), R34 (reverse-crunch pulley height, glute-kickback sneakers, GHR footplate), R46 (side-plank upper oblique, Copenhagen foot), R54 (goblet-squat glute wrap) and L2 (amber tone).
+
+Checked again on 2026-12-03 (stage 5 polish) for anything code or data could fix:
+- **R54 is done**: the goblet-squat glute wrap is under the A15 paint cover in `dumbbell-goblet-squat.html`, and its repaint is in "Artwork to regenerate".
+- **R26's other two items were already done** (Cable Rear Delt Fly hotspot, Single-Leg Leg Press glute). The Neutral-Grip Lat Pulldown arm is a judgment on the picture ("confirm it, or drop it") like A9; no cover was added, so the owner can decide. Its brief is below.
+- **R15, R29, R34 (all three), R46 (both), L2** are drawing faults only: the paint, tags, hotspots and text match the tags. The Cable Reverse Crunch's words describe the right exercise (a low pulley), so the picture changes, not the words. Briefs are below under "Artwork to regenerate".
+
+Also known non-defects: colour stored in fully transparent pixels, and style drift in the generated figures (the originals' sneakers and faces).
 
 ## Exercises reviewed and found clean
 
@@ -241,3 +248,12 @@ Masters are the git-ignored PNGs in `C:\Claude\Workout app`. **Rules for every i
 | `seated-calf-raise-movement.png`, 1218 x 1292 | A14 | The lever's pivot sits between the knee pad and the plate horn, so the plates would lift the pad. | Redraw the machine with the load pressing the pad down: pivot at the far end beyond the plates, or the plates between the pivot and the pad. Paint unchanged. | None. |
 | New `anatomy-model-rear.png`, `anatomy-model-rear-quarter.png`, `anatomy-model-side.png`, 887 x 1774 each | A19 | The shared figure uses the deadlift's painted rotation images, so old paint shows as lighter patches on the shorts and faint lumbar stripes. | Unpainted copies of `deadlift-rotation-rear`, `-rear-quarter`, `-side`: same model, pose, camera, canvas and position, uniform dark shorts, plain grey skin, no colour. | Point `frames` in `anatomy-turntable.js` at them (keep the deadlift images for the Stiff-Legged Deadlift page), re-run `render-atlas.cjs` and `profile-sheets.cjs`, then `stamp-offline.cjs`. |
 | `deadlift-rotation-rear.png`, `-rear-quarter.png`, `-side.png`, 887 x 1774 (Stiff-Legged Deadlift page only) | A20 | The amber hamstrings stop at the shorts hem; the side view's Erector spinae is a thin dark rim (the one dull centre left). | Extend the amber down the bare back of the thigh to just above the knee; make the side lumbar cyan a visible patch. | Check the split hotspots still sit on the paint. |
+| `parallel-bar-dip-movement-v2.png` | R15 (optional) | Each of the two parallel bars has one upright, at opposite ends, so the frame looks odd. | Give each bar two uprights (front and back), or one at the same end of each. Paint unchanged. | None. |
+| `machine-belt-squat-movement-v2.png` | R29 (optional) | The chain runs about 40° off vertical instead of hanging straight under the hips. | Hang the chain straight down from the belt to its clip on the lever. Paint unchanged. | None. |
+| `cable-reverse-crunch-movement.png` | R34 (optional) | The pulley is about halfway up the column; the page says a low pulley, which is right for this exercise. | Move the pulley to the bottom of the column. Paint unchanged. | None. |
+| `machine-glute-kickback-movement.png` | R34 (optional) | The figure wears sneakers; the other figures are barefoot. | Bare feet. Paint unchanged. | None. |
+| `glute-ham-raise-movement.png` | R34 (optional) | No footplate behind the feet. | Add the footplate the feet press against. Paint unchanged. | None. |
+| `side-plank-movement.png` | R46 (optional) | The visible upper-side oblique is grey (Obliques is primary). | Paint the upper-side oblique amber, as in Copenhagen Plank. | Check the Obliques hotspot sits on it (`movement-centres.cjs`). |
+| `copenhagen-plank-movement.png` | R46 (optional) | The lower foot touches the bench pad. | Let the lower foot hang clear of the bench. Paint unchanged. | None. |
+| `standing-cable-hip-abduction-movement-v2.png`, `cable-front-raise-movement-v2.png` | L2 (optional) | The amber is off-tone: yellow-gold (about `247,206,72`) and pale tan (about `233,179,104`). | Use the app's amber `#ffb34d` on the same areas. | None. |
+| `neutral-grip-lat-pulldown-movement.png` | R26 (owner's call) | From behind, the cyan "biceps" on the near arm may read as the triceps (as A9). | If you agree: grey upper arms, back paint unchanged. If not, leave it. | If repainted: remove that arm's Biceps movement hotspot (Biceps stays on the turntable). |

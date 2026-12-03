@@ -138,7 +138,12 @@
     button.setAttribute('aria-label', `${name}, ${role.toLowerCase()}`);
     button.setAttribute('aria-description', description);
     button.setAttribute('aria-pressed', 'false');
-    if (!primaryTarget) button.tabIndex = -1;
+    // A muscle's second region (the other side) still opens it by touch or mouse, but keyboard and screen-reader
+    // users meet each muscle once, so they don't hear the same name twice.
+    if (!primaryTarget) {
+      button.tabIndex = -1;
+      button.setAttribute('aria-hidden', 'true');
+    }
     button.style.setProperty('--area', `ellipse(${rx}% ${ry}% at ${x}% ${y}%)`);
     button.style.setProperty('--touch-area', touchArea(rx, ry, x, y));
     button.style.setProperty('--tip-y', `${y}%`);

@@ -39,7 +39,7 @@
   <main id="main-content" class="shell workout" tabindex="-1">
     <header class="logger-heading">
       <div class="logger-nav">
-        <a class="history-link" href="index.html">← Home</a>
+        <a class="history-link" href="index.html" aria-label="Home">← Home</a>
         <button id="discard-workout" class="button button-quiet" type="button" hidden>Discard workout</button>
       </div>
       <h1 id="workout-title" tabindex="-1">New workout</h1>
@@ -172,8 +172,8 @@
             <!-- A short note on the open exercise, saved with the workout and shown the next time you log it. -->
             <div id="exercise-note" class="exercise-note">
               <button id="exercise-note-open" class="button button-quiet" type="button">+ Add a note</button>
-              <div id="exercise-note-field" class="exercise-note-field" hidden>
-                <label for="exercise-note-input">Note on this exercise <span>(optional)</span></label>
+              <div id="exercise-note-field" class="exercise-note-field" tabindex="-1" role="group" aria-labelledby="exercise-note-label" hidden>
+                <label id="exercise-note-label" for="exercise-note-input">Note on this exercise <span>(optional)</span></label>
                 <input id="exercise-note-input" type="text" maxlength="140" enterkeyhint="done" autocomplete="off" placeholder="e.g. Seat on 4, wide grip">
               </div>
             </div>
@@ -212,7 +212,7 @@
       </div>
       <ul id="summary-exercises" class="summary-checklist" aria-label="Completed exercises"></ul>
       <a class="button button-primary" href="index.html">Back to home</a>
-      <a class="history-link summary-all-workouts" href="history.html">All workouts →</a>
+      <a class="history-link summary-all-workouts" href="history.html" aria-label="All workouts">All workouts →</a>
       <div id="summary-actions" class="summary-actions">
         <button id="edit-workout" class="button" type="button">Edit workout</button>
         <button id="delete-workout" class="button button-quiet" type="button">Delete workout</button>
@@ -225,7 +225,7 @@
       <h2 id="deleted-title" tabindex="-1">Workout deleted</h2>
       <p>It no longer counts in your history, stats or personal bests.</p>
       <a class="button button-primary" href="index.html">Back to home</a>
-      <a class="history-link summary-all-workouts" href="history.html">All workouts →</a>
+      <a class="history-link summary-all-workouts" href="history.html" aria-label="All workouts">All workouts →</a>
     </section>
   </main>
 
@@ -236,6 +236,7 @@
     </header>
     <label for="exercise-search" class="logger-sr">Search exercises</label>
     <input id="exercise-search" type="search" placeholder="Search by name, muscle or nickname">
+    <p id="picker-status" class="logger-sr" role="status"></p>
     <div id="picker-results" class="picker-results"></div>
   </dialog>
 </body>
