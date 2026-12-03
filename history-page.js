@@ -111,13 +111,13 @@
     if (result.sets && !readCatalog().length) parts.push('The exercise library could not load, so the sets could not be counted by muscle.');
     $('[data-week-summary]').textContent = parts.join(' · ');
     $('[data-week-muscles]').replaceChildren(...result.muscles.map(muscle => {
-      const detail = [muscle.primarySets ? `${countLabel(muscle.primarySets, 'set')} as a main muscle` : '', muscle.secondarySets ? `${countLabel(muscle.secondarySets, 'set')} as a helper` : '']
-        .filter(Boolean).join(' · ');
+      // Whole sets only: the sets as a main muscle, and the helper sets beside them, never added in (weekly-sets.js rowText).
+      const { headline, detail } = W.rowText(muscle);
       const item = el('li', { 'data-muscle': muscle.key, 'data-role': muscle.role },
         el('span', { class: 'week-muscle-dot', 'aria-hidden': 'true' }),
         el('span', { class: 'week-muscle-name' }, muscle.label),
-        el('span', { class: 'week-muscle-sets' }, W.setsLabel(muscle.sets)),
-        el('span', { class: 'week-muscle-detail' }, detail));
+        el('span', { class: 'week-muscle-sets' }, headline),
+        detail ? el('span', { class: 'week-muscle-detail' }, detail) : null);
       item.dataset.sets = String(muscle.sets);
       return item;
     }));

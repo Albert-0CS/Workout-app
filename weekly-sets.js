@@ -4,15 +4,15 @@
 //
 // - A week runs Monday to Sunday, as Home's Recent stats (home.js startOfWeek) and program.js (Monday first).
 // - Only working sets count: a set marked as a warm-up never does.
-// - Each working set counts for every muscle tagged on its exercise in the library: 1 for each primary (main) muscle
-//   and 0.5 for each secondary (helper) muscle (settings below). So 3 sets of Romanian Deadlift are 3 for Hamstrings
-//   and 1.5 each for Glutes and Lower Back. Totals are shown with the half: "1½ sets", "½ set". A muscle tagged twice on
-//   one exercise counts once, in its main role if either tag is main.
+// - A muscle's number for the week is the whole count of working sets where it was a primary (main) muscle of the
+//   exercise. Sets where it was only a secondary (helper) muscle are counted on their own and shown beside it, never
+//   added in, so there are no half sets (you asked for half sets to be removed, 2026-12-03). So 3 sets of Romanian
+//   Deadlift are 3 sets for Hamstrings, and 3 as a helper for Glutes and Lower Back. A muscle tagged twice on one
+//   exercise counts once, in its main role if either tag is main.
 // - A set of an exercise the library doesn't list (a page newer than this copy) is counted apart, not guessed.
 // - Calendar months for the exercise history (Decision - Month Definition, 2026-12-02): the month's own days, shown
 //   week by week, Monday to Sunday, with the first and last weeks cut at the month's edges.
 ((root) => {
-  const settings = { primary: 1, secondary: 0.5 };
 
   // Dates are 'YYYY-MM-DD' and are worked out as day numbers in UTC, so a clock change never moves a day.
   const dayNumber = iso => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
@@ -33,8 +33,9 @@
   }
 
   // workouts: saved workouts. catalog: the library (loadExerciseCatalog(), [{ id, tags }]). day: any date in the week.
-  // Returns { start, end (the next Monday), workouts, sets, unknown, muscles } with muscles sorted by sets, most first:
-  // { key, label, sets, primarySets, secondarySets, role } (role 'primary' when it was a main muscle at least once).
+  // Returns { start, end (the next Monday), workouts, sets, unknown, muscles }. muscles: { key, label, sets (= primarySets,
+  // the whole sets as a main muscle), primarySets, secondarySets, role } (role 'primary' when it was a main muscle at
+  // least once), sorted by main sets, then helper sets, most first, then by name; muscles only helped come last.
   function weekSets(workouts, catalog, day) {
     const start = weekStart(day);
     const end = addDays(start, 7);
@@ -55,23 +56,24 @@
         for (const tag of tags) {
           const entry = muscles.get(tag.key) ?? { key: tag.key, label: tag.label, sets: 0, primarySets: 0, secondarySets: 0, role: 'secondary' };
           if (tag.role === 'primary') { entry.primarySets += working; entry.role = 'primary'; } else entry.secondarySets += working;
-          entry.sets = entry.primarySets * settings.primary + entry.secondarySets * settings.secondary;
+          entry.sets = entry.primarySets;
           muscles.set(tag.key, entry);
         }
       }
     }
-    const list = [...muscles.values()].sort((a, b) => b.sets - a.sets || a.label.localeCompare(b.label));
+    const list = [...muscles.values()].sort((a, b) => b.primarySets - a.primarySets || b.secondarySets - a.secondarySets || a.label.localeCompare(b.label));
     return { start, end, workouts: count, sets, unknown, muscles: list };
   }
 
-  // A weekly total as shown, with the half: 2.5 is "2½", 0.5 is "½". Anything finer (not made by today's counts) gets one decimal.
-  function shown(value) {
-    const whole = Math.floor(value);
-    if (value === whole) return String(whole);
-    if (value - whole === 0.5) return (whole ? String(whole) : '') + '½';
-    return String(Math.round(value * 10) / 10);
+  // A muscle's row in words, whole sets only: { headline, detail }.
+  //   main only:        "6 sets"      and no detail
+  //   main and helper:  "6 sets"      and "4 more as a helper"
+  //   helper only:      "Helper only" and "4 sets as a helper"
+  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  function rowText(muscle) {
+    if (!muscle.primarySets) return { headline: 'Helper only', detail: `${plural(muscle.secondarySets, 'set')} as a helper` };
+    return { headline: plural(muscle.primarySets, 'set'), detail: muscle.secondarySets ? `${muscle.secondarySets} more as a helper` : '' };
   }
-  const setsLabel = value => `${shown(value)} set${value === 1 || value === 0.5 ? '' : 's'}`;
 
   // The weeks of a calendar month (month 1 to 12), Monday to Sunday, cut at the month's edges:
   // [{ start, end }] with end the day after the week's last day in the month.
@@ -157,7 +159,7 @@
   }
 
   const api = {
-    settings, weekStart, addDays, muscleTags, weekSets, shown, setsLabel, monthWeeks, figureRegions, figureMuscles,
+    weekStart, addDays, muscleTags, weekSets, rowText, monthWeeks, figureRegions, figureMuscles,
     programsIn, programLabel, totals,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

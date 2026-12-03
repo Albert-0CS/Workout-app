@@ -143,7 +143,7 @@ test('weeks start on Monday', () => {
   assert.equal(W.weekStart('2026-03-29'), '2026-03-23'); // across a clock change
 });
 
-test('weekly sets: primary counts 1, secondary 0.5, warm-ups none, other weeks none', () => {
+test('weekly sets: whole sets as a main muscle, helper sets beside them and never added, warm-ups none, other weeks none', () => {
   const week = W.weekSets([
     workout('2026-11-30', [ex('rdl', [set(95, 8, { warmup: true }), set(185, 8), set(185, 8), set(185, 7)])]),
     workout('2026-12-02', [ex('bench', [set(135, 8), set(135, 8)]), ex('dip', [set(0, 10)])]),
@@ -156,15 +156,12 @@ test('weekly sets: primary counts 1, secondary 0.5, warm-ups none, other weeks n
   assert.equal(week.sets, 6);
   const by = Object.fromEntries(week.muscles.map(m => [m.label, [m.sets, m.primarySets, m.secondarySets, m.role]]));
   assert.deepEqual(by, {
-    Hamstrings: [3, 3, 0, 'primary'], Glutes: [1.5, 0, 3, 'secondary'], 'Lower Back': [1.5, 0, 3, 'secondary'],
-    Chest: [2.5, 2, 1, 'primary'], 'Front Delts': [1, 0, 2, 'secondary'], Triceps: [2, 1, 2, 'primary'],
+    Hamstrings: [3, 3, 0, 'primary'], Glutes: [0, 0, 3, 'secondary'], 'Lower Back': [0, 0, 3, 'secondary'],
+    Chest: [2, 2, 1, 'primary'], 'Front Delts': [0, 0, 2, 'secondary'], Triceps: [1, 1, 2, 'primary'],
   });
-  // Most sets first, then by name.
+  // Most main sets first, then most helper sets, then by name: muscles that only helped come last.
   assert.deepEqual(week.muscles.map(m => m.label), ['Hamstrings', 'Chest', 'Triceps', 'Glutes', 'Lower Back', 'Front Delts']);
-  assert.equal(W.shown(1.5), '1½');
-  assert.equal(W.shown(2.5), '2½');
-  assert.equal(W.shown(2), '2');
-  assert.equal(W.shown(0.5), '½');
+  for (const muscle of week.muscles) assert.ok(Number.isInteger(muscle.sets), 'no half sets: ' + muscle.label);
 });
 
 test('weekly sets: an exercise the library does not list is counted apart', () => {
@@ -293,13 +290,16 @@ test('two programs of one name are told apart by first date, then by number', ()
   assert.deepEqual(programs.map(p => W.programLabel(p, programs, iso => iso)), ['Same, from 2026-11-02 (1)', 'Same, from 2026-11-02 (2)', 'Same, from 2026-11-09', 'Other']);
 });
 
-test('halves are shown, not rounded', () => {
-  assert.equal(W.setsLabel(2.5), '2½ sets');
-  assert.equal(W.setsLabel(0.5), '½ set');
-  assert.equal(W.setsLabel(1), '1 set');
-  assert.equal(W.setsLabel(1.5), '1½ sets');
-  assert.equal(W.setsLabel(3), '3 sets');
-  assert.equal(W.setsLabel(0.75), '0.8 sets');
+test('a row in words, whole sets only: main only, main and helper, helper only', () => {
+  const row = (primarySets, secondarySets) => W.rowText({ primarySets, secondarySets, sets: primarySets });
+  assert.deepEqual(row(6, 0), { headline: '6 sets', detail: '' });
+  assert.deepEqual(row(1, 0), { headline: '1 set', detail: '' });
+  assert.deepEqual(row(6, 4), { headline: '6 sets', detail: '4 more as a helper' });
+  assert.deepEqual(row(1, 1), { headline: '1 set', detail: '1 more as a helper' });
+  assert.deepEqual(row(0, 4), { headline: 'Helper only', detail: '4 sets as a helper' });
+  assert.deepEqual(row(0, 1), { headline: 'Helper only', detail: '1 set as a helper' });
+  for (const text of [row(3, 1), row(0, 1)].flatMap(r => [r.headline, r.detail])) assert.ok(!/½|\.5/.test(text), text);
+  assert.ok(!/½|0\.5/.test(fs.readFileSync(path.join(root, 'history.html'), 'utf8')), 'the page note has no half sets');
 });
 
 test('a muscle tagged twice on one exercise counts once, as its main role', () => {
@@ -329,4 +329,4 @@ for (const [name, run] of tests) {
   try { run(); } catch (error) { failed++; console.error(`FAIL: ${name}\n  ${error.message}`); }
 }
 if (failed) { console.error(`${failed} of ${tests.length} history tests failed.`); process.exitCode = 1; }
-else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months, stats for one split, assisted, typos).`);
+else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months, stats for one split, assisted, typos, whole sets).`);
