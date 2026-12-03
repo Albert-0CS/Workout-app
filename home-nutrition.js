@@ -99,5 +99,7 @@
   // Back from the Food tab through the back/forward cache, back in the foreground, or a new day.
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  // A restore on Home (home-data.js) changes the data: read again.
+  window.addEventListener('workout-data-changed', refresh);
   setInterval(() => { if (D.dayKey() !== shownDay) refresh(); }, 30000);
 })();

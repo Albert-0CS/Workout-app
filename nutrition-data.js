@@ -1,5 +1,5 @@
 // Nutrition: the arithmetic and the checks behind the Food tab.
-// Spec: the Nutrition notes in the vault one level up (Vision Board/2 Roadmap/Nutrition), decisions D1 to D33.
+// Spec: the Nutrition notes in the vault one level up (Vision Board/2 Roadmap/Nutrition), decisions D1 to D39.
 // Plain data and arithmetic. It reads no storage, touches no page and changes nothing it is given.
 // Tests: node tools/test-nutrition.cjs
 (function (root) {
@@ -18,10 +18,15 @@
     perServing: { kcal: 5000, grams: 500 },
     servingSize: 5000,         // the largest named serving, in g or ml
     quick: { kcal: 10000, grams: 1000 },
+    mealItems: 100,            // the most items one meal holds
+    backupRemindDays: 14,      // Home's backup reminder, as for workouts
     // "These numbers don't add up": kcal and 4P + 4C + 9F differ by more than both of these.
     mismatchShare: 0.2,
     mismatchKcal: 30,
   };
+
+  // The largest totals one entry can have: the most servings of the largest per-serving food.
+  const limits = { entryKcal: settings.perServing.kcal * settings.mostServings, entryGrams: settings.perServing.grams * settings.mostServings };
 
   const slots = ['breakfast', 'lunch', 'dinner', 'snacks'];
   const slotNames = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' };
@@ -117,12 +122,14 @@
   function totalsFor(per, amount, unit) {
     const times = factor(per, amount, unit);
     if (times === null) return null;
-    return {
+    const totals = {
       kcal: round0(per.nutrients.kcal * times),
       protein: round1(per.nutrients.protein * times),
       carbs: round1(per.nutrients.carbs * times),
       fat: round1(per.nutrients.fat * times),
     };
+    // Numbers too large to be real (or not numbers at all) are never written: no Infinity or NaN in a record.
+    return Object.values(totals).every(value => Number.isFinite(value) && value <= limits.entryKcal) ? totals : null;
   }
 
   // Day and slot totals are sums of the stored, rounded values, so the rows add up to what is shown.
@@ -154,7 +161,7 @@
     // as "1 pot" later (it goes with per.servingSize).
     const serving = food.servings?.[servingIndex];
     return {
-      id, v: 1, day, slot, kind: 'food', foodId: food.id, mealId: null, mealRun: null,
+      id, v: 1, day, slot, kind: 'food', foodId: food.id, mealId: null, mealRun: null, mealName: null,
       name: food.name, amount, unit, servingLabel: serving ? serving.label : null,
       per, ...totals, createdAt: now, updatedAt: now,
     };
@@ -162,7 +169,7 @@
 
   function makeQuickEntry({ values, day, slot, id, now }) {
     return {
-      id, v: 1, day, slot, kind: 'quick', foodId: null, mealId: null, mealRun: null,
+      id, v: 1, day, slot, kind: 'quick', foodId: null, mealId: null, mealRun: null, mealName: null,
       name: values.name, amount: null, unit: null, servingLabel: null, per: null,
       kcal: values.kcal, protein: values.protein, carbs: values.carbs, fat: values.fat, createdAt: now, updatedAt: now,
     };
@@ -332,6 +339,83 @@
     return { value: round1(value) };
   }
 
+  // ---------- saved meals (2b, second commit) ----------
+  // A meal is a named list of items. Each item keeps its own copy of the numbers it was made with (per, and its
+  // rounded totals, D8), so a meal still works if a food in it is edited or deleted. Logging a meal gives every item
+  // its own entry with the same copy, sharing one mealRun id, so one item can still be changed or removed that day.
+  const copyPer = per => (per ? { base: per.base, nutrients: { ...per.nutrients }, servingSize: per.servingSize ?? null } : null);
+  const mealItemFromEntry = entry => ({
+    foodId: entry.foodId ?? null, name: entry.name, amount: entry.per ? entry.amount : null, unit: entry.per ? entry.unit : null,
+    servingLabel: entry.servingLabel ?? null, per: copyPer(entry.per), kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat,
+  });
+  function mealItemFromFood(food, amount, unit, servingIndex = 0) {
+    const entry = makeEntry({ food, amount, unit, servingIndex, day: '2000-01-01', slot: 'snacks', id: 'item', now: '' });
+    return entry ? mealItemFromEntry(entry) : null;
+  }
+  function readMealName(text) {
+    const name = tidy(text);
+    if (!name) return { error: 'Give the meal a name.' };
+    if (name.length > settings.nameLength) return { error: `Keep the name under ${settings.nameLength} characters.` };
+    return { value: name };
+  }
+  // The meal form: a name and 1 to 100 items. Gives { ok, errors: { name, items }, name }.
+  function readMeal({ name, items }) {
+    const errors = {};
+    const named = readMealName(name);
+    if (named.error) errors.name = named.error;
+    if (!items.length) errors.items = 'Add at least one item.';
+    else if (items.length > settings.mealItems) errors.items = `A meal can hold up to ${settings.mealItems} items.`;
+    return { ok: !Object.keys(errors).length, errors, name: named.value ?? null };
+  }
+  // A new meal, or an edited one when before is the meal as it was (its creation, use and id are kept).
+  const makeMeal = ({ id, name, items, now, before = null }) => ({
+    id: before?.id ?? id, v: 1, name, items: items.map(item => ({ ...item, per: copyPer(item.per) })),
+    createdAt: before?.createdAt ?? now, updatedAt: now, lastUsedAt: before?.lastUsedAt ?? null, useCount: before?.useCount ?? 0,
+  });
+  const usedMeal = (meal, now) => ({ ...meal, lastUsedAt: now, useCount: (meal.useCount || 0) + 1 });
+  // A millisecond apart, so the items keep the meal's order in the slot.
+  const later = (now, step) => new Date(Date.parse(now) + step).toISOString();
+  function mealEntries(meal, { day, slot, now, makeId }) {
+    const run = makeId();
+    return meal.items.map((item, index) => ({
+      id: makeId(), v: 1, day, slot, kind: item.per ? 'food' : 'quick', foodId: item.foodId ?? null, mealId: meal.id, mealRun: run, mealName: meal.name,
+      name: item.name, amount: item.per ? item.amount : null, unit: item.per ? item.unit : null, servingLabel: item.servingLabel ?? null,
+      per: copyPer(item.per), kcal: item.kcal, protein: item.protein, carbs: item.carbs, fat: item.fat,
+      createdAt: later(now, index), updatedAt: later(now, index),
+    }));
+  }
+  const mealTotals = meal => sumTotals(meal.items);
+  const itemsText = count => `${count} ${count === 1 ? 'item' : 'items'}`;
+  function mealLine(meal) {
+    const total = mealTotals(meal);
+    return `${itemsText(meal.items.length)} · ${fmtInt(total.kcal)} kcal · ${fmtGrams(total.protein)} g protein`;
+  }
+
+  // Copy yesterday: every entry of a slot, as new entries on another day. Each keeps its own numbers; items logged
+  // together as a meal stay together under a new mealRun of their own.
+  function copyEntries(entries, { day, now, makeId }) {
+    const runs = new Map();
+    return [...entries].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map((entry, index) => {
+      if (entry.mealRun && !runs.has(entry.mealRun)) runs.set(entry.mealRun, makeId());
+      return { ...entry, id: makeId(), day, mealRun: entry.mealRun ? runs.get(entry.mealRun) : null, per: copyPer(entry.per),
+        createdAt: later(now, index), updatedAt: later(now, index) };
+    });
+  }
+
+  // A slot's entries in the order logged, with a meal's items kept together: [{ run, mealId, entries }] where run is
+  // null for an entry logged on its own.
+  function slotGroups(entries) {
+    const groups = [];
+    const byRun = new Map();
+    for (const entry of entries) {
+      if (entry.mealRun && byRun.has(entry.mealRun)) { byRun.get(entry.mealRun).entries.push(entry); continue; }
+      const group = { run: entry.mealRun ?? null, mealId: entry.mealId ?? null, entries: [entry] };
+      if (entry.mealRun) byRun.set(entry.mealRun, group);
+      groups.push(group);
+    }
+    return groups;
+  }
+
   // ---------- targets on screen (2c fills them; the bars are ready) ----------
   // How much of a target is eaten. Going over is shown full and in a neutral colour (D25).
   function progress(eaten, goal, whole) {
@@ -393,6 +477,7 @@
   function checkEntry(entry) {
     if (!entry || typeof entry !== 'object' || !isText(entry.id, 200) || !isDay(entry.day) || !slots.includes(entry.slot)) return false;
     if (!isText(entry.name) || !['food', 'quick'].includes(entry.kind) || !['kcal', ...macros].every(key => isAmount(entry[key]))) return false;
+    if (![entry.servingLabel, entry.mealName].every(label => label === null || label === undefined || isText(label))) return false;
     if (entry.kind === 'quick') return true;
     return Boolean(isAmount(entry.amount) && entry.amount > 0 && entry.per && bases.includes(entry.per.base) && isNutrients(entry.per.nutrients) &&
       factor(entry.per, entry.amount, entry.unit) !== null);
@@ -400,6 +485,139 @@
   // A record written by an older version of this code is brought up to date in memory (the v field).
   // Every record is still v1.
   const upgrade = record => record;
+
+  function checkMeal(meal) {
+    if (!meal || typeof meal !== 'object' || !isText(meal.id, 200) || !isText(meal.name) || !Array.isArray(meal.items)) return false;
+    if (!meal.items.length || meal.items.length > settings.mealItems) return false;
+    // A food item needs what checkEntry needs of the entry it logs: an amount above 0 that fits its numbers.
+    return meal.items.every(item => item && typeof item === 'object' && isText(item.name) && ['kcal', ...macros].every(key => isAmount(item[key])) &&
+      (item.servingLabel === null || item.servingLabel === undefined || isText(item.servingLabel)) &&
+      (item.per === null || (item.per && isAmount(item.amount) && item.amount > 0 && bases.includes(item.per.base) && isNutrients(item.per.nutrients) &&
+        factor(item.per, item.amount, item.unit) !== null)));
+  }
+
+  // ---------- backup (D10, D31) ----------
+  // The nutrition part of a backup file: { foods, meals, entries, targets, measurements, settings: { profile, goal },
+  // deleted: [{ store, id, at }] }. Photos are not in it (2d exports them on their own).
+  const idPattern = /^[A-Za-z0-9._:-]{1,200}$/;
+  const isId = id => typeof id === 'string' && idPattern.test(id);
+  const tombstoneStores = ['foods', 'meals', 'entries', 'photos'];
+  const plainValues = value => value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.values(value).every(item => item === null || ['string', 'number', 'boolean'].includes(typeof item)) &&
+    Object.values(value).every(item => typeof item !== 'string' || item.length <= 200) &&
+    Object.values(value).every(item => typeof item !== 'number' || Number.isFinite(item));
+  const isTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+  const maybeId = id => id === null || id === undefined || isId(id);
+  // A food's numbers within what the new food form allows; an entry's or a meal item's totals within what the
+  // largest amount of the largest food could give (so nothing the app can make is ever refused).
+  const nutrientsWithin = (n, base) => {
+    const most = base === 'serving' ? settings.perServing : settings.per100;
+    return n.kcal <= most.kcal && macros.every(key => n[key] <= most.grams);
+  };
+  const totalsWithin = record => record.kcal <= limits.entryKcal && macros.every(key => record[key] <= limits.entryGrams);
+  const amountWithin = (amount, unit) => amount === null || amount === undefined || amount <= (unit === 'serving' ? settings.mostServings : settings.mostGrams);
+  const perWithin = per => !per || (nutrientsWithin(per.nutrients, per.base) && (per.servingSize === null || per.servingSize === undefined || per.servingSize <= settings.servingSize));
+  const checks = {
+    foods: food => food?.v === 1 && isId(food.id) && checkFood(food) && (food.brand === null || food.brand === undefined || isText(food.brand)) &&
+      (food.barcode === null || food.barcode === undefined || /^\d{13}$/.test(food.barcode)) && nutrientsWithin(food.nutrients, food.base) &&
+      food.servings.every(serving => serving.size === null || serving.size <= settings.servingSize),
+    meals: meal => meal?.v === 1 && isId(meal.id) && checkMeal(meal) &&
+      meal.items.every(item => maybeId(item.foodId) && totalsWithin(item) && amountWithin(item.amount, item.unit) && perWithin(item.per)),
+    entries: entry => entry?.v === 1 && isId(entry.id) && checkEntry(entry) && [entry.foodId, entry.mealId, entry.mealRun].every(maybeId) &&
+      totalsWithin(entry) && amountWithin(entry.amount, entry.unit) && perWithin(entry.per) && (entry.createdAt === undefined || isTime(entry.createdAt)),
+    targets: target => target?.v === 1 && isDay(target.from) && ['kcal', ...macros].every(key => isAmount(target[key])) &&
+      target.kcal <= settings.quick.kcal && macros.every(key => target[key] <= settings.quick.grams),
+    measurements: m => m?.v === 1 && isDay(m.day) && isText(m.site, 40) && /^[a-z-]{1,40}$/.test(m.site) && m.id === `${m.day}:${m.site}` &&
+      isAmount(m.value) && m.value > 0 && m.value <= 1000 && ['cm', 'in'].includes(m.unit),
+  };
+  const keyOf = { foods: r => r.id, meals: r => r.id, entries: r => r.id, targets: r => r.from, measurements: r => r.id };
+
+  // Checks every record of a file's nutrition part. A bad record is left out and counted, never thrown (D31); a
+  // record that appears twice is kept once. Gives { data, skipped: { per part }, total }.
+  function readNutrition(raw) {
+    const data = { foods: [], meals: [], entries: [], targets: [], measurements: [], settings: { profile: null, goal: null }, deleted: [] };
+    const skipped = { foods: 0, meals: 0, entries: 0, targets: 0, measurements: 0, settings: 0, deleted: 0 };
+    const part = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    for (const store of Object.keys(checks)) {
+      const list = part[store];
+      if (list === undefined || list === null) continue;
+      if (!Array.isArray(list)) { skipped[store]++; continue; }
+      const kept = new Map();
+      for (const record of list) {
+        if (!checks[store](record)) { skipped[store]++; continue; }
+        if (!kept.has(keyOf[store](record))) kept.set(keyOf[store](record), JSON.parse(JSON.stringify(record)));
+      }
+      data[store] = [...kept.values()];
+    }
+    const settingsPart = part.settings && typeof part.settings === 'object' && !Array.isArray(part.settings) ? part.settings : {};
+    for (const key of ['profile', 'goal']) {
+      const value = settingsPart[key];
+      if (value === undefined || value === null) continue;
+      if (plainValues(value)) data.settings[key] = { ...value };
+      else skipped.settings++;
+    }
+    if (Array.isArray(part.deleted)) {
+      const latest = new Map();
+      for (const stone of part.deleted) {
+        if (!stone || !tombstoneStores.includes(stone.store) || !isId(stone.id) || !isTime(stone.at)) { skipped.deleted++; continue; }
+        const key = `${stone.store}\n${stone.id}`;
+        if (!latest.has(key) || latest.get(key).at < stone.at) latest.set(key, { store: stone.store, id: stone.id, at: stone.at });
+      }
+      data.deleted = [...latest.values()];
+    } else if (part.deleted !== undefined && part.deleted !== null) skipped.deleted++;
+    return { data, skipped, total: Object.values(skipped).reduce((sum, n) => sum + n, 0) };
+  }
+
+  // What restoring a file's nutrition part adds to this browser. Add-only: a record is added when its key is not here
+  // and (for foods, meals and entries) neither side has a tombstone for it. Targets and measurements have natural
+  // keys and no tombstones (D9), so a measurement deleted and entered again is never blocked. The file's tombstones
+  // this browser lacks are added, except one for a record that is live here (changed in review 2026-12-03): the
+  // live record wins, here and in the next backup. Settings are taken only when this browser has none. Restoring the same file twice
+  // adds nothing the second time.
+  // here: { foods, meals, entries, measurements: [ids], targets: [from days], deleted: [{ store, id, at }],
+  //         settings: { profile, goal } (true when set here) }. file: readNutrition(...).data.
+  function mergePlan(here, file) {
+    const tomb = stone => `${stone.store}\n${stone.id}`;
+    const gone = new Set([...(here.deleted ?? []), ...file.deleted].map(tomb));
+    const plan = { foods: [], meals: [], entries: [], targets: [], measurements: [], deleted: [], settings: {}, blocked: { foods: 0, meals: 0, entries: 0 } };
+    for (const store of ['foods', 'meals', 'entries']) {
+      const have = new Set(here[store] ?? []);
+      for (const record of file[store]) {
+        if (have.has(record.id)) continue;
+        if (gone.has(`${store}\n${record.id}`)) { plan.blocked[store]++; continue; }
+        plan[store].push(record);
+      }
+    }
+    for (const store of ['targets', 'measurements']) {
+      const have = new Set(here[store] ?? []);
+      plan[store] = file[store].filter(record => !have.has(keyOf[store](record)));
+    }
+    const stonesHere = new Set((here.deleted ?? []).map(tomb));
+    const live = new Set(['foods', 'meals', 'entries'].flatMap(store => (here[store] ?? []).map(id => `${store}\n${id}`)));
+    plan.deleted = file.deleted.filter(stone => !stonesHere.has(tomb(stone)) && !live.has(tomb(stone)));
+    for (const key of ['profile', 'goal']) if (!here.settings?.[key] && file.settings[key]) plan.settings[key] = file.settings[key];
+    plan.counts = { foods: plan.foods.length, meals: plan.meals.length, entries: plan.entries.length, targets: plan.targets.length,
+      measurements: plan.measurements.length, settings: Object.keys(plan.settings).length, deleted: plan.deleted.length };
+    plan.counts.blocked = plan.blocked.foods + plan.blocked.meals + plan.blocked.entries;
+    plan.adds = Object.entries(plan.counts).some(([key, n]) => key !== 'deleted' && key !== 'blocked' && n > 0);
+    return plan;
+  }
+
+  // ---------- Home's backup reminder (ruled in review 2026-12-03) ----------
+  // Whether the food log has changed since the last backup made here; Home joins it with the workouts' own reminder
+  // (workoutStorage.backupReminder). Pure. part: the food part as nutritionStorage.exportNutrition gives it.
+  // Gives null, { reason: 'never' } (no backup on record, and a food, meal or entry saved), or { reason: 'old', days }
+  // (the last backup is more than 14 days old, and a food, meal or entry was saved or a record deleted after it).
+  function foodBackupDue({ lastExport = null, part = null, now = new Date() } = {}) {
+    if (!part) return null;
+    const records = [...(part.foods ?? []), ...(part.meals ?? []), ...(part.entries ?? [])];
+    const exported = typeof lastExport === 'string' ? Date.parse(lastExport) : NaN;
+    if (!Number.isFinite(exported)) return records.length ? { reason: 'never' } : null;
+    const age = now.getTime() - exported;
+    if (age <= settings.backupRemindDays * 864e5) return null;
+    const times = [...records.map(record => record.updatedAt ?? record.createdAt), ...(part.deleted ?? []).map(stone => stone.at)];
+    return times.some(at => Date.parse(at) > exported) ? { reason: 'old', days: Math.floor(age / 864e5) } : null;
+  }
 
   const api = {
     settings, slots, slotNames, bases,
@@ -410,7 +628,9 @@
     fmtInt, fmtGrams, fmtCount,
     foodOrder, searchFoods, startAmount, usedFood, stepServings,
     readFood, readQuick, readAmount, progress, daySummary,
-    tombstonesToDrop, checkFood, checkEntry, upgrade,
+    tombstonesToDrop, checkFood, checkEntry, checkMeal, upgrade,
+    mealItemFromEntry, mealItemFromFood, readMealName, makeMeal, usedMeal, mealEntries, mealTotals, mealLine, itemsText, copyEntries, slotGroups,
+    readNutrition, mergePlan, readMeal, foodBackupDue,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;

@@ -1,4 +1,4 @@
-// The Food tab: the day screen, the add sheet, the amount step, quick add and My foods.
+// The Food tab: the day screen, the add sheet, the amount step, quick add, My foods, saved meals and Copy yesterday.
 // Spec: "Nutrition - Day Log" and "Nutrition - Food Entry" in the vault one level up.
 // Every name, brand and typed text is put on screen with textContent, never parsed as markup (D31).
 (() => {
@@ -30,7 +30,8 @@
   const { fmtInt, fmtGrams } = D;
 
   // ---------- state ----------
-  const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], foods: [], target: null };
+  // yesterday: the day before the shown day's entries, for Copy yesterday.
+  const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null };
   const day = $('[data-day]');
   const dock = $('[data-dock]');
   const message = $('[data-message]');
@@ -103,9 +104,10 @@
     const shown = state.shown;
     renderDate();
     try {
-      const [entries, latest, target, foods] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods()]);
+      const [entries, latest, target, foods, meals, yesterday] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
+        S.allMeals(), S.entriesForDay(D.addDays(shown, -1), { count: false })]);
       if (ticket !== loadCount) return;
-      Object.assign(state, { entries, latest, target, foods });
+      Object.assign(state, { entries, latest, target, foods, meals, yesterday, loaded: shown });
       render();
       // Records that failed their check are left out (D31); say so quietly rather than lose them silently.
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
@@ -203,18 +205,79 @@
     h('span', { class: 'row-nums' }, h('span', { text: `${fmtInt(entry.kcal)} kcal` }), h('small', { text: `${fmtGrams(entry.protein)} g protein` }))));
   }
 
+  // A meal's items, logged together, sit under the meal's name with one Remove meal action (Food Entry note).
+  const mealName = group => group.entries[0].mealName ?? state.meals.find(meal => meal.id === group.mealId)?.name ?? 'Meal';
+  function mealGroup(group) {
+    const total = D.sumTotals(group.entries);
+    const name = mealName(group);
+    return h('li', { class: 'meal-run', 'data-meal-run': group.run },
+      h('div', { class: 'meal-run-head' },
+        h('p', {}, h('span', { class: 'meal-run-name', text: name }), h('span', { class: 'meal-run-sub', text: ` · ${D.itemsText(group.entries.length)} · ${fmtInt(total.kcal)} kcal` })),
+        h('button', { class: 'button button-link', type: 'button', text: 'Remove meal', 'aria-label': `Remove ${name}, ${D.itemsText(group.entries.length)}`, 'data-remove-meal': group.run,
+          onclick: () => removeRun(group.entries, name) })),
+      h('ul', { class: 'entries' }, group.entries.map(entryRow)));
+  }
+
   function renderSlots() {
     const grouped = D.bySlot(state.entries);
+    const before = D.bySlot(state.yesterday);
     put($('[data-slots]'), D.slots.map(slot => {
       const list = grouped[slot];
       const total = D.sumTotals(list);
+      const earlier = before[slot];
+      const name = D.slotNames[slot];
       return h('section', { class: 'slot', 'aria-labelledby': `slot-${slot}`, 'data-slot': slot },
-        h('div', { class: 'slot-head' }, h('h2', { id: `slot-${slot}`, text: D.slotNames[slot] }),
+        h('div', { class: 'slot-head' }, h('h2', { id: `slot-${slot}`, text: name }),
           list.length ? h('span', { class: 'slot-kcal', text: `${fmtInt(total.kcal)} kcal`, 'data-slot-kcal': total.kcal }) : null),
-        list.length ? h('ul', { class: 'entries' }, list.map(entryRow)) : null,
+        list.length ? h('ul', { class: 'entries' }, D.slotGroups(list).map(group => (group.run ? mealGroup(group) : entryRow(group.entries[0])))) : null,
         h('div', { class: 'slot-actions' },
-          h('button', { class: 'button button-link', type: 'button', text: '+ Add', 'aria-label': `Add to ${D.slotNames[slot]}`, onclick: () => openAdd(slot) })));
+          h('button', { class: 'button button-link', type: 'button', text: '+ Add', 'aria-label': `Add to ${name}`, onclick: () => openAdd(slot) }),
+          // An empty slot offers yesterday's, when the day before had something there.
+          !list.length && earlier.length ? h('button', { class: 'button button-link', type: 'button', 'data-copy-yesterday': slot,
+            text: `Copy yesterday (${fmtInt(D.sumTotals(earlier).kcal)} kcal)`, 'aria-label': `Copy yesterday's ${name.toLowerCase()}: ${D.itemsText(earlier.length)}`,
+            onclick: () => copyYesterday(slot) }) : null,
+          list.length ? h('button', { class: 'button button-link', type: 'button', 'data-save-meal': slot, text: 'Save as meal', 'aria-label': `Save ${name} as a meal`,
+            onclick: () => { begin(); showMealForm(null, null, { name: '', items: list.map(D.mealItemFromEntry) }); } }) : null));
     }));
+  }
+
+  // Removes several entries (a logged meal) in one transaction, with one Undo for all of them.
+  const removeRun = (entries, name) => once(() => removeEntries(entries, name));
+  async function removeEntries(entries, name) {
+    let records;
+    try {
+      records = await S.deleteEntries(entries.map(entry => entry.id));
+    } catch (error) {
+      console.warn(error);
+      saveFailed();
+      return;
+    }
+    await load();
+    if (records.length) toast(`Removed ${name}.`, async () => { await S.restoreEntries(records); await load(); });
+  }
+
+  // Copy yesterday: every entry of yesterday's slot, as new entries in the shown day's slot. Undo removes the copy.
+  // Through the same one-write-at-a-time guard as Log, and only when the day on screen is the day loaded: after
+  // Previous, or a new date, the old screen's button never copies onto another day.
+  const copyYesterday = slot => once(() => copySlot(slot));
+  async function copySlot(slot) {
+    if (state.loaded !== state.shown) return;
+    const day = state.loaded;
+    const source = D.bySlot(state.yesterday)[slot];
+    if (!source.length || D.bySlot(state.entries)[slot].length) return;
+    const copies = D.copyEntries(source, { day, now: nowIso(), makeId: newId });
+    try {
+      await S.addEntries(copies);
+    } catch (error) {
+      console.warn(error);
+      saveFailed();
+      return;
+    }
+    await load();
+    toast(`Copied yesterday's ${D.slotNames[slot].toLowerCase()}: ${D.itemsText(copies.length)}.`, async () => {
+      await S.deleteEntries(copies.map(entry => entry.id));
+      await load();
+    });
   }
 
   function render() {
@@ -386,13 +449,19 @@
   function showMain() {
     const list = h('ul', { class: 'picks', 'data-picks': true });
     const title = h('p', { class: 'list-title' });
-    const search = h('input', { class: 'search-input', type: 'search', placeholder: 'Search your foods', 'aria-label': 'Search your foods', autocomplete: 'off', enterkeyhint: 'search', value: query, 'data-search': true });
+    const search = h('input', { class: 'search-input', type: 'search', placeholder: 'Search your foods and meals', 'aria-label': 'Search your foods and meals', autocomplete: 'off', enterkeyhint: 'search', value: query, 'data-search': true });
     const fill = () => {
       query = search.value;
       const words = query.trim();
       const found = D.searchFoods(state.foods, words, Date.now());
-      title.textContent = words ? 'Your foods' : 'Recent and frequent';
-      title.hidden = !state.foods.length;
+      // Typing also finds your saved meals, listed first; a tap logs the meal (with Undo).
+      const meals = words ? D.searchFoods(state.meals, words, Date.now()) : [];
+      title.textContent = words ? 'Your foods and meals' : 'Recent and frequent';
+      title.hidden = !state.foods.length && !meals.length;
+      if (meals.length) {
+        put(list, meals.slice(0, 10).map(meal => mealPick(meal, 'log')), found.slice(0, 50).map(foodPick));
+        return;
+      }
       if (!state.foods.length) {
         put(list, h('li', { class: 'empty-state', 'data-first-use': true },
           h('span', { text: 'No foods yet. Add one you eat often, or use Quick add for plain numbers.' }),
@@ -408,7 +477,7 @@
     search.addEventListener('input', fill);
     const way = (glyph, label, run) => h('button', { class: 'button way', type: 'button', 'data-way': label, onclick: run }, icon(glyph), h('span', { text: label }));
     show(top('Add food'), slotChoice(() => addSlot, slot => { addSlot = slot; }), search,
-      h('div', { class: 'ways' }, way('lightning', 'Quick add', showQuick), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
+      h('div', { class: 'ways' }, way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
       title, list);
     fill();
   }
@@ -571,7 +640,8 @@
       const now = controls.read();
       if (now.error) { controls.focusGrams(); return; }
       const updated = D.reamount(entry, now.amount, now.unit, nowIso());
-      if (updated) await store({ ...updated, slot });
+      if (!updated) { toast('That amount gives numbers too large to save.'); return; }
+      await store({ ...updated, slot });
     };
     const controls = amountControls({ base: entry.per.base, servings, per: () => entry.per, start: { amount: entry.amount, unit: entry.unit, servingIndex: 0 }, onSubmit: () => once(save) });
     show(top(entry.name), choice, controls.nodes,
@@ -690,8 +760,156 @@
         : h('p', { class: 'empty-state', 'data-my-foods': true, text: 'No foods yet. Foods you add are kept here, on this phone, and work offline.' }));
   }
 
+  // ---------- saved meals (2b, second commit) ----------
+  // mode 'log': from the add sheet, a tap logs the meal into the chosen slot. mode 'manage': from the page menu, a tap
+  // opens the meal to edit or delete.
+  function mealPick(meal, mode = 'log') {
+    const logging = mode === 'log';
+    return h('li', {}, h('button', { class: 'row', type: 'button', 'data-meal': meal.id,
+      'aria-label': `${meal.name}, ${D.mealLine(meal)}. ${logging ? 'Log it' : 'Edit'}`,
+      onclick: () => (logging ? once(() => logMeal(meal)) : showMealForm(meal, () => showMeals('manage'))) },
+    h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: meal.name }), h('span', { class: 'row-sub', text: `Meal · ${D.mealLine(meal)}` })),
+    logging ? h('span', { class: 'pick-plus', 'aria-hidden': 'true' }, icon('plus')) : h('span', { class: 'row-go', 'aria-hidden': 'true', text: '›' })));
+  }
+
+  // One tap logs every item as its own entry in the chosen slot (D8 copies), with one Undo for the whole meal.
+  async function logMeal(meal) {
+    const now = nowIso();
+    const entries = D.mealEntries(meal, { day: sheetDay, slot: addSlot, now, makeId: newId });
+    try {
+      await S.addEntries(entries, D.usedMeal(meal, now));
+    } catch (error) {
+      console.warn(error);
+      saveFailed();
+      return;
+    }
+    sheet.close();
+    await load();
+    toast(`Logged ${meal.name} in ${D.slotNames[addSlot]}.`, async () => {
+      await S.deleteEntries(entries.map(entry => entry.id));
+      await load();
+    });
+  }
+
+  function showMeals(mode) {
+    const meals = D.foodOrder(state.meals, Date.now());
+    const back = mode === 'log' ? showMain : null;
+    show(top('Meals', back),
+      mode === 'log' ? slotChoice(() => addSlot, slot => { addSlot = slot; }) : null,
+      h('button', { class: 'button', type: 'button', text: '+ New meal', 'data-new-meal': true, onclick: () => showMealForm(null, () => showMeals(mode)) }),
+      meals.length
+        ? h('ul', { class: 'picks', 'data-meals': true }, meals.map(meal => mealPick(meal, mode)))
+        : h('p', { class: 'empty-state', 'data-meals': true, text: 'No meals yet. Save a slot as a meal from the day screen (Save as meal), or build one here from your foods.' }),
+      mode === 'log' && meals.length ? h('p', { class: 'note', text: 'A tap logs the whole meal. Each item gets its own entry, so you can still change one.' }) : null);
+  }
+
+  // Making or editing a meal: its name and items. An item comes from a slot (Save as meal) or from your foods with an
+  // amount. back: the view to return to; null when it was opened from a slot (the sheet then closes when saved).
+  // draft carries the typing between the form and the food picker.
+  function showMealForm(meal, back, draft = null) {
+    const editing = Boolean(meal);
+    const work = draft ?? { name: meal?.name ?? '', items: meal ? meal.items.map(item => ({ ...item })) : [] };
+    const id = work.id ?? (work.id = meal?.id ?? newId());
+    const errors = work.errors ?? {};
+    work.errors = null;
+    // A draft that differs from the saved meal holds the sheet open (backdrop and Escape), even after Back from the
+    // food picker, which clears the typing flag of the view it leaves.
+    if (work.name !== (meal?.name ?? '') || JSON.stringify(work.items) !== JSON.stringify(meal?.items ?? [])) dirty = true;
+    const nameInput = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Usual breakfast', value: work.name, maxlength: D.settings.nameLength, 'data-meal-name': true });
+    nameInput.addEventListener('input', () => { work.name = nameInput.value; });
+    const total = D.sumTotals(work.items);
+    const save = async () => {
+      const read = D.readMeal(work);
+      if (!read.ok) {
+        work.errors = read.errors;
+        return showMealForm(meal, back, work);
+      }
+      const saved = D.makeMeal({ id, name: read.name, items: work.items, now: nowIso(), before: meal });
+      try {
+        await S.putMeal(saved);
+        state.meals = await S.allMeals();
+        renderSlots();
+      } catch (failure) {
+        console.warn(failure);
+        saveFailed();
+        return;
+      }
+      dirty = false;
+      if (back) {
+        back();
+        toast(`Saved ${saved.name}.`);
+      } else {
+        sheet.close();
+        toast(`Saved the meal ${saved.name}. Find it under Meals when you add food.`);
+      }
+    };
+    const remove = async () => {
+      let record;
+      try {
+        record = await S.deleteMeal(meal.id);
+        state.meals = await S.allMeals();
+        renderSlots();
+      } catch (failure) {
+        console.warn(failure);
+        saveFailed();
+        return;
+      }
+      dirty = false;
+      (back ?? (() => showMeals('manage')))();
+      if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreMeal(record); state.meals = await S.allMeals();
+        renderSlots(); if (sheet.open && body.querySelector('[data-meals]')) showMeals('manage'); });
+    };
+    show(top(editing ? 'Edit meal' : 'New meal', back),
+      field('Meal name', nameInput, errors.name),
+      h('p', { class: 'list-title', text: work.items.length ? `${D.itemsText(work.items.length)} · ${fmtInt(total.kcal)} kcal · ${fmtGrams(total.protein)} g protein` : 'No items yet' }),
+      work.items.length ? h('ul', { class: 'picks', 'data-meal-items': true }, work.items.map((item, index) => h('li', { class: 'meal-item' },
+        h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: item.name }),
+          h('span', { class: 'row-sub', text: `${D.amountText({ ...item, kind: item.per ? 'food' : 'quick' })} · ${fmtInt(item.kcal)} kcal` })),
+        h('button', { class: 'button', type: 'button', text: '×', 'aria-label': `Remove ${item.name} from the meal`, 'data-remove-item': index,
+          onclick: () => { work.items.splice(index, 1); dirty = true; showMealForm(meal, back, work); } })))) : null,
+      errors.items ? h('p', { class: 'field-error', 'data-meal-items-error': true, text: errors.items }) : null,
+      h('button', { class: 'button', type: 'button', text: '+ Add a food', 'data-meal-add-food': true, onclick: () => showMealFoodPick(meal, back, work) }),
+      editing ? h('p', { class: 'note', text: 'Days you already logged keep the numbers they were logged with.' }) : null,
+      actions(action('Save meal', 'data-save-meal-form', save), editing ? action('Delete meal', 'data-delete-meal', remove, 'button-danger') : null));
+    // After a refused save, focus goes to what needs fixing: the name, else the items.
+    if (errors.name) nameInput.focus();
+    else if (errors.items) body.querySelector('[data-meal-add-food]')?.focus();
+  }
+
+  // A food for the meal: pick one of your foods, then its amount.
+  function showMealFoodPick(meal, back, work) {
+    const list = h('ul', { class: 'picks', 'data-meal-food-picks': true });
+    const search = h('input', { class: 'search-input', type: 'search', placeholder: 'Search your foods', 'aria-label': 'Search your foods', autocomplete: 'off', 'data-search': true });
+    const toForm = () => showMealForm(meal, back, work);
+    const fill = () => {
+      const found = D.searchFoods(state.foods, search.value.trim(), Date.now());
+      put(list, found.length ? found.slice(0, 50).map(food => h('li', {}, h('button', { class: 'row', type: 'button', 'data-food': food.id, onclick: () => showMealAmount(food) },
+        h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: food.name }), h('span', { class: 'row-sub', text: perLine(food) })),
+        h('span', { class: 'pick-plus', 'aria-hidden': 'true' }, icon('plus')))))
+        : h('li', { class: 'empty-state', text: state.foods.length ? 'None of your foods match.' : 'No foods yet. Add one with New food first.' }));
+    };
+    const showMealAmount = food => {
+      const add = () => {
+        const now = controls.read();
+        if (now.error) { controls.focusGrams(); return; }
+        const item = D.mealItemFromFood(food, now.amount, now.unit, now.servingIndex);
+        if (!item) return;
+        work.items.push(item);
+        dirty = true;
+        toForm();
+      };
+      const controls = amountControls({ base: food.base, servings: food.servings, per: index => D.perOf(food, index), start: D.startAmount(food), onSubmit: add });
+      show(top(food.name, () => showMealFoodPick(meal, back, work)), controls.nodes,
+        actions(h('button', { class: 'button button-primary big', type: 'button', text: 'Add to meal', 'data-add-to-meal': true, onclick: add })));
+    };
+    search.addEventListener('input', fill);
+    show(top('Add a food', toForm), search, list);
+    fill();
+  }
+
   menuButton.addEventListener('click', () => {
-    put($('[data-menu-list]'), h('li', {}, h('button', { class: 'button', type: 'button', text: 'My foods', onclick: () => { menu.close(); begin(); showMyFoods(); } })));
+    put($('[data-menu-list]'), h('li', {}, h('button', { class: 'button', type: 'button', text: 'My foods', onclick: () => { menu.close(); begin(); showMyFoods(); } })),
+      h('li', {}, h('button', { class: 'button', type: 'button', text: 'Meals', onclick: () => { menu.close(); begin(); showMeals('manage'); } })));
     clearTimeout(toastTimer);
     clearToast();
     menu.showModal();

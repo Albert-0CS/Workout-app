@@ -115,6 +115,34 @@
   const dataPanel = $('[data-backup-panel]');
   let pending = null;   // a backup read from a file, waiting for Restore or Cancel
 
+  // The food log is in IndexedDB, which only answers after an await. A download that starts after an await may not
+  // start on the iPhone (the tap's permission can lapse), so the food part is read ahead of the tap: when Home opens,
+  // when it comes back into view, and after a restore. Download then joins it with no wait.
+  // food: { state: 'reading' | 'ready' | 'failed', part }.
+  let food = { state: 'reading', part: null };
+  let foodReads = 0;
+  async function readFood() {
+    const S = window.nutritionStorage;
+    const ticket = ++foodReads;
+    if (!S) { food = { state: 'failed', part: null }; return; }
+    // The part read before is not used once a new read has started: food may have been logged meanwhile.
+    food = { state: 'reading', part: null };
+    try {
+      const part = await S.exportNutrition();
+      if (ticket === foodReads) {
+        food = { state: 'ready', part };
+        updateReminder();
+      }
+    } catch (error) {
+      console.warn('The food log could not be read for a backup.', error);
+      if (ticket === foodReads) food = { state: 'failed', part: null };
+    } finally {
+      if (ticket === foodReads) S.close();
+    }
+  }
+  const foodCount = part => part.entries.length;
+  const entriesWord = n => (n === 1 ? '1 food entry' : `${n} food entries`);
+
   function download() {
     let data;
     try {
@@ -122,6 +150,8 @@
     } catch {
       return renderBackup('Your data could not be read from this browser, so no backup was made.');
     }
+    const withFood = food.state === 'ready';
+    if (withFood) data.nutrition = food.part;
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const link = el('a', { href: URL.createObjectURL(blob), download: storage.backupName() });
     document.body.append(link);
@@ -129,8 +159,12 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
     storage.markExported();
+    const foodWords = withFood && foodCount(food.part) ? `, ${entriesWord(foodCount(food.part))}` : '';
     renderBackup(`Downloaded ${storage.backupName()}: ${count(data.workouts.length, 'workout')}${data.program ? ', your program' : ''}` +
-      `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}. Keep it somewhere other than this phone.`);
+      `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}${foodWords}. Keep it somewhere other than this phone.` +
+      (withFood ? '' : food.state === 'reading'
+        ? ' This backup has no food data: it was still being read. Download again in a moment to include it.'
+        : ' This backup has no food data: it could not be read in this browser.'));
   }
 
   async function choose(file) {
@@ -143,25 +177,68 @@
     }
     const read = storage.readBackup(text);
     if (!read.ok) return renderBackup(read.error);
+    // The food part is checked record by record (D31); what it would add is worked out without changing anything.
+    if (read.backup.nutrition && window.nutritionData) {
+      const checked = window.nutritionData.readNutrition(read.backup.nutrition);
+      let adds = null;
+      try { adds = await window.nutritionStorage.previewNutrition(checked.data); } catch { /* shown as unknown */ }
+      read.food = { ...checked, adds };
+    }
     pending = read;
     renderBackup();
     dataPanel.querySelector('.home-data-confirm')?.focus();
   }
 
+  // The food part's additions, in words: "412 food entries, 20 foods and 3 meals".
+  const foodParts = done => [done.entries ? entriesWord(done.entries) : null, done.foods ? count(done.foods, 'food') : null,
+    done.meals ? count(done.meals, 'meal') : null, done.targets ? count(done.targets, 'target') : null,
+    done.measurements ? count(done.measurements, 'measurement') : null, done.settings ? 'your food settings' : null].filter(Boolean);
+  const joinWords = parts => parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const blockedWords = n => ` ${count(n, 'food record')} you deleted ${n === 1 ? 'was' : 'were'} left out.`;
+
+  // The workout part first, then the food part (D10): the likeliest failures (an unfinished workout, a full
+  // localStorage) happen before anything is written to the food log, and the message names what was and wasn't restored.
+  let restoring = false;
   async function restore(useProgram) {
-    const { backup } = pending;
+    if (restoring || !pending) return;
+    restoring = true;
+    dataPanel.querySelectorAll('.home-data-confirm button').forEach(button => { button.disabled = true; });
+    try {
+      await restoreNow(useProgram);
+    } finally {
+      restoring = false;
+    }
+  }
+  async function restoreNow(useProgram) {
+    const { backup, food: fileFood } = pending;
     try {
       const done = await storage.restoreBackup(backup, { useProgram });
       pending = null;
       askedToKeep = storage.askToKeep();
+      let foodDone = null;
+      let foodFailed = false;
+      if (fileFood) {
+        try {
+          foodDone = await window.nutritionStorage.restoreNutrition(fileFood.data);
+        } catch (error) {
+          console.warn('The food part could not be restored.', error);
+          foodFailed = true;
+        } finally {
+          window.nutritionStorage?.close();
+        }
+      }
       const parts = [done.workouts ? count(done.workouts, 'workout') : null, done.weighIns ? count(done.weighIns, 'weigh-in') : null,
-        done.program ? 'the program' : null].filter(Boolean);
+        done.program ? 'the program' : null, ...(foodDone ? foodParts(foodDone) : [])].filter(Boolean);
       const skipped = done.skipped ? ` ${count(done.skipped, 'workout')} you deleted ${done.skipped === 1 ? 'was' : 'were'} left out.` : '';
       const deletions = done.deletions ? ` ${count(done.deletions, 'deleted workout')} ${done.deletions === 1 ? 'is' : 'are'} now noted here, so an older backup won't bring ${done.deletions === 1 ? 'it' : 'them'} back.` : '';
-      renderBackup((parts.length ? `Restored ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Nothing in this browser was deleted.`
-        : 'Nothing new to add. Everything in the file is already here.') + skipped + deletions);
+      const unread = fileFood?.total ? ` ${count(fileFood.total, 'food record')} in the file could not be read and ${fileFood.total === 1 ? 'was' : 'were'} left out.` : '';
+      const lead = foodFailed
+        ? `${parts.length ? `Restored ${joinWords(parts)}. ` : ''}Your food data could not be restored; nothing of it was changed. Try Restore again: it only adds what is missing.`
+        : parts.length ? `Restored ${joinWords(parts)}. Nothing in this browser was deleted.` : 'Nothing new to add. Everything in the file is already here.';
+      renderBackup(lead + skipped + deletions + (foodFailed ? '' : (foodDone?.blocked ? blockedWords(foodDone.blocked) : '') + unread));
       changed();
       renderBodyweight();
+      readFood();
     } catch (error) {
       renderBackup(error?.message === 'unfinished-workout'
         ? 'Finish or discard your unfinished workout first, then restore with its program. Or restore without the program.'
@@ -177,6 +254,22 @@
     lines.push(`It has ${count(summary.workouts, 'workout')}` + (summary.workouts ? ` (${share(summary.newWorkouts, summary.workouts)})` : '') +
       (summary.weighIns ? ` and ${count(summary.weighIns, 'weigh-in')} (${share(summary.newWeighIns, summary.weighIns)})` : '') + '.');
     if (summary.skipped) lines.push(`${count(summary.skipped, 'workout')} in it ${summary.skipped === 1 ? 'was' : 'were'} deleted, and won't be brought back.`);
+    const fileFood = pending.food;
+    if (fileFood) {
+      const entries = fileFood.data.entries.length;
+      const has = [entries ? entriesWord(entries) : null, fileFood.data.foods.length ? count(fileFood.data.foods.length, 'food') : null,
+        fileFood.data.meals.length ? count(fileFood.data.meals.length, 'meal') : null,
+        fileFood.data.targets.length ? count(fileFood.data.targets.length, 'target') : null,
+        fileFood.data.measurements.length ? count(fileFood.data.measurements.length, 'measurement') : null,
+        fileFood.data.settings.profile || fileFood.data.settings.goal ? 'your food settings' : null].filter(Boolean);
+      if (has.length) {
+        const fresh = fileFood.adds ? joinWords(foodParts(fileFood.adds)) : null;
+        lines.push(`Food: ${joinWords(has)}` + (fileFood.adds ? (fresh ? ` (new here: ${fresh})` : ' (all already here)') : '') + '.');
+      }
+      if (!fileFood.adds) lines.push('The food log in this browser could not be read, so the food part may not restore here.');
+      if (fileFood.adds?.blocked) lines.push(`${count(fileFood.adds.blocked, 'food record')} in it ${fileFood.adds.blocked === 1 ? 'was' : 'were'} deleted here, and won't be brought back.`);
+      if (fileFood.total) lines.push(`${count(fileFood.total, 'food record')} in it could not be read and will be left out.`);
+    } else if (pending.backup.nutrition === null) lines.push('It has no food data.');
     lines.push('Restoring adds what this browser doesn\'t have yet. Nothing here is deleted.');
     let programChoice = null;
     if (summary.program) {
@@ -220,23 +313,37 @@
     });
     return line;
   }
+  // Workouts (workoutStorage.backupReminder) and the food log (nutritionData.foodBackupDue, from the part read ahead)
+  // each say whether there is something new since the last backup; either one is enough for the reminder.
+  function reminderDue() {
+    const lastExport = storage.readLastExport();
+    const workouts = storage.backupReminder({ lastExport, workouts: savedWorkouts() });
+    const meals = food.state === 'ready' && window.nutritionData ? window.nutritionData.foodBackupDue({ lastExport, part: food.part }) : null;
+    return [workouts, meals].find(due => due?.reason === 'never') ?? workouts ?? meals;
+  }
   function reminderLine() {
-    const due = storage.backupReminder({ lastExport: storage.readLastExport(), workouts: savedWorkouts() });
-    if (!due) return null;
-    return el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason },
-      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've trained since.`);
+    const due = reminderDue();
+    const slot = el('div', { 'data-backup-reminder-slot': '' });
+    if (due) slot.append(el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason },
+      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've trained or logged food since.`));
+    return slot;
+  }
+  // The food part lands after Home is drawn: only the reminder line is drawn again, so focus and typing stay put.
+  function updateReminder() {
+    const slot = dataPanel.querySelector('[data-backup-reminder-slot]');
+    if (slot) slot.replaceWith(reminderLine());
   }
   function sizeLine() {
     const size = storage.storageUsed();
     if (size === null) return null;
-    return el('p', { class: 'home-data-note', 'data-backup-size': '' }, `Your data takes up ${storage.sizeText(size)} of the roughly 5 MB a browser allows.`);
+    return el('p', { class: 'home-data-note', 'data-backup-size': '' }, `Your workouts take up ${storage.sizeText(size)} of the roughly 5 MB a browser allows.`);
   }
 
   function renderBackup(message = '') {
     const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, 'data-backup-file': '',
       onchange: event => { choose(event.target.files?.[0]); event.target.value = ''; } });
     dataPanel.replaceChildren(
-      el('p', { class: 'home-data-note' }, 'Your workouts are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
+      el('p', { class: 'home-data-note' }, 'Your workouts and food log are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
       ...[keepLine(), reminderLine(), sizeLine()].filter(Boolean),
       el('div', { class: 'home-data-actions' },
         el('button', { class: 'button button-primary', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'),
@@ -252,7 +359,14 @@
   renderBackup();
   // Back to Home from the back/forward cache (home.js redraws the dashboard the same way): a workout finished or a
   // backup made meanwhile changes the data safety lines. A restore waiting for Restore or Cancel is left as it is.
+  // The food part is read once every script has run (nutrition-storage.js loads after this file), and again when
+  // Home comes back into view, so it is ready before Download is tapped.
+  document.addEventListener('DOMContentLoaded', readFood);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') readFood(); });
+  // A click into this window (from another one where food was logged) reads before the click lands.
+  window.addEventListener('focus', readFood);
   window.addEventListener('pageshow', event => {
+    if (event.persisted) readFood();
     if (!event.persisted || pending) return;
     askedToKeep = storage.askToKeep();
     renderBackup(dataPanel.querySelector('.home-data-status')?.textContent ?? '');
