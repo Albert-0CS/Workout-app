@@ -17,6 +17,9 @@
   <script src="chart.js" defer></script>
   <script src="home.js" defer></script>
   <script src="home-data.js" defer></script>
+  <script src="nutrition-data.js" defer></script>
+  <script src="nutrition-storage.js" defer></script>
+  <script src="home-nutrition.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
 <body class="home-page">
@@ -53,6 +56,39 @@
       </div>
       <p class="home-empty" data-storage-error role="status" hidden>Saved workouts could not be read from this browser.</p>
 
+      <!-- Food today (home-nutrition.js, 2026-12-03). A fixed structure: numbers start as dashes and every row,
+           bars included, is always there, so nothing below moves when the numbers land. The row under the calories
+           holds either "left / over" (with targets) or the card's note, never both. -->
+      <section class="home-food" aria-labelledby="food-title" data-food hidden>
+        <a class="home-food-head" href="nutrition.html">
+          <h2 id="food-title">Food today</h2>
+          <span class="home-food-go" aria-hidden="true">›</span>
+        </a>
+        <div class="home-food-kcal" data-food-kcal>
+          <p class="home-food-line" role="img" aria-label="Calories today, not read yet" data-food-kcal-label><span class="home-food-value" data-food-value aria-hidden="true">–</span> <span class="home-food-of" data-food-of aria-hidden="true">kcal eaten</span></p>
+          <p class="home-food-rest"><span aria-hidden="true" data-food-rest></span><span role="status" data-food-note></span></p>
+          <div class="home-food-bar home-food-bar-kcal is-empty" aria-hidden="true" data-food-bar><i></i></div>
+        </div>
+        <div class="home-food-macros">
+          <div class="home-food-macro" role="img" aria-label="Protein, not read yet" data-food-macro="protein">
+            <p class="home-food-macro-name" aria-hidden="true">Protein</p>
+            <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
+            <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+          </div>
+          <div class="home-food-macro" role="img" aria-label="Carbs, not read yet" data-food-macro="carbs">
+            <p class="home-food-macro-name" aria-hidden="true">Carbs</p>
+            <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
+            <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+          </div>
+          <div class="home-food-macro" role="img" aria-label="Fat, not read yet" data-food-macro="fat">
+            <p class="home-food-macro-name" aria-hidden="true">Fat</p>
+            <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
+            <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+          </div>
+        </div>
+        <a class="button button-primary home-food-add" href="nutrition.html?add=1" data-food-add>Add food</a>
+      </section>
+
       <div class="workout-grid">
         <article aria-labelledby="last-workout-title">
           <h2 id="last-workout-title">Last workout</h2>
@@ -87,19 +123,6 @@
     <section class="home-section" aria-labelledby="bodyweight-title" data-bodyweight hidden>
       <h2 id="bodyweight-title">Body weight</h2>
       <div class="home-data-card" data-bodyweight-panel></div>
-    </section>
-
-    <section class="home-section" aria-labelledby="library-title">
-      <h2 id="library-title">Exercise library</h2>
-      <div class="home-library">
-        <p data-library-summary>Explore the exercises and the muscles they work.</p>
-        <a class="history-link" href="library.html">Browse the library <span aria-hidden="true">→</span></a>
-      </div>
-    </section>
-
-    <section class="home-section" aria-labelledby="coach-title" data-coach hidden>
-      <h2 id="coach-title">Coach</h2>
-      <div class="home-data-card" data-coach-panel></div>
     </section>
 
     <section class="home-section" aria-labelledby="backup-title" data-backup hidden>

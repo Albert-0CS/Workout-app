@@ -95,6 +95,8 @@
   const saveFailed = () => toast('That could not be saved. Try again.');
 
   // ---------- loading a day ----------
+  // Home's Add food links to nutrition.html?add=1: the add sheet opens once, after the first day has loaded.
+  let askedToAdd = new URLSearchParams(location.search).get('add') === '1';
   let loadCount = 0;
   async function load() {
     const ticket = ++loadCount;
@@ -109,6 +111,13 @@
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
       skippedLine.hidden = !skipped;
       skippedLine.textContent = skipped === 1 ? '1 saved record could not be read, so it is not shown.' : `${skipped} saved records could not be read, so they are not shown.`;
+      if (askedToAdd) {
+        askedToAdd = false;
+        // The slot comes from the clock now, not from Home (its page may be hours old). The address loses ?add=1,
+        // so a reload or a return through Back does not open the sheet again.
+        openAdd();
+        history.replaceState(null, '', 'nutrition.html');
+      }
     } catch (error) {
       if (ticket !== loadCount) return;
       console.warn('Food log could not be read.', error);
@@ -157,7 +166,7 @@
 
   // The numbers and words come from nutritionData.daySummary, which Home will share.
   function macroBlock(line) {
-    return h('div', { class: 'macro', 'data-macro': line.key, role: 'group', 'aria-label': line.label },
+    return h('div', { class: 'macro', 'data-macro': line.key, role: 'img', 'aria-label': line.label },
       h('p', { class: 'macro-head', text: line.name, 'aria-hidden': 'true' }),
       h('p', { class: 'macro-nums', 'aria-hidden': 'true' }, h('span', { text: line.text }), ' ', h('small', { text: line.unit })),
       line.progress ? bar(line.progress) : null,
@@ -167,7 +176,7 @@
   function renderSummary() {
     const summary = D.daySummary(state.entries, state.target);
     const { kcal } = summary;
-    const top = h('div', { 'data-kcal': kcal.eaten, role: 'group', 'aria-label': kcal.label },
+    const top = h('div', { 'data-kcal': kcal.eaten, role: 'img', 'aria-label': kcal.label },
       h('p', { class: 'kcal-line', 'aria-hidden': 'true' },
         h('span', { class: 'kcal-value', text: kcal.text, 'data-total-kcal': true }),
         h('span', { class: 'kcal-of', text: kcal.of })),

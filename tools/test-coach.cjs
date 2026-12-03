@@ -321,8 +321,11 @@ test('the coach builds nothing from no workouts, and reads only what it is given
   const logger = read('workout.js');
   assert.ok(/C\.advise\(\{ workouts: history,/.test(logger) && /coachFields\(fields, exerciseId, plan, date, answers, history = workouts\)/.test(logger) &&
     /const widenHistory = \(exerciseId, from, to\) => workouts\.map/.test(logger) && /workouts = workoutStorage\.readWorkouts\(\)/.test(logger), 'the logger hands the coach the stored workouts');
-  // The Home switch is drawn by home-data.js, which stops at once in the sample preview.
-  assert.ok(read('home-data.js').indexOf("get('preview') === 'sample') return;") < read('home-data.js').indexOf('renderCoach()'));
+  // The switch moved from Home to the Program page on 2026-12-03 (the owner's direction): Home has none, and a new
+  // program writes the setup answer only after the program itself is saved.
+  for (const name of ['home.js', 'home-data.js', 'index.html']) assert.ok(!/setCoach|data-coach/.test(read(name)), name + ' has no coach switch');
+  const setup = read('program-setup.js');
+  assert.ok(setup.indexOf('await storage.saveProgramAndUnit(') < setup.indexOf('storage.setCoach(state.coach)'), 'setup writes the coach answer after the program is saved');
 });
 
 console.log(`PASS: coach, ${passed.length} tests.`);

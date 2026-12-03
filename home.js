@@ -666,16 +666,14 @@
     }
   }
 
-  // Exercise names and the catalog count come from the library, so they stay
-  // correct as exercises are added. Falls back quietly if the fetch fails
-  // (for example when the page is opened straight from disk).
+  // Exercise names come from the library, so they stay correct as exercises are added. Falls back quietly if
+  // the fetch fails (for example when the page is opened straight from disk).
   async function loadLibrary() {
     try {
       const catalog = await window.loadExerciseCatalog();
       for (const { id, name } of catalog) exerciseNames.set(id, name);
-      if (catalog.length) $('[data-library-summary]').textContent = `Explore ${catalog.length} exercises and the muscles they work.`;
     } catch {
-      // Keep the generic summary and readable fallback names.
+      // Keep the readable fallback names.
     }
   }
 

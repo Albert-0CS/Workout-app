@@ -135,7 +135,8 @@
   // date: the day the workout was started, because a break is counted up to that day.
   // known: the answers to go by, when they are being saved in the same step. Otherwise the saved ones are read.
   // ---------- the coach (built 2026-11-28) ----------
-  // Off unless it was turned on on Home. It reads workouts only as this page has them from workoutStorage.
+  // Off unless it was turned on in program setup or on the Program page (moved there from Home on 2026-12-03).
+  // It reads workouts only as this page has them from workoutStorage.
   // Each card it builds is logged once the workout holding it is saved (coachPending), with what you then did.
   let coachPending = [];
   const coachTarget = ({ weight, unit: targetUnit, reps }) => ({ weight, unit: targetUnit, reps });

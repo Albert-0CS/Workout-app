@@ -100,10 +100,6 @@
 .pb-list { margin: var(--space-2) 0 0; padding-left: 20px; color: var(--muted); font-size: var(--font-label); }
 .pb-list li + li { margin-top: var(--space-1); }
 
-/* Library */
-.home-library { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-4); padding: var(--space-3) var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
-.home-library p { color: var(--text-soft); }
-
 /* Body weight and Your data (home-data.js, 2026-11-28): one card each, plain labeled controls. */
 .home-data-card { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
 .home-data-card > * { margin: 0; }
@@ -188,10 +184,43 @@
 .workout-feature-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin-top: var(--space-2); }
 .workout-feature-links .button-quiet { padding-inline: 0; color: var(--primary); font-size: var(--font-label); font-weight: 400; }
 
-/* The coach switch (home-data.js, 2026-11-28): two plain choices and a notice of what the coach may do. */
-.coach-modes { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
-.coach-modes legend { margin-bottom: var(--space-2); padding: 0; color: var(--text-soft); font-size: var(--font-label); }
-.coach-modes .home-data-check { min-height: 44px; align-items: center; }
-.coach-modes .home-data-check input { margin: 0; }
-.coach-notice { display: grid; gap: var(--space-1); padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--primary-border); }
-.coach-notice p { margin: 0; }
+/* Food today (home-nutrition.js, 2026-12-03). Every row is always there (bars kept invisible with no target, and
+   the row under the calories reserved for "left / over" or the card's note), so the card is the same height before
+   and after the read and nothing below it moves. Only the failure message may wrap to a second line below 360 px.
+   Over a target is shown in the muted colour with a striped bar, never red (D25). */
+.home-food { display: grid; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.home-food > * { margin: 0; }
+.home-food-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--text); text-decoration: none; }
+.home-food-head h2 { margin: 0; font-size: 1.125rem; }
+.home-food-go { color: var(--primary); font-size: 1.5rem; line-height: 1; }
+.home-food-head:hover h2 { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+.home-food-kcal { display: grid; gap: var(--space-1); }
+.home-food-kcal p { margin: 0; }
+.home-food-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.home-food-value { font-size: 2rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.home-food-of { color: var(--muted); font-size: var(--font-label); }
+.home-food-rest { min-height: 1.45em; font-size: var(--font-label); }
+.home-food-rest [data-food-rest] { color: var(--primary); font-weight: 600; }
+.home-food-rest [data-food-rest].is-over { color: var(--muted); }
+.home-food-rest [data-food-note] { color: var(--muted); }
+.home-food-bar { position: relative; height: 6px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-raised); }
+.home-food-bar-kcal { height: 8px; }
+.home-food-bar i { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); border-radius: inherit; background: var(--food-bar, var(--primary)); }
+.home-food-bar.is-over i { background: repeating-linear-gradient(135deg, var(--food-bar, var(--primary)) 0 6px, color-mix(in srgb, var(--food-bar, var(--primary)) 55%, var(--surface-raised)) 6px 12px); }
+.home-food-bar.is-empty { visibility: hidden; }
+.home-food-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.home-food-macro { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
+.home-food-macro p { margin: 0; }
+.home-food-macro-name { display: flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 500; }
+.home-food-macro-name::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--food-bar); }
+.home-food-macro-nums { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.home-food-macro-nums small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+[data-food-macro="protein"] { --food-bar: var(--protein); }
+[data-food-macro="carbs"] { --food-bar: var(--carbs); }
+[data-food-macro="fat"] { --food-bar: var(--fat); }
+.home-food-add { justify-self: start; min-width: 160px; }
+/* Below 360 px "139.6 / 274 g" no longer fits a third of the card, so each macro is laid out on two lines in every
+   state (the number, then its unit or "/ target g"): the card stays one height before and after the read. */
+@media (max-width: 359px) {
+  .home-food-macro-nums small { display: block; }
+}

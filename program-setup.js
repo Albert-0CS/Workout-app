@@ -47,6 +47,13 @@
   const equipmentOf = id => E.of(exerciseName(id));
   const longDate = text => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(text + 'T12:00:00'));
 
+  function readCoachOn() {
+    try {
+      return storage.readCoach().on === true;
+    } catch {
+      return false;
+    }
+  }
   let unit, originalSnapshot;
   try {
     unit = storage.readUnit();
@@ -62,6 +69,11 @@
     own: false, weekdays: [1, 3, 5], startDate: todayIso(),
     unit, repRange: [8, 12], customRange: false, usualEffort: 1, steps: stepsFor(unit),
     program: null, picker: null, openSettings: new Set(), moved: null, unitNote: null, original: null, originalSnapshot,
+    // The coach question in step 3. Until it is answered in this setup it shows the stored switch, read again on
+    // every drawing, and nothing is written: a stale value can never overwrite a switch turned elsewhere.
+    // Only an answer given here is written, when the new program is saved.
+    coach: null,
+    brokenProgram: false,
   };
   let programDirty = false;
   let savingProgram = false;
@@ -99,7 +111,9 @@
 
   function render(focus) {
     const steps = { split: splitStep, schedule: scheduleStep, questions: questionsStep, builder: builderStep, confirm: confirmStep };
-    main.replaceChildren(...steps[state.step]().flat().filter(Boolean));
+    // A stored program that fails its check opens setup: its Coach section (switch and export) shows on the first step.
+    const coachToo = state.step === 'split' && state.brokenProgram ? [coachSection()] : [];
+    main.replaceChildren(...steps[state.step]().flat().filter(Boolean), ...coachToo);
     const target = focus ? main.querySelector(focus) : null;
     // A button that has just been turned off can't take focus, so it goes to the next one in its row.
     const usable = target?.disabled ? target.closest('.program-exercise-actions')?.querySelector('button:not(:disabled)') : target;
@@ -119,6 +133,79 @@
   const actions = (...buttons) => el('div', { class: 'program-actions' }, ...buttons);
   const primary = (label, onclick) => el('button', { class: 'button button-primary', type: 'button', onclick }, label);
   const quiet = (label, onclick, key) => el('button', { class: 'button button-quiet', type: 'button', onclick, 'data-key': key }, label);
+
+  // ---------- the coach (moved here from Home on 2026-12-03, the owner's direction) ----------
+  // Off unless turned on. Its switch and its log stay in this browser and are not in a backup. A new program asks
+  // in step 3 and writes the answer when the program is saved; an existing program has a Coach section in the
+  // builder that saves at once. The coach only acts in program workouts, so without a program there is no switch.
+  const coachChoices = (on, pick) => {
+    const choice = (value, label, detail) => el('label', { class: 'program-split-option' },
+      el('input', { type: 'radio', name: 'coach-mode', value, checked: on === (value === 'on'), 'data-key': `coach-${value}`, onchange: () => pick(value) }),
+      el('span', { class: 'program-split-copy' }, el('span', { class: 'program-split-name' }, label), el('span', { class: 'program-split-detail' }, detail)));
+    return el('fieldset', { class: 'program-split-picker program-coach-modes' }, el('legend', {}, 'Coaching'),
+      choice('off', 'Off', 'The progression rules set every target.'),
+      choice('on', 'On-device coach', 'It looks at how your last sessions went, on this device.'));
+  };
+  const coachNotice = () => el('div', { class: 'program-coach-notice' },
+    el('p', {}, 'By itself, the coach can only change a target in three ways: one step lighter, one more rep at the same weight, or one step heavier early when every set was easy. Each change says why, with a button to use the rule\'s target instead.'),
+    el('p', {}, 'A back-off, a swap or a wider rep range it only asks about. Nothing is sent anywhere.'));
+  const cardCount = n => `${n} ${n === 1 ? 'card' : 'cards'}`;
+  let coachMessage = '';
+  function downloadCoachLog() {
+    let records;
+    try {
+      records = storage.readCoachLog();
+    } catch {
+      return redrawCoach('The coach log could not be read in this browser.', 'coach-export');
+    }
+    const blob = new Blob([JSON.stringify({ app: 'workout-optimizer', kind: 'coach-log', exportedAt: new Date().toISOString(), records }, null, 2)], { type: 'application/json' });
+    const link = el('a', { href: URL.createObjectURL(blob), download: storage.coachLogName() });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    redrawCoach(`Downloaded ${storage.coachLogName()}: ${cardCount(records.length)}.`, 'coach-export');
+  }
+  function coachSection() {
+    let on = false;
+    let logged = 0;
+    try {
+      on = storage.readCoach().on === true;
+      logged = storage.readCoachLog().length;
+    } catch {
+      // Shown as off with nothing logged.
+    }
+    const pick = value => {
+      let saved = false;
+      try { saved = storage.setCoach(value === 'on'); } catch { saved = false; }
+      redrawCoach(!saved ? 'The setting could not be saved in this browser.'
+        : value === 'on' ? 'Coach on. It takes effect from the next workout you start.' : 'Coach off. Every target comes from the rules.', `coach-${value}`);
+    };
+    return el('section', { class: 'program-coach', 'aria-labelledby': 'coach-title', 'data-coach-section': true },
+      el('h2', { id: 'coach-title' }, 'Coach'),
+      coachChoices(on, pick),
+      coachNotice(),
+      el('div', { class: 'program-coach-actions' },
+        el('button', { class: 'button', type: 'button', 'data-coach-export': true, 'data-key': 'coach-export', disabled: !logged, onclick: downloadCoachLog }, 'Export coach log'),
+        el('span', { class: 'program-hint' }, logged ? `${cardCount(logged)} logged, newest 500 kept.` : 'No cards logged yet.')),
+      el('p', { class: 'program-coach-status', role: 'status' }, coachMessage));
+  }
+  // Only the Coach section is drawn again, so the builder around it (and anything being edited there) stays as it is.
+  function redrawCoach(message = coachMessage, focusKey = null) {
+    coachMessage = message;
+    const old = main.querySelector('[data-coach-section]');
+    if (!old) return;
+    old.replaceWith(coachSection());
+    if (focusKey) main.querySelector(byKey(focusKey))?.focus();
+  }
+  // The switch turned or the log written in another tab.
+  window.addEventListener('storage', event => {
+    if (!storage.isCoachChange(event) && event.key !== 'workout-optimizer:coach-log') return;
+    const section = main.querySelector('[data-coach-section]');
+    // An unanswered setup question shows the stored switch, so it is drawn again too.
+    if (state.step === 'questions' && state.coach === null) render(document.activeElement?.dataset.key ? byKey(document.activeElement.dataset.key) : null);
+    else redrawCoach(coachMessage, section?.contains(document.activeElement) ? document.activeElement.dataset.key : null);
+  });
 
   // ---------- step 1: the split ----------
   function splitStep() {
@@ -248,6 +335,10 @@
       question('What\'s the smallest jump in weight you can make?',
         jump('barbell', 'Barbell'), jump('dumbbell', 'Dumbbells, per dumbbell'), jump('smith', 'Smith machine'),
         el('p', { class: 'program-hint' }, 'Machines and cables differ, so you set their jump when you add one.')),
+      question('Do you want the on-device coach?',
+        coachChoices(state.coach ?? readCoachOn(), value => { state.coach = value === 'on'; render(byKey(`coach-${value}`)); }),
+        coachNotice(),
+        el('p', { class: 'program-hint' }, 'You can change this later on the Program page.')),
       problemList(),
       actions(primary('Continue', () => {
         let fresh;
@@ -569,6 +660,15 @@
         latest = P.settleMove(latest, todayIso(), inHand());
       }
       await storage.saveProgramAndUnit(latest, latest.unit, snapshot);
+      // A new program's answer to the coach question, written only now that the program is saved, so setup left
+      // halfway changes nothing, and only if it was answered in this setup.
+      if (!state.editing && state.coach !== null) {
+        try {
+          if (!storage.setCoach(state.coach)) console.warn('The coach setting could not be saved.');
+        } catch (error) {
+          console.warn('The coach setting could not be saved.', error);
+        }
+      }
     } catch (error) {
       const messages = {
         'program-changed': 'Your program changed while this page was open. Reload the page to edit the latest version.',
@@ -618,6 +718,7 @@
           state.program = null;
           go('split');
         }) : null),
+      state.editing ? coachSection() : null,
     ];
   }
 
@@ -670,6 +771,9 @@
   state.original = saved ? template(saved) : null;
   if (saved && !P.check(saved).some(problem => problem.code !== 'day-empty')) {
     Object.assign(state, { program: saved, editing: true, step: 'builder', unit: saved.unit });
+  } else if (saved) {
+    // A saved program that no longer passes its check opens setup; its coach switch and log stay reachable there.
+    state.brokenProgram = true;
   }
   loadCatalog();
   render();

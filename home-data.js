@@ -246,49 +246,10 @@
       el('p', { class: 'home-data-status', role: 'status' }, message));
   }
 
-  // ---------- the coach (built 2026-11-28) ----------
-  // Off unless turned on here. Its switch and its log stay in this browser and are not in a backup.
-  const coachPanel = $('[data-coach-panel]');
-  function downloadCoachLog() {
-    const records = storage.readCoachLog();
-    const blob = new Blob([JSON.stringify({ app: 'workout-optimizer', kind: 'coach-log', exportedAt: new Date().toISOString(), records }, null, 2)], { type: 'application/json' });
-    const link = el('a', { href: URL.createObjectURL(blob), download: storage.coachLogName() });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    renderCoach(`Downloaded ${storage.coachLogName()}: ${count(records.length, 'card')}.`);
-  }
-  function renderCoach(message = '') {
-    const { on } = storage.readCoach();
-    const logged = storage.readCoachLog().length;
-    const choice = (value, label, detail) => el('label', { class: 'home-data-check' },
-      el('input', { type: 'radio', name: 'coach-mode', value, checked: on === (value === 'on'), 'data-focus': `coach-${value}`,
-        onchange: () => {
-          const saved = storage.setCoach(value === 'on');
-          renderCoach(!saved ? 'The setting could not be saved in this browser.' : value === 'on' ? 'Coach on. It takes effect from the next workout you start.' : 'Coach off. Every target comes from the rules.');
-          coachPanel.querySelector(`[data-focus="coach-${value}"]`)?.focus();
-        } }),
-      el('span', {}, el('strong', {}, label), ` ${detail}`));
-    coachPanel.replaceChildren(
-      el('fieldset', { class: 'coach-modes' }, el('legend', {}, 'Coaching'),
-        choice('off', 'Off.', 'The progression rules set every target.'),
-        choice('on', 'On-device coach.', 'It looks at how your last sessions went, on this device.')),
-      el('div', { class: 'coach-notice home-data-note' },
-        el('p', {}, 'By itself, the coach can only change a target in three ways: one step lighter, one more rep at the same weight, or one step heavier early when every set was easy. Each change says why, with a button to use the rule\'s target instead.'),
-        el('p', {}, 'A back-off, a swap or a wider rep range it only asks about. Nothing is sent anywhere.')),
-      el('div', { class: 'home-data-actions' },
-        el('button', { class: 'button', type: 'button', 'data-coach-export': '', disabled: !logged, onclick: downloadCoachLog }, 'Export coach log'),
-        el('span', { class: 'home-data-note' }, logged ? `${count(logged, 'card')} logged, newest 500 kept.` : 'No cards logged yet.')),
-      el('p', { class: 'home-data-status', role: 'status' }, message));
-  }
-
   weightSection.hidden = false;
   $('[data-backup]').hidden = false;
-  $('[data-coach]').hidden = false;
   renderBodyweight();
   renderBackup();
-  renderCoach();
   // Back to Home from the back/forward cache (home.js redraws the dashboard the same way): a workout finished or a
   // backup made meanwhile changes the data safety lines. A restore waiting for Restore or Cancel is left as it is.
   window.addEventListener('pageshow', event => {
@@ -296,12 +257,7 @@
     askedToKeep = storage.askToKeep();
     renderBackup(dataPanel.querySelector('.home-data-status')?.textContent ?? '');
   });
-  window.addEventListener('storage', event => {
-    if (!storage.isCoachChange(event) && event.key !== 'workout-optimizer:coach-log') return;
-    const focus = coachPanel.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
-    renderCoach(coachPanel.querySelector('[role="status"]')?.textContent ?? '');
-    if (focus) coachPanel.querySelector(`[data-focus="${focus}"]`)?.focus();
-  });
+
   window.addEventListener('storage', event => {
     if (storage.isWorkoutChange(event)) {
       // Only a change to the weigh-ins redraws them, and what is being typed (and where the focus was) is kept.

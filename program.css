@@ -64,6 +64,15 @@
 .program-problems { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8); border-inline-start: 3px solid var(--error); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); font-size: var(--font-label); }
 .program-actions { align-items: center; margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 
+/* The coach (moved here from Home, 2026-12-03): the question in step 3 and the Coach section of Edit program. */
+.program-coach-notice { display: grid; gap: var(--space-1); max-width: 60ch; margin-top: var(--space-3); padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--primary-border); color: var(--muted); font-size: var(--font-label); }
+.program-coach-notice p { margin: 0; }
+.program-coach { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.program-coach > h2 { margin: 0 0 var(--space-3); }
+.program-coach-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
+.program-coach-actions .program-hint { margin: 0; }
+.program-coach-status { min-height: 1.45em; margin-top: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
+
 /* Template builder */
 .program-workout-mode { margin-top: var(--space-4); }
 .program-day { margin-top: var(--space-5); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
