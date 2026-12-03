@@ -221,8 +221,18 @@ window.workoutStorage = (() => {
     return out;
   }
 
-  // Changes a finished workout's sets and note.
-  // change: { exercises: [{ exerciseId, sets }], note, opened }. exercises holds one entry for each exercise the
+  // A note on one exercise in a workout (added 2026-12-02): one short line, saved as exercise.note only when there is
+  // one. It is a reminder for you, and nothing reads it to set a target.
+  const cleanNote = text => typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+  // note: the new text ('' removes it), or anything else to leave the exercise's note as it is.
+  function withExerciseNote(exercise, note) {
+    if (typeof note !== 'string') return exercise;
+    const { note: old, ...rest } = exercise;
+    return cleanNote(note) ? { ...rest, note: cleanNote(note) } : rest;
+  }
+
+  // Changes a finished workout's sets and notes.
+  // change: { exercises: [{ exerciseId, sets, note? }], note, opened }. exercises holds one entry for each exercise the
   // workout shows (readWorkouts), in that order, so an exercise that appears twice in an old file is still edited
   // where it is. One left with no sets is dropped. opened: the workout as the editor read it (readWorkouts). If it
   // has changed since, in another tab, the edit is refused rather than undoing that change.
@@ -249,7 +259,7 @@ window.workoutStorage = (() => {
         if (i < 0) { exercises.push(exercise); return; }
         const sets = editedSets(edits[i].sets, shown.exercises[i].sets);
         if (!sets) throw new RangeError('bad-set');
-        if (sets.length) exercises.push({ ...exercise, sets });
+        if (sets.length) exercises.push(withExerciseNote({ ...exercise, sets }, edits[i].note));
       });
       if (!readExercises(exercises).some(exercise => exercise.sets.length)) throw new RangeError('no-sets');
       const note = typeof change?.note === 'string' ? change.note.trim().slice(0, 500) : old.note;
@@ -658,7 +668,7 @@ window.workoutStorage = (() => {
     saveAnswers: answers => write('answers', answers),
     isWorkoutChange: event => event.storageArea === localStorage &&
       [null, keys.workouts, keys.draft, keys.program, keys.answers, keys.unit, keys.bodyweight, keys.deleted].includes(event.key),
-    readUnit, updateWorkout, deleteWorkout, readDeleted,
+    readUnit, updateWorkout, deleteWorkout, readDeleted, cleanNote, withExerciseNote,
     saveUnit: unit => write('unit', unit),
     hasDraft: () => localStorage.getItem(keys.draft) !== null,
     readBodyweight, saveBodyweight, removeBodyweight,

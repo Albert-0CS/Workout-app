@@ -1,5 +1,6 @@
 (() => {
-  const { workoutStorage, workoutProgram: P, workoutProgression: G, workoutEquipment: E, workoutCoach: C } = window;
+  const { workoutStorage, workoutProgram: P, workoutProgression: G, workoutEquipment: E, workoutCoach: C,
+    restTimer: R, exerciseNotes: N, exerciseSearch: S } = window;
   const $ = selector => document.querySelector(selector);
   const picker = $('#exercise-picker');
   const search = $('#exercise-search');
@@ -16,6 +17,7 @@
   const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'full' });
   const timeFormat = new Intl.DateTimeFormat('en-US', { timeStyle: 'short' });
   const dayTimeFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
   const KG_TO_LB = 2.20462;
   // A stopwatch past this point is a forgotten draft, not a workout in progress.
   const MAX_CLOCK_MS = 12 * 60 * 60 * 1000;
@@ -72,6 +74,18 @@
   let clearedSource = null;
   // After "No, a typo": { exerciseId, workoutId }, so the card can offer to fix that workout.
   let fixOffer = null;
+  // The rest timer and the note on the open exercise (added 2026-12-02). The timer is held at the top of the screen.
+  // The note box waits in #editor-parts and is moved onto the open card, like the set form.
+  const restBox = $('#rest-timer');
+  const noteBox = $('#exercise-note');
+  const noteInput = $('#exercise-note-input');
+  // { timer, lengths } as saved on this device (logger-extras.js). Read when the logger opens.
+  let rest = { timer: null, lengths: R ? R.readLengths(null) : null };
+  let restTicker;
+  // The rest was still running when last drawn, so the next draw that finds it over is the moment it ended.
+  let restRunning = false;
+  // The exercise whose note box was opened with "+ Add a note", so it stays open while empty.
+  let noteOpenFor = null;
 
   function element(tag, properties, ...children) {
     const node = Object.assign(document.createElement(tag), properties);
@@ -574,7 +588,7 @@
       // was done. With warm-ups only, it stays as a plain entry with no plan.
       const kept = !item.sets.length ? [] : done
         ? [{ ...item, plannedSets: done, plan: { ...item.plan, sets: done }, typo: null, warmups: null, stall: null }]
-        : [{ exerciseId: fromId, sets: item.sets }];
+        : [{ exerciseId: fromId, sets: item.sets, ...(typeof item.note === 'string' && item.note ? { note: item.note } : {}) }];
       const exercises = draft.exercises.flatMap(exercise => exercise === item ? [...kept, fresh] : [exercise]);
       return { draft: { ...draft, exercises, active: draft.active === fromId ? toId : draft.active }, program: changed, answers: item.stall?.lastId ? answers : undefined };
     }, 'The swap could not be saved. Try again.');
@@ -744,7 +758,8 @@
     title.focus({ preventScroll: true });
     // The visible part of the page (smaller than the window when a phone is pinch-zoomed).
     const view = window.visualViewport;
-    const viewTop = view ? view.offsetTop : 0;
+    // The rest timer floats over the top of the screen, so the form counts as in view only below it.
+    const viewTop = Math.max(view ? view.offsetTop : 0, restBox.hidden ? 0 : restBox.getBoundingClientRect().bottom + 8);
     const viewBottom = (view ? view.offsetTop + view.height : innerHeight) -
       (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
     const room = viewBottom - viewTop;
@@ -768,6 +783,102 @@
   const beforeLeaving = event => { if (!leaving) event.preventDefault(); };
   const confirmLeave = () => confirm('Some workout input could not be saved for later. Leave this page anyway?');
 
+  // ---------- the note on each exercise (added 2026-12-02) ----------
+  // What is typed in the open exercise's note box and not yet saved with the workout, as { exerciseId, text }, or null.
+  function typedNote() {
+    const id = noteInput.dataset.exerciseId;
+    if (!draft || !id || $('#logger').hidden) return null;
+    const saved = draft.exercises.find(exercise => exercise.exerciseId === id)?.note;
+    return workoutStorage.cleanNote(noteInput.value) !== workoutStorage.cleanNote(saved) ? { exerciseId: id, text: noteInput.value } : null;
+  }
+  // The workout with the typed note put in, so every save takes it along, as save() does the workout note.
+  function withTypedNote(workout) {
+    const typed = typedNote();
+    return typed ? { ...workout, exercises: workout.exercises.map(exercise => exercise.exerciseId === typed.exerciseId
+      ? workoutStorage.withExerciseNote(exercise, typed.text) : exercise) } : workout;
+  }
+  // The box is open when it holds a note, or after "+ Add a note".
+  function renderNoteBox() {
+    const open = noteOpenFor === noteInput.dataset.exerciseId || noteInput.value !== '';
+    $('#exercise-note-field').hidden = !open;
+    $('#exercise-note-open').hidden = open;
+  }
+  // The note from earlier workouts, beside Last time. Shown as it was written: it never changes a target.
+  function renderLastNote(exerciseId) {
+    const line = $('#last-exercise-note');
+    const last = N ? N.lastNote(workouts, exerciseId) : null;
+    line.textContent = last ? (last.latest ? 'Your note last time: ' : 'Your note from ' + shortDate.format(new Date(last.date + 'T12:00:00')) + ': ') + last.note : '';
+    line.hidden = !last;
+  }
+
+  // ---------- the rest timer (decided 2026-12-02) ----------
+  // It counts down from a saved end time, so a reload or a locked phone shows the right time when you come back.
+  // Nothing here can stop a set being logged: every step fails quietly.
+  const restState = () => R && draft && !$('#logger').hidden ? R.state(rest.timer, { workoutId: draft.id, now: Date.now() }) : null;
+  function stopRest() {
+    clearInterval(restTicker);
+    restTicker = undefined;
+    restRunning = false;
+    restBox.hidden = true;
+  }
+  function renderRest() {
+    let shown = null;
+    try { shown = restState(); } catch { /* no timer */ }
+    if (!shown) {
+      stopRest();
+      return;
+    }
+    restBox.hidden = false;
+    restBox.classList.toggle('rest-done', shown.done);
+    // Running: the length your rests are set to, and the time left. Over: plain words, as iPhones can't buzz.
+    $('#rest-label').textContent = shown.done ? 'Time for your next set' : 'Rest · ' + R.clock(rest.lengths[rest.timer.kind] * 1000);
+    $('#rest-left').textContent = shown.done ? 'Rest over' : R.clock(shown.remaining);
+    restBox.style.setProperty('--rest-left', String(shown.remaining / shown.total));
+    restBox.querySelectorAll('[data-rest-step]').forEach(button => { button.hidden = shown.done; });
+    // The moment it ends while you're looking: a buzz where the phone has one (iPhones don't), and a spoken line.
+    if (shown.done && restRunning) {
+      if (Date.now() - rest.timer.endsAt < 5000) {
+        try { navigator.vibrate?.([200, 100, 200]); } catch { /* no buzz */ }
+      }
+      announce('Rest over.');
+    }
+    restRunning = !shown.done;
+    // It keeps checking while shown, so a finished rest also goes away by itself after 15 minutes.
+    restTicker ??= setInterval(renderRest, 250);
+  }
+  // Starts a rest after a new set. A rest already running starts again from the full length.
+  function startRest(warmup) {
+    try {
+      if (!R || !draft) return;
+      rest.timer = R.start({ workoutId: draft.id, warmup, lengths: rest.lengths, now: Date.now() });
+      R.saveTimer(localStorage, rest.timer);
+      restRunning = false;
+      renderRest();
+    } catch { /* the timer is a help, never in the way */ }
+  }
+  function clearRest() {
+    rest.timer = null;
+    try { R?.saveTimer(localStorage, null); } catch { /* nothing to clear */ }
+    stopRest();
+  }
+  function dismissRest() {
+    const hadFocus = restBox.contains(document.activeElement);
+    clearRest();
+    announce('Rest timer dismissed.');
+    if (hadFocus) (draft.active ? $('.log-set') : $('#next-title')).focus({ preventScroll: true });
+  }
+  // − and + move this rest and the length of the next ones (remembered on this device).
+  function stepRest(delta) {
+    const shown = restState();
+    if (!shown || shown.done) return;
+    rest = R.adjust(rest.timer, rest.lengths, delta, Date.now());
+    R.saveTimer(localStorage, rest.timer);
+    R.saveLengths(localStorage, rest.lengths);
+    renderRest();
+    const now = restState();
+    announce(!now || now.done ? 'Rest over.' : R.spoken(Math.ceil(now.remaining / 1000)) + ' left. Your rests are now ' + R.spoken(rest.lengths[rest.timer.kind]) + '.');
+  }
+
   function persistEntry() {
     if (!draft || $('#logger').hidden) return;
     const note = $('#workout-note').value;
@@ -776,10 +887,12 @@
       rir: rirChoice, warmup: $('#set-warmup').checked, weightSource, clearedSource, clearedForWarmup,
     } : null;
     const noteChanged = note !== (draft.note ?? '');
+    // A note on the exercise typed but not yet saved is kept here too, so a reload brings it back.
+    const exerciseNote = typedNote();
     try {
-      if (set || noteChanged || entrySnapshot) {
+      if (set || noteChanged || exerciseNote || entrySnapshot) {
         entrySnapshot = workoutStorage.saveDraftEntry(draft, draftSnapshot, entrySnapshot,
-          set || noteChanged ? { note, set } : null);
+          set || noteChanged || exerciseNote ? { note, set, ...(exerciseNote ? { exerciseNote } : {}) } : null);
       }
       entrySaved = !repsInput.validity.badInput || !set;
     } catch {
@@ -830,7 +943,8 @@
 
   function save(nextDraft) {
     // The note box is part of the unfinished workout once the logger is open.
-    nextDraft = { ...nextDraft, revision: newId() };
+    // So is the note box of the open exercise.
+    nextDraft = withTypedNote({ ...nextDraft, revision: newId() });
     if (!$('#logger').hidden) nextDraft.note = $('#workout-note').value.trim().slice(0, 500);
     return changeDraft(async () => {
       draftSnapshot = await workoutStorage.saveDraft(nextDraft, draftSnapshot);
@@ -847,7 +961,7 @@
     return changeDraft(async () => {
       draftSnapshot = await workoutStorage.commit(draftSnapshot, () => {
         next = make();
-        next = { ...next, draft: { ...next.draft, revision: newId() } };
+        next = { ...next, draft: withTypedNote({ ...next.draft, revision: newId() }) };
         // The note box is part of the unfinished workout once the logger is open, as in save().
         if (!$('#logger').hidden) next = { ...next, draft: { ...next.draft, note: $('#workout-note').value.trim().slice(0, 500) } };
         return next;
@@ -961,6 +1075,8 @@
     if (active) {
       card.setAttribute('aria-current', 'true');
       card.append(form);
+    } else if (typeof item.note === 'string' && item.note) {
+      card.append(element('p', { className: 'exercise-card-note' }, 'Note: ' + item.note));
     }
     if (item.sets.length) {
       card.append(element('section', { className: 'logged-sets' },
@@ -969,7 +1085,7 @@
     }
     if (question && !first) card.append(questionBlock(item, question));
     if (active) {
-      card.append($('#finish-exercise'), $('#remove-exercise'));
+      card.append(noteBox, $('#finish-exercise'), $('#remove-exercise'));
       if (swappable(item)) card.append(swapButton);
       else $('#editor-parts').append(swapButton);
     } else {
@@ -1011,7 +1127,7 @@
     const started = draft.exercises.length > 0;
     const stack = $('#exercise-stack');
     // With no open exercise, the set form and its buttons wait (hidden) in #editor-parts.
-    if (!current) $('#editor-parts').append(form, $('#finish-exercise'), $('#remove-exercise'), swapButton);
+    if (!current) $('#editor-parts').append(form, noteBox, $('#finish-exercise'), $('#remove-exercise'), swapButton);
     // Build every card before changing visibility, so a failure can't leave an empty stack on screen.
     stack.replaceChildren(...draft.exercises.map(item => exerciseCard(item, item === current)));
     $('#workout-empty').hidden = started;
@@ -1041,9 +1157,22 @@
       initialSetValues = [];
       askEffort = null;
       nudge = null;
+      // Every save took the typed note along, so the box can be emptied.
+      noteInput.dataset.exerciseId = '';
+      noteInput.value = '';
+      renderRest();
       if (!opening) persistEntry();
       return;
     }
+    // The note box shows this exercise's saved note. While it stays open, what you typed stays (every save takes it).
+    if (noteInput.dataset.exerciseId !== current.exerciseId) {
+      noteInput.dataset.exerciseId = current.exerciseId;
+      noteInput.value = typeof current.note === 'string' ? current.note : '';
+      noteOpenFor = null;
+    }
+    renderNoteBox();
+    renderLastNote(current.exerciseId);
+    renderRest();
 
     const setIndex = workingBefore(current.sets, editing ?? current.sets.length);
     const last = lastSessionSet(current.exerciseId, setIndex);
@@ -1137,15 +1266,25 @@
     return [element('h3', {}, title), list];
   }
 
-  // Search the name and every tag (primary, secondary, joint action), as the library's filters do.
-  const searchText = exercise => (exercise.name + ' ' + (exercise.tags?.map(tag => tag.label).join(' ') ?? exercise.muscles ?? '')).toLowerCase();
+  // The library's own search (exercise-search.js): the name, file name, equipment and every tag (primary, secondary,
+  // joint action), with gym nicknames such as "ohp" or "bss". Each exercise's labels are made once.
+  const searchLabels = new Map();
+  function labelsOf(exercise) {
+    if (!searchLabels.has(exercise.id)) {
+      const tags = exercise.tags?.map(tag => tag.label) ?? [exercise.muscles ?? ''];
+      searchLabels.set(exercise.id, S.labels({ name: exercise.name, id: exercise.id, equipment: E?.labels?.[E.of(exercise.name)], tags }));
+    }
+    return searchLabels.get(exercise.id);
+  }
+  // Without the shared search (an old cached copy), every typed word has to be in the name or a tag, as before.
+  const found = (exercise, query) => S ? S.matches(query, labelsOf(exercise))
+    : query.toLowerCase().split(/\s+/).every(word => (exercise.name + ' ' + (exercise.tags?.map(tag => tag.label).join(' ') ?? '')).toLowerCase().includes(word));
 
   function renderPicker() {
     const results = $('#picker-results');
     const query = search.value.trim().toLowerCase();
     const inWorkout = new Set(draft.exercises.map(exercise => exercise.exerciseId));
-    const available = catalog.filter(exercise => !inWorkout.has(exercise.id) &&
-      query.split(/\s+/).every(word => searchText(exercise).includes(word)));
+    const available = catalog.filter(exercise => !inWorkout.has(exercise.id) && found(exercise, query));
     if (swap && !swap.toId) {
       const isMain = tag => tag.key.startsWith('muscle-group:') && tag.muscleRole !== 'secondary';
       const mains = new Set((names.get(swap.fromId)?.tags ?? []).filter(isMain).map(tag => tag.key));
@@ -1200,11 +1339,17 @@
     (matchMedia('(pointer: coarse), (max-width: 600px)').matches ? $('#picker-title') : search).focus();
   }
 
-  // The weight buttons move by the exercise's own jump, when it has one in the unit shown. Otherwise 5 lb or 2.5 kg.
+  // The weight buttons move by the exercise's own jump, when it has one in the unit shown. Otherwise, as in a free
+  // workout, by the jump for its equipment (equipment.js freeJump): 5 lb or 2.5 kg when that isn't known.
   function weightJump() {
     const item = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     const step = item?.plan ? item.plan.step : program?.exercises?.[draft.active]?.step;
-    return step && step.unit === unitSelect.value && Number.isFinite(step.value) && step.value > 0 ? step.value : unitSelect.value === 'kg' ? 2.5 : 5;
+    if (step && step.unit === unitSelect.value && Number.isFinite(step.value) && step.value > 0) return step.value;
+    try {
+      const jump = E.freeJump(exerciseName(draft.active), unitSelect.value, program);
+      if (Number.isFinite(jump) && jump > 0) return jump;
+    } catch { /* the usual jump below */ }
+    return unitSelect.value === 'kg' ? 2.5 : 5;
   }
 
   // Focus options are the library sidebar's muscle groups, in the same sections and order.
@@ -1261,7 +1406,15 @@
     const set = entry?.set;
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     if (set?.exerciseId === current?.exerciseId && Number.isInteger(set?.editing) && current.sets[set.editing]) editing = set.editing;
+    // The rest timer and its lengths, as saved on this device.
+    try { if (R) rest = R.load(localStorage); } catch { /* no timer */ }
     render({ opening: true, entry: set });
+    // A note typed on the open exercise but not saved before the page closed comes back.
+    const typed = entry?.exerciseNote;
+    if (current && typed?.exerciseId === current.exerciseId && typeof typed.text === 'string') {
+      noteInput.value = typed.text.slice(0, 140);
+      renderNoteBox();
+    }
     if (set && !$('#entry-restored').hidden) announce('Unlogged set restored.');
     if (!catalog.length && $('#logger-error').hidden) showError(catalogError, !fromDisk);
   }
@@ -1306,6 +1459,7 @@
     summary.hidden = false;
     showError(''); // Notices about adding exercises don't apply to a finished workout.
     stopClock();
+    stopRest();   // No rest timer once a workout is finished.
     renderWorkoutHeading(workout);
     const duration = Date.parse(workout.finishedAt) - startTime(workout);
     $('#summary-totals').textContent = totals(workout) +
@@ -1320,8 +1474,9 @@
         : name);
       const check = element('span', { className: 'summary-check' });
       check.setAttribute('aria-hidden', 'true');
+      const note = typeof exercise.note === 'string' && exercise.note ? [element('p', { className: 'exercise-card-note' }, 'Note: ' + exercise.note)] : [];
       const item = element('li', { className: 'summary-exercise' }, check,
-        element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title,
+        element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title, ...note,
           element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, null, exercise.repRange))));
       item.style.setProperty('--i', Math.min(index, 8)); // Animation order, capped so long lists don't drag.
       return item;
@@ -1463,6 +1618,31 @@
     });
     document.querySelectorAll('[data-ask-rir]').forEach(button => button.addEventListener('click', () => answerEffort(Number(button.dataset.askRir))));
     $('#workout-note').addEventListener('input', persistEntry);
+    // The note on the open exercise: kept for a reload as you type (persistEntry), and saved with the workout by the
+    // next save of any kind: Log set, another exercise, Finish exercise or Finish workout. It has no save of its own,
+    // because a save running when you tap Log set would make that tap do nothing.
+    $('#exercise-note-open').addEventListener('click', () => {
+      noteOpenFor = noteInput.dataset.exerciseId;
+      renderNoteBox();
+      noteInput.focus();
+    });
+    noteInput.addEventListener('input', persistEntry);
+    noteInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        noteInput.blur();
+      }
+    });
+    // The rest timer: one tap dismisses it, − and + change this rest and the next ones.
+    $('#rest-dismiss').addEventListener('click', dismissRest);
+    restBox.querySelectorAll('[data-rest-step]').forEach(button => button.addEventListener('click', () => stepRest(Number(button.dataset.restStep))));
+    // A phone that was locked or in another app shows the right time as soon as you're back.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) renderRest(); });
+    window.addEventListener('storage', event => {
+      if (!R || event.storageArea !== localStorage || ![R.keys.timer, R.keys.lengths, null].includes(event.key)) return;
+      try { rest = R.load(localStorage); } catch { /* keep what is shown */ }
+      renderRest();
+    });
     weightInput.addEventListener('input', () => {
       weightSource = null;
       weightInput.setCustomValidity('');
@@ -1544,6 +1724,7 @@
         weightInput.reportValidity();
         return;
       }
+      const adding = editing === null;
       if (await updateSets(sets => {
         if (editing === null) {
           sets.push(set);
@@ -1552,6 +1733,8 @@
         } else sets[editing] = set;
       }, (editing === null ? 'Set logged. ' : 'Set updated. ') + setLabel(set))) {
         lastSubmit = event.timeStamp;
+        // A new set starts the rest timer, from the full length again if one was running. An edit doesn't.
+        if (adding) startRest(set.warmup === true);
         if (askEffort) {
           announce('Set logged. ' + setLabel(set) + '. How many more reps could you have done?');
           $('#effort-ask button')?.focus();
@@ -1616,6 +1799,7 @@
     $('#discard-workout').addEventListener('click', async () => {
       if (saving || !confirm('Discard “' + (draft.name || 'Workout') + '”? Any sets logged in this workout will be deleted.')) return;
       if (await changeDraft(() => workoutStorage.discard(draftSnapshot), 'This workout could not be discarded. Try again.')) {
+        clearRest();
         leaving = true;
         location.replace('index.html');
       }
@@ -1626,9 +1810,11 @@
       const name = draft.name || 'Workout';
       // What is saved of an exercise: its sets, what was planned, the answer about lowering, a back-off you chose, and
       // where its targets came from (the rules or the coach). The targets themselves are not kept.
-      const exercises = draft.exercises.filter(exercise => exercise.sets.length).map(({ exerciseId, sets, plannedSets, repRange, lowerNext, backedOff, targetSource }) => ({
+      // And your note on it, typed in its box or saved before (added 2026-12-02).
+      const exercises = withTypedNote(draft).exercises.filter(exercise => exercise.sets.length).map(({ exerciseId, sets, plannedSets, repRange, lowerNext, backedOff, targetSource, note }) => ({
         exerciseId, sets, ...(plannedSets ? { plannedSets, repRange } : {}), ...(typeof lowerNext === 'boolean' ? { lowerNext } : {}),
-        ...(backedOff === true ? { backedOff: true } : {}), ...(plannedSets && typeof targetSource === 'string' ? { targetSource } : {}) }));
+        ...(backedOff === true ? { backedOff: true } : {}), ...(plannedSets && typeof targetSource === 'string' ? { targetSource } : {}),
+        ...(workoutStorage.cleanNote(note) ? { note: workoutStorage.cleanNote(note) } : {}) }));
       if (!exercises.length || editing !== null) return;
       // A rating still owed comes first, on any exercise: that exercise opens with its ask (decided 2026-11-28).
       if (effortOwed()) return;
@@ -1669,6 +1855,7 @@
       if (startedAt) completed.startedAt = startedAt;
       if (!await changeDraft(() => workoutStorage.finish(completed, draftSnapshot),
         'This workout could not be finished. Try again. Your draft is still available.')) return;
+      clearRest();
       // The coach's log keeps what you did on each card. Quietly, after the workout is safe.
       coachDid(draft.exercises, item => ({ did: item.sets.filter(isWorking).map(({ weight, unit: setUnit, reps, rir }) => ({ weight, unit: setUnit, reps, rir: rir ?? null })),
         targetSource: item.targetSource ?? 'rules', finished: true }));
@@ -1689,7 +1876,7 @@
     // defines neither and falls through to the 'library could not load' path below.)
     const outdated = () => {
       const missing = ['#effort-nudge', '#entry-restored', '#set-effort', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
-        '#next-exercise', '.summary-badge'].find(selector => !$(selector));
+        '#next-exercise', '.summary-badge', '#rest-timer', '#exercise-note-input', '#last-exercise-note'].find(selector => !$(selector));
       if (missing) return `page ${missing}`;
       // An older cached styles.css lacks the completion green, which would hide the checks.
       if (!getComputedStyle(document.documentElement).getPropertyValue('--green')) return 'styles';

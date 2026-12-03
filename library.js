@@ -31,20 +31,15 @@ function sidebarTag(tag) {
 const tagGroup = tag => window.exerciseTagSection?.(tag) ??
   (tag.startsWith('movement-action:') ? 'movement-action' : 'lower-body');
 
-function searchWords(value) {
-  return value.toLowerCase().normalize('NFKD')
-    .replace(/\p{Mark}/gu, '')
-    .replace(/\bdb\b/g, 'dumbbell')
-    .replace(/\brdl\b/g, 'romanian deadlift')
-    .match(/[a-z0-9]+/g) ?? [];
-}
+// The search itself, nicknames included, is exercise-search.js, shared with the logger's add-exercise picker.
+const finder = window.exerciseSearch;
 
 const exercises = [...document.querySelectorAll('.exercise-result')].map(card => {
   const tags = new Set();
   const link = card.querySelector('.exercise-result-link');
   const name = link.textContent.replace(/›/g, '').trim();
   const kind = window.workoutEquipment?.of(name);
-  const searchLabels = [name, link.getAttribute('href').replace(/\.html$/, ''), equipmentLabels[kind] ?? ''];
+  const searchLabels = [];
   for (const link of card.querySelectorAll('[data-tag]')) {
     const { tag, muscleRole } = link.dataset;
     const [facet, value] = tag.split(':');
@@ -68,8 +63,9 @@ const exercises = [...document.querySelectorAll('.exercise-result')].map(card =>
       tagLabels.set('any-muscle-group:shoulders', 'Delts');
     }
   }
-  // Keep each label separate so a single word can also match across a hyphen, as in pullup.
-  return { card, tags, kind, searchLabels: searchLabels.map(label => searchWords(label).join('')) };
+  // Each label is kept separate so a single word can also match across a hyphen, as in pullup.
+  const labels = finder.labels({ name, id: link.getAttribute('href').replace(/\.html$/, ''), equipment: equipmentLabels[kind], tags: searchLabels });
+  return { card, tags, kind, searchLabels: labels };
 });
 
 // In-page anchors such as the skip link's #main-content are not filter paths.
@@ -151,7 +147,7 @@ function renderPath(tags) {
 
 function renderLibrary() {
   const tags = activeTags();
-  const words = searchWords(search.value);
+  const words = finder.words(search.value);
   const kind = equipment.value;
   const filtered = tags.length || words.length || kind;
   const focusedCard = document.activeElement?.closest('.exercise-result');
@@ -166,7 +162,7 @@ function renderLibrary() {
   for (const exercise of exercises) {
     exercise.card.hidden = Boolean((kind && exercise.kind !== kind) ||
       !tags.every(tag => exercise.tags.has(tag)) ||
-      !words.every(word => exercise.searchLabels.some(label => label.includes(word))));
+      !finder.matches(search.value, exercise.searchLabels));
     if (!exercise.card.hidden) matches++;
   }
   if (focusedCard?.hidden) search.focus({ preventScroll: true });

@@ -35,6 +35,9 @@ window.workoutEdit = (() => {
       place, exerciseId: exercise.exerciseId,
       original: exercise.sets,
       sets: exercise.sets.map(set => ({ ...set, weight: String(set.weight) })),
+      // The note on this exercise (added 2026-12-02), as typed. Sent only when changed, so an untouched one stays as saved.
+      note: typeof exercise.note === 'string' ? exercise.note : '',
+      noteChanged: false,
     }));
     const status = element('p', { className: 'edit-error', id: 'edit-error' });
     status.setAttribute('role', 'alert');
@@ -104,11 +107,17 @@ window.workoutEdit = (() => {
         dirty = true;
         draw(`edit-${exercise.place}-${exercise.sets.length - 1}-weight`);
       });
+      const noteId = `edit-${exercise.place}-note`;
+      const noteInput = element('input', { id: noteId, className: 'exercise-note-input', type: 'text', maxLength: 140, value: exercise.note,
+        autocomplete: 'off', enterKeyHint: 'done' });
+      noteInput.addEventListener('input', () => { exercise.note = noteInput.value; exercise.noteChanged = true; dirty = true; });
+      const noteField = element('div', { className: 'exercise-note-field' },
+        element('label', { htmlFor: noteId }, 'Note on ' + name(exercise.exerciseId) + ' ', element('span', {}, '(optional)')), noteInput);
       return element('section', { className: 'edit-exercise' },
         element('h3', {}, name(exercise.exerciseId)),
         exercise.sets.length ? element('ol', { className: 'edit-sets' }, ...exercise.sets.map((_, index) => setRow(exercise, index)))
           : element('p', { className: 'field-hint' }, 'No sets. Saved like this, the exercise is left out of the workout.'),
-        add);
+        add, noteField);
     }
 
     // The sets as they will be saved, or a message and the field to fix.
@@ -134,7 +143,7 @@ window.workoutEdit = (() => {
           if (!workoutStorage.validSet(set)) return { error: 'Enter a smaller weight or number of reps for ' + where + '.', field: id + '-weight' };
           sets.push(set);
         }
-        out.push({ exerciseId: exercise.exerciseId, sets });
+        out.push({ exerciseId: exercise.exerciseId, sets, ...(exercise.noteChanged ? { note: exercise.note } : {}) });
       }
       if (!out.some(exercise => exercise.sets.length)) return { error: 'A workout needs at least one set. To remove it, delete the workout instead.', field: null };
       return { exercises: out };
@@ -151,9 +160,9 @@ window.workoutEdit = (() => {
     function draw(focusId) {
       form.replaceChildren(
         element('h2', { id: 'edit-title', tabIndex: -1 }, 'Edit workout'),
-        element('p', { className: 'field-hint' }, 'Fix a set, add one or remove one. Your targets, stats and personal bests are worked out again from what you save.'),
+        element('p', { className: 'field-hint' }, 'Fix a set, add one or remove one, or change a note. Your targets, stats and personal bests are worked out again from what you save.'),
         ...exercises.map(exerciseBlock),
-        element('label', { className: 'workout-note', htmlFor: note.id }, 'Note ', element('span', {}, '(optional)')), note,
+        element('label', { className: 'workout-note', htmlFor: note.id }, 'Note for this workout ', element('span', {}, '(optional)')), note,
         status,
         element('div', { className: 'edit-actions' }, save, cancel));
       if (focusId) document.getElementById(focusId)?.focus();

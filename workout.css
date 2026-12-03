@@ -273,3 +273,54 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
 .edit-error { color: var(--error); font-size: var(--font-label); }
 .workout-edit .edit-actions .button { min-height: 48px; }
 .exercise-fix a { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); font-weight: 600; }
+
+/* The rest timer, added 2026-12-02. It floats at the top of the screen, out of the page's flow: it appears without
+   moving anything under your finger, and it never covers Log set, the fields or the tab bar near your thumb.
+   Over: solid teal with plain words, because iPhones can't buzz. */
+.rest-timer {
+  position: fixed;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top, 0px) + var(--space-2));
+  inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  width: min(520px, 100% - 24px);
+  margin-inline: auto;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  overflow: hidden;
+  border: 1px solid var(--primary-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px #0008;
+}
+/* Whatever the page scrolls to (the set form, a question) stops below the timer, not under it. */
+html:has(#rest-timer:not([hidden])) { scroll-padding-top: 84px; }
+.rest-timer-bar { position: absolute; inset: auto 0 0; height: 3px; background: var(--border); }
+.rest-timer-bar span { display: block; height: 100%; background: var(--primary); transform: scaleX(var(--rest-left, 1)); transform-origin: left; }
+.rest-timer-text { display: grid; min-width: 0; line-height: 1.15; }
+#rest-label { color: var(--muted); font-size: .75rem; font-weight: 600; }
+#rest-left { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.rest-timer-actions { display: flex; flex: none; gap: var(--space-1); }
+.rest-timer-actions .button { min-width: 48px; min-height: 44px; padding-inline: var(--space-2); font-variant-numeric: tabular-nums; touch-action: manipulation; }
+.rest-timer.rest-done { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.rest-timer.rest-done #rest-label { color: var(--on-primary); }
+.rest-timer.rest-done #rest-left { font-size: 1.25rem; }
+.rest-timer.rest-done .rest-timer-bar { display: none; }
+.rest-timer.rest-done #rest-dismiss { background: var(--on-primary); color: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .rest-timer.rest-done { animation: pop-in 320ms ease-out; }
+}
+
+/* The note on one exercise, added 2026-12-02: on the open card, under a closed card, on the summary and in the editor. */
+.exercise-note { margin-top: var(--space-3); }
+.exercise-note > .button { min-height: 44px; padding-inline: 0; color: var(--primary); }
+.exercise-note-field { display: grid; gap: var(--space-1); }
+.exercise-note-field label { font-size: var(--font-label); }
+.exercise-note-field label span { color: var(--muted); }
+.exercise-note-field input { width: 100%; min-width: 0; min-height: 48px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
+.last-exercise-note, .exercise-card-note { color: var(--text-soft); font-size: var(--font-label); overflow-wrap: anywhere; }
+.last-exercise-note { padding-inline-start: var(--space-2); border-inline-start: 2px solid var(--primary-border); }
+.exercise-card-note { margin-top: var(--space-2); }
+.summary-exercise .exercise-card-note { margin-top: var(--space-1); }

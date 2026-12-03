@@ -15,6 +15,8 @@
   <script src="program.js" defer></script>
   <script src="coach.js" defer></script>
   <script src="equipment.js" defer></script>
+  <script src="exercise-search.js" defer></script>
+  <script src="logger-extras.js" defer></script>
   <script src="workout-edit.js" defer></script>
   <script src="workout.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
@@ -70,6 +72,16 @@
     </form>
 
     <div id="logger" hidden>
+      <!-- The rest timer: held at the top of the screen, so it never covers Log set or the fields near your thumb. -->
+      <div id="rest-timer" class="rest-timer" role="group" aria-labelledby="rest-label" hidden>
+        <span class="rest-timer-bar" aria-hidden="true"><span></span></span>
+        <p class="rest-timer-text"><span id="rest-label">Rest</span> <strong id="rest-left">2:00</strong></p>
+        <div class="rest-timer-actions">
+          <button class="button" type="button" data-rest-step="-15" aria-label="Rest 15 seconds less">−15</button>
+          <button class="button" type="button" data-rest-step="15" aria-label="Rest 15 seconds more">+15</button>
+          <button id="rest-dismiss" class="button" type="button" aria-label="Dismiss the rest timer">✕</button>
+        </div>
+      </div>
       <div class="logger-layout">
         <section id="exercise-panel" aria-label="Set logging">
           <div id="workout-empty" class="logger-panel logger-empty">
@@ -99,6 +111,7 @@
               </div>
               <p id="set-target" class="set-target" hidden></p>
               <p id="last-note" class="field-hint" hidden></p>
+              <p id="last-exercise-note" class="last-exercise-note" hidden></p>
               <p id="entry-restored" class="entry-restored" hidden>Unlogged set restored.</p>
               <div id="effort-ask" class="effort-ask" role="group" aria-labelledby="effort-ask-text" hidden>
                 <p id="effort-ask-text"></p>
@@ -155,6 +168,14 @@
               </div>
               <p id="finish-hint" class="field-hint" hidden>Save or cancel your edit before finishing.</p>
             </form>
+            <!-- A short note on the open exercise, saved with the workout and shown the next time you log it. -->
+            <div id="exercise-note" class="exercise-note">
+              <button id="exercise-note-open" class="button button-quiet" type="button">+ Add a note</button>
+              <div id="exercise-note-field" class="exercise-note-field" hidden>
+                <label for="exercise-note-input">Note on this exercise <span>(optional)</span></label>
+                <input id="exercise-note-input" type="text" maxlength="140" enterkeyhint="done" autocomplete="off" placeholder="e.g. Seat on 4, wide grip">
+              </div>
+            </div>
             <button id="finish-exercise" class="button finish-exercise" type="button">Finish exercise</button>
             <button id="remove-exercise" class="button button-quiet" type="button">Remove exercise</button>
           </div>
@@ -211,7 +232,7 @@
       <form method="dialog"><button class="button button-quiet">Close</button></form>
     </header>
     <label for="exercise-search" class="logger-sr">Search exercises</label>
-    <input id="exercise-search" type="search" placeholder="Search by exercise or muscle">
+    <input id="exercise-search" type="search" placeholder="Search by name, muscle or nickname">
     <div id="picker-results" class="picker-results"></div>
   </dialog>
 </body>
