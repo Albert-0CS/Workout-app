@@ -55,7 +55,8 @@
   const setsOf = workout => working(everySet(workout));
   const volumeOf = sets => sets.reduce((sum, set) => sum + pounds(set) * (Number(set.reps) || 0), 0);
   // The strongest set and personal bests come from records.js, the one definition every page uses (2026-12-03).
-  const heaviest = sets => window.workoutRecords.strongest(sets)?.set ?? null;
+  // Without records.js (never expected: the offline set is saved whole) the stats still draw, with no best shown.
+  const heaviest = sets => window.workoutRecords?.strongest(sets)?.set ?? null;
   // No-break spaces keep "135 lb", "× 8" and "Nov 21" whole, as in the logger (workout.js).
   const setLabel = set => `${set.weight} ${set.unit} × ${set.reps}`;
   const shortDate = date => fmt(date, { month: 'short', day: 'numeric' }).replace(' ', ' ');
@@ -71,9 +72,17 @@
   }
 
   // Personal bests (records.js): a workout's strongest set of an exercise when it beats every earlier set of it;
-  // heavier, or as heavy with more reps. Warm-ups never count.
-  function personalBests(workouts) {
-    return window.workoutRecords.personalBests(workouts).map(record => ({ ...record, date: parseDate(record.date) }));
+  // heavier, or as heavy with more reps. Warm-ups, assisted exercises and workouts set aside as a typo never count.
+  // They are worked out once from every workout (all), then only those in the workouts shown are kept, so a program's
+  // count agrees with the summary and the History page (review item 1, 2026-12-03).
+  function bestsShown(all, shown) {
+    if (!window.workoutRecords) return [];
+    let setAside = [];
+    if (!preview) { try { setAside = workoutStorage.readAnswers().setAside; } catch { /* none */ } }
+    const ids = new Set(shown.map(workout => workout.id));
+    return window.workoutRecords.personalBests(all, { setAside })
+      .filter(record => all === shown || ids.has(record.workoutId))
+      .map(record => ({ ...record, date: parseDate(record.date) }));
   }
 
   // Weeks in a row with at least one workout, counting this week or last week.
@@ -102,6 +111,14 @@
       for (let i = 0; i < days; i++) {
         const day = addDays(start, i);
         buckets.push({ start: day, end: addDays(day, 1), label: key === 'week' ? fmt(day, { weekday: 'short' }) : String(day.getDate()), long: fmt(day, { weekday: 'short', month: 'short', day: 'numeric' }) });
+      }
+    } else if (key === 'month' && window.weeklySets) {
+      // The calendar month in Monday-to-Sunday weeks, the first and last cut at the month's edges: the same weeks as
+      // an exercise's Month view (weekly-sets.js monthWeeks, Decision - Month Definition; aligned 2026-12-03).
+      for (const week of window.weeklySets.monthWeeks(today.getFullYear(), today.getMonth() + 1)) {
+        const start = parseDate(week.start);
+        const end = parseDate(week.end);
+        buckets.push({ start, end, label: fmt(start, { month: 'short', day: 'numeric' }), long: `Week of ${fmt(start, { month: 'short', day: 'numeric' })}` });
       }
     } else if (key === 'month') {
       const first = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -175,11 +192,12 @@
   function programsIn(workouts) {
     let current = null;
     try { current = workoutStorage.readProgram(); } catch { /* the names fall back */ }
-    return window.weeklySets.programsIn(workouts, current);
+    return window.weeklySets?.programsIn(workouts, current) ?? [];
   }
 
   function renderStats(workouts, periodKey) {
     // "Stats for": everything, or the workouts of one program.
+    const all = workouts;
     const programs = preview ? [] : programsIn(workouts);
     const chosen = programs.find(entry => entry.id === state.scope) ?? null;
     if (!chosen) state.scope = 'all';
@@ -190,7 +208,7 @@
     const end = buckets[buckets.length - 1].end;
     const inRange = workouts.filter(w => { const d = parseDate(w.date); return d >= start && d < end; });
     const sets = inRange.flatMap(setsOf);
-    const bests = personalBests(workouts).filter(r => r.date >= start && r.date < end);
+    const bests = bestsShown(all, workouts).filter(r => r.date >= start && r.date < end);
     const streak = weekStreak(workouts, today);
 
     // Three lead figures in large cards, then the supporting counts in one quieter strip (unslop pass, 2026-11-29).
@@ -210,14 +228,9 @@
     const range = `${fmt(start, { month: 'short', day: 'numeric' })} – ${fmt(addDays(end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}`;
     const children = [el('p', { class: 'stats-period' }, `${PERIODS[periodKey].label} · ${range}`), grid, renderChart(buckets, inRange, periodKey)];
     if (programs.length) {
-      // Two programs with one name are told apart by their first workout's full date, and by a number if that matches too.
-      const label = entry => {
-        const sameName = programs.filter(other => other.name === entry.name);
-        if (sameName.length === 1) return entry.name;
-        const dated = `${entry.name}, from ${fmt(parseDate(entry.first), { month: 'short', day: 'numeric', year: 'numeric' })}`;
-        const sameDate = sameName.filter(other => other.first === entry.first);
-        return sameDate.length === 1 ? dated : `${dated} (${sameDate.indexOf(entry) + 1})`;
-      };
+      // Two programs with one name are told apart by their first workout's full date, and by a number if that matches
+      // too (weekly-sets.js programLabel, shared with the History page).
+      const label = entry => window.weeklySets.programLabel(entry, programs, iso => fmt(parseDate(iso), { month: 'short', day: 'numeric', year: 'numeric' }));
       const select = el('select', { 'data-stats-scope': '' }, el('option', { value: 'all' }, 'All workouts'),
         ...programs.map(entry => el('option', { value: entry.id }, label(entry))));
       select.value = state.scope;

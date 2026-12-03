@@ -49,7 +49,9 @@
     let bestSets = new Set();
     try {
       await import('./records.js');
-      bestSets = new Set(window.workoutRecords.personalBests(saved).filter(record => record.exerciseId === exerciseId).map(record => record.set));
+      let setAside = [];
+      try { setAside = workoutStorage.readAnswers().setAside; } catch { /* none */ }
+      bestSets = new Set(window.workoutRecords.personalBests(saved, { setAside }).filter(record => record.exerciseId === exerciseId).map(record => record.set));
     } catch {
       // Without it, the history shows as before, with no marker.
     }

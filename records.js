@@ -14,6 +14,11 @@
 // - The first time you do an exercise there is nothing to beat, so it is not a personal best.
 // - "Earlier" is by workout date, then by the time it was finished. A workout in progress comes after every saved
 //   workout on or before its date.
+// - Assisted exercises (an id starting "assisted-", such as Assisted Pull-Up and Assisted Dip) have no personal bests:
+//   the weight logged there is the help, so more of it is not progress (review ruling A3, 2026-12-03). Their pages and
+//   any saved sets of them stay; they are only left out here, until the app can record help as help.
+// - A workout you answered "No, a typo" about (the answers' setAside list, see workout-storage.js) is left out until
+//   you fix it: a mistyped 720 lb neither shows as a best nor blocks your later ones. Pass those ids as { setAside }.
 ((root) => {
   const KG_TO_LB = 2.20462;
   const pounds = set => set.unit === 'kg' ? set.weight * KG_TO_LB : set.weight;
@@ -37,6 +42,9 @@
     return best;
   }
 
+  // No personal bests where the weight logged is the help (see above).
+  const assisted = exerciseId => /^assisted-/.test(exerciseId);
+
   const finished = workout => Date.parse(workout?.finishedAt) || 0;
   // Oldest first, by date and then by the time it was finished (as Home sorts). The list itself is not changed.
   const chronological = workouts => [...workouts].sort((a, b) => a.date.localeCompare(b.date) || finished(a) - finished(b));
@@ -45,7 +53,7 @@
   function workoutTops(workout) {
     const tops = new Map();
     (workout?.exercises ?? []).forEach((exercise, exerciseIndex) => {
-      if (typeof exercise?.exerciseId !== 'string') return;
+      if (typeof exercise?.exerciseId !== 'string' || assisted(exercise.exerciseId)) return;
       const top = strongest(exercise.sets);
       if (!top) return;
       const known = tops.get(exercise.exerciseId);
@@ -64,10 +72,13 @@
 
   // Every personal best in a list of workouts, oldest first:
   // { workoutId, date, exerciseId, set, exerciseIndex, setIndex, previous } (previous: the set it beat).
-  function personalBests(workouts) {
+  // setAside: ids of workouts to leave out (typo answers).
+  const keeper = setAside => { const ids = new Set(setAside ?? []); return workout => !(typeof workout?.id === 'string' && ids.has(workout.id)); };
+
+  function personalBests(workouts, { setAside } = {}) {
     const bests = new Map();
     const records = [];
-    for (const workout of chronological(workouts)) {
+    for (const workout of chronological(workouts).filter(keeper(setAside))) {
       const tops = workoutTops(workout);
       for (const [exerciseId, top] of tops) {
         const previous = bests.get(exerciseId);
@@ -83,8 +94,10 @@
   // The personal bests in one workout, judged against the workouts before it in `workouts` (the saved list; the
   // workout itself may be in it, or be a workout in progress that is not saved yet).
   // Map exerciseId -> { set, exerciseIndex, setIndex, previous }.
-  function bestsIn(workout, workouts) {
-    const sorted = chronological(workouts);
+  function bestsIn(workout, workouts, { setAside } = {}) {
+    const keep = keeper(setAside);
+    if (!keep(workout)) return new Map();
+    const sorted = chronological(workouts).filter(saved => saved === workout || keep(saved));
     const at = sorted.findIndex(saved => saved === workout || (typeof workout.id === 'string' && saved.id === workout.id));
     const before = at >= 0 ? sorted.slice(0, at) : sorted.filter(saved => saved.date <= workout.date);
     const bests = new Map();
@@ -97,7 +110,7 @@
     return found;
   }
 
-  const api = { counts, compare, strongest, chronological, personalBests, bestsIn };
+  const api = { counts, compare, strongest, chronological, personalBests, bestsIn, assisted };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.workoutRecords = api;
 })(typeof window === 'object' ? window : globalThis);

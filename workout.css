@@ -119,7 +119,7 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
   .next-exercise { animation: rise-in 260ms ease-out; }
 }
 .set-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.set-card { display: grid; align-content: center; justify-items: center; width: 100%; min-height: 80px; aspect-ratio: 1; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); text-align: center; overflow-wrap: anywhere; }
+.set-card { display: grid; align-content: center; justify-items: center; width: 100%; min-height: auto; aspect-ratio: 1; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); text-align: center; overflow-wrap: anywhere; }
 /* Same type in the logger (button cards) and the summary (div cards). */
 .set-card { font-size: var(--font-label); font-weight: 400; }
 .set-card span { color: var(--muted); font-size: var(--font-label); }
@@ -250,6 +250,8 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
 .swap-jump input { width: 96px; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
 .swap-exercise { margin-top: var(--space-2); }
 .set-card small { color: var(--muted); font-size: .75rem; }
+/* A card grows with its text (a rating, "Under your range" and "New best" together) instead of spilling out of its square;
+   min-height: auto (not the button's 44 px) lets the square grow; the grid column keeps it at least 80 px wide and tall. */
 /* A new personal best (records.js): strength's own chart colour, quiet, on the card itself. */
 .set-card.set-card-best { border-color: var(--chart-strength); }
 .set-card small.set-best { color: var(--chart-strength); font-weight: 600; }
@@ -327,3 +329,5 @@ html:has(#rest-timer:not([hidden])) { scroll-padding-top: 84px; }
 .last-exercise-note { padding-inline-start: var(--space-2); border-inline-start: 2px solid var(--primary-border); }
 .exercise-card-note { margin-top: var(--space-2); }
 .summary-exercise .exercise-card-note { margin-top: var(--space-1); }
+/* All workouts (history.html), on its own line under Back to home. */
+.summary-all-workouts { display: flex; width: fit-content; margin: var(--space-2) auto 0; }

@@ -63,10 +63,14 @@
     for (const group of groups) {
       const [year, month] = group.key.split('-').map(Number);
       const id = `month-${group.key}`;
-      fragment.append(el('section', { class: 'history-month', 'aria-labelledby': id },
+      const section = el('section', { class: 'history-month', 'aria-labelledby': id },
         el('h3', { id, class: 'history-month-title' }, monthTitle.format(new Date(year, month - 1, 1)),
           el('span', {}, countLabel(group.workouts.length, 'workout'))),
-        el('ul', { class: 'workout-rows' }, ...group.workouts.map(workout => workoutRow(workout, bestCounts.get(workout.id) ?? 0)))));
+        el('ul', { class: 'workout-rows' }, ...group.workouts.map(workout => workoutRow(workout, bestCounts.get(workout.id) ?? 0))));
+      // A month not drawn yet (content-visibility) holds about its own height: the heading and about 69 px a row. So
+      // the page's height and the scroll position stay close to the truth before you get there.
+      section.style.containIntrinsicSize = `auto ${44 + 69 * group.workouts.length}px`;
+      fragment.append(section);
     }
     $('[data-workout-list]').replaceChildren(fragment);
   }
@@ -83,6 +87,7 @@
   }
   const isoDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const shortLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+  const yearLabel = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   // start: the Monday shown. first: the week of your first workout. now: this week.
   const week = { start: null, first: null, now: null, workouts: [] };
   // Called after the week is drawn; the figure (piece 4) listens.
@@ -90,23 +95,28 @@
 
   function renderWeek() {
     const result = W.weekSets(week.workouts, readCatalog(), week.start);
-    const when = result.start === week.now ? 'This week' : result.start === W.addDays(week.now, -7) ? 'Last week' : 'Week of ' + shortLabel.format(parseDate(result.start));
-    $('[data-week-range]').textContent = `${when} · ${shortLabel.formatRange(parseDate(result.start), parseDate(W.addDays(result.start, 6)))}`;
+    // A week in another year than this one says its year.
+    const dates = result.start.slice(0, 4) === week.now.slice(0, 4) && W.addDays(result.start, 6).slice(0, 4) === week.now.slice(0, 4) ? shortLabel : yearLabel;
+    const when = result.start === week.now ? 'This week' : result.start === W.addDays(week.now, -7) ? 'Last week' : 'Week of ' + dates.format(parseDate(result.start));
+    $('[data-week-range]').textContent = `${when} · ${dates.formatRange(parseDate(result.start), parseDate(W.addDays(result.start, 6)))}`;
+    const which = result.start === week.now ? 'this week' : 'that week';
+    $('[data-week-legend-when]').textContent = which;
+    $('[data-week-muscles]').setAttribute('aria-label', `Working sets per muscle ${which}`);
+    $('[data-week-stage]')?.setAttribute('aria-label', `Figure of the muscles you trained ${which}; the list names them`);
     const [previous, next] = [$('[data-week-step="-1"]'), $('[data-week-step="1"]')];
     previous.disabled = result.start <= week.first;
     next.disabled = result.start >= week.now;
-    const parts = result.workouts ? [countLabel(result.workouts, 'workout'), countLabel(result.sets, 'working set')] : ['No workouts this week.'];
+    const parts = result.workouts ? [countLabel(result.workouts, 'workout'), countLabel(result.sets, 'working set')] : [`No workouts ${which}.`];
     if (result.unknown) parts.push(`${countLabel(result.unknown, 'set')} not counted: the exercise isn't in this copy of the library`);
     if (result.sets && !readCatalog().length) parts.push('The exercise library could not load, so the sets could not be counted by muscle.');
     $('[data-week-summary]').textContent = parts.join(' · ');
     $('[data-week-muscles]').replaceChildren(...result.muscles.map(muscle => {
       const detail = [muscle.primarySets ? `${countLabel(muscle.primarySets, 'set')} as a main muscle` : '', muscle.secondarySets ? `${countLabel(muscle.secondarySets, 'set')} as a helper` : '']
         .filter(Boolean).join(' · ');
-      const shown = W.shown(muscle.sets);
       const item = el('li', { 'data-muscle': muscle.key, 'data-role': muscle.role },
         el('span', { class: 'week-muscle-dot', 'aria-hidden': 'true' }),
         el('span', { class: 'week-muscle-name' }, muscle.label),
-        el('span', { class: 'week-muscle-sets' }, countLabel(shown, 'set')),
+        el('span', { class: 'week-muscle-sets' }, W.setsLabel(muscle.sets)),
         el('span', { class: 'week-muscle-detail' }, detail));
       item.dataset.sets = String(muscle.sets);
       return item;
@@ -158,17 +168,40 @@
   const longDate = iso => parseDate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 
+  // Typo answers: a workout you said "No, a typo" about is left out of personal bests until fixed (records.js).
+  function readSetAside() {
+    try { return workoutStorage.readAnswers().setAside; } catch { return []; }
+  }
+  // Personal bests are worked out once from every workout (so they agree with the summary and the logger), then
+  // only those in the workouts shown are kept. Map workoutId -> count. Without records.js, none.
+  function bestsShown(all, shown) {
+    const counts = new Map();
+    const ids = new Set(shown.map(workout => workout.id));
+    try {
+      for (const record of window.workoutRecords.personalBests(all, { setAside: readSetAside() })) {
+        if (record.workoutId && ids.has(record.workoutId)) counts.set(record.workoutId, (counts.get(record.workoutId) ?? 0) + 1);
+      }
+    } catch { /* the list still shows */ }
+    return counts;
+  }
+
   // Returns the workouts the page shows.
   function renderScope(workouts) {
     let current = null;
     try { current = workoutStorage.readProgram(); } catch { /* names fall back */ }
-    const programs = W ? W.programsIn(workouts, current) : [];
+    // Oldest first, so programs are listed and named as on Home.
+    const programs = W ? W.programsIn([...workouts].reverse(), current) : [];
     const box = $('[data-scope]');
     box.hidden = !programs.length;
     const chosen = programs.find(entry => entry.id === scope) ?? null;
-    if (!chosen) scope = 'all';
-    // Two programs with one name are told apart by their first workout's date, as on Home.
-    const label = entry => programs.filter(other => other.name === entry.name).length === 1 ? entry.name : `${entry.name}, from ${longDate(entry.first)}`;
+    if (!chosen && scope !== 'all') {
+      // A link to a program this browser has no workouts of shows them all, and the address says so too.
+      scope = 'all';
+      const url = new URL(location.href);
+      url.searchParams.delete('program');
+      history.replaceState(null, '', url);
+    }
+    const label = entry => W.programLabel(entry, programs, longDate);
     $('[data-history-scope]').replaceChildren(el('option', { value: 'all' }, 'All workouts'),
       ...programs.map(entry => el('option', { value: entry.id }, label(entry))));
     $('[data-history-scope]').value = scope;
@@ -177,8 +210,7 @@
     if (!chosen) { stats.replaceChildren(); return workouts; }
     const shown = workouts.filter(workout => workout.programId === chosen.id && workout.programDayId);
     const sum = W.totals(shown);
-    let bests = 0;
-    try { bests = window.workoutRecords.personalBests(shown).length; } catch { /* left at 0 */ }
+    const bests = [...bestsShown(workouts, shown).values()].reduce((sum, n) => sum + n, 0);
     const stat = (name, value, unit) => el('div', { class: 'scope-stat' }, el('dt', {}, name), el('dd', {}, value, unit ? el('small', {}, ' ' + unit) : null));
     stats.replaceChildren(
       el('p', { class: 'scope-line' }, `${label(chosen)} · ${countLabel(chosen.count, 'workout')} since ${longDate(chosen.first)}` + (chosen.skipped ? ` · ${chosen.skipped} skipped` : '')),
@@ -201,14 +233,18 @@
     $('[data-history-scope]').focus();
   });
 
+  // What was read last time, to redraw only when it changed.
+  let snapshot = null;
   function render() {
     let saved;
     try {
       saved = workoutStorage.readWorkouts();
+      snapshot = JSON.stringify(saved);
     } catch {
       $('[data-history-lead]').textContent = 'Saved workouts could not be read from this browser.';
       $('[data-all-workouts]').hidden = true;
       $('[data-week]').hidden = true;
+      $('[data-scope]').hidden = true;
       return;
     }
     const everything = [...saved].sort(newestFirst);
@@ -216,7 +252,7 @@
     const lead = $('[data-history-lead]');
     if (!workouts.length) {
       lead.replaceChildren('No workouts yet. Each workout you finish shows up here, newest first. ',
-        el('a', { href: 'workout.html?quick=1' }, 'Start a workout'));
+        el('a', { class: 'history-link', href: 'workout.html?quick=1' }, 'Start a workout →'));
       $('[data-all-workouts]').hidden = true;
       $('[data-week]').hidden = true;
       $('[data-scope]').hidden = true;
@@ -226,14 +262,7 @@
     const first = workouts.at(-1).date;
     lead.textContent = `${countLabel(workouts.length, 'workout')} since ${parseDate(first).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}. Tap one to see its sets, change it or delete it.`;
     $('[data-all-workouts]').hidden = false;
-    // Personal bests per workout, by the one definition in records.js. Without it (an older cached copy), none are shown.
-    const bestCounts = new Map();
-    try {
-      for (const record of window.workoutRecords.personalBests(workouts)) {
-        if (record.workoutId) bestCounts.set(record.workoutId, (bestCounts.get(record.workoutId) ?? 0) + 1);
-      }
-    } catch { /* the list still shows */ }
-    renderList(workouts, bestCounts);
+    renderList(workouts, bestsShown(everything, workouts));
     // Without weekly-sets.js (an older cached copy) the section stays hidden.
     if (W) showWeek(workouts);
   }
@@ -249,7 +278,19 @@
       else tab.removeAttribute('aria-current');
     }
   });
-  // Back to this page after editing or deleting a workout: show what is saved now.
-  window.addEventListener('pageshow', event => { if (event.persisted) render(); });
-  window.addEventListener('storage', event => { if (workoutStorage.isWorkoutChange(event)) render(); });
+  // Back to this page, or a change in another tab: redraw only if what is saved changed, and keep the first row you
+  // could see where it was, so the list doesn't move under you.
+  function refresh() {
+    let now = null;
+    try { now = JSON.stringify(workoutStorage.readWorkouts()); } catch { /* render says so */ }
+    if (now !== null && now === snapshot) return;
+    const anchor = [...document.querySelectorAll('.workout-row[data-workout-id]')].find(row => row.getBoundingClientRect().bottom > 0);
+    const id = anchor?.dataset.workoutId;
+    const top = anchor?.getBoundingClientRect().top;
+    render();
+    const again = id && [...document.querySelectorAll('.workout-row[data-workout-id]')].find(row => row.dataset.workoutId === id);
+    if (again) window.scrollBy(0, again.getBoundingClientRect().top - top);
+  }
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  window.addEventListener('storage', event => { if (workoutStorage.isWorkoutChange(event)) refresh(); });
 })();

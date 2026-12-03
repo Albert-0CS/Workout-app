@@ -1011,7 +1011,8 @@
   // Map exerciseId -> { exerciseIndex, setIndex }. Without the script (an older cached copy) nothing is marked.
   let liveBests = new Map();
   function bestsFor(workout) {
-    try { return window.workoutRecords?.bestsIn(workout, workouts) ?? new Map(); } catch { return new Map(); }
+    // A workout you answered "No, a typo" about is left out until fixed (records.js).
+    try { return window.workoutRecords?.bestsIn(workout, workouts, { setAside: workoutStorage.readAnswers().setAside }) ?? new Map(); } catch { return new Map(); }
   }
   // The index of the marked set in this exercise of the workout, or -1.
   function bestIndex(bests, workout, item) {

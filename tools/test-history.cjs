@@ -120,9 +120,9 @@ test('sets the app cannot read are left out', () => {
 
 test('records.js and Home use one definition (home.js reads records.js)', () => {
   const home = require('node:fs').readFileSync(path.join(root, 'home.js'), 'utf8');
-  assert.match(home, /workoutRecords\.personalBests\(/);
-  assert.match(home, /workoutRecords\.strongest\(/);
-  assert.doesNotMatch(home, /pounds\(set\) > pounds\(best\)/);
+  assert.ok(/workoutRecords\??\.personalBests\(/.test(home), 'home.js reads records.js personalBests');
+  assert.ok(/workoutRecords\??\.strongest\(/.test(home), 'home.js reads records.js strongest');
+  assert.ok(!/pounds\(set\) > pounds\(best\)/.test(home), 'no second rule in home.js');
 });
 
 // ---------- weekly-sets.js ----------
@@ -161,9 +161,10 @@ test('weekly sets: primary counts 1, secondary 0.5, warm-ups none, other weeks n
   });
   // Most sets first, then by name.
   assert.deepEqual(week.muscles.map(m => m.label), ['Hamstrings', 'Chest', 'Triceps', 'Glutes', 'Lower Back', 'Front Delts']);
-  assert.equal(W.shown(1.5), 2);
-  assert.equal(W.shown(2.5), 3);
-  assert.equal(W.shown(2), 2);
+  assert.equal(W.shown(1.5), '1½');
+  assert.equal(W.shown(2.5), '2½');
+  assert.equal(W.shown(2), '2');
+  assert.equal(W.shown(0.5), '½');
 });
 
 test('weekly sets: an exercise the library does not list is counted apart', () => {
@@ -221,7 +222,105 @@ test('stats for one split: programs named as on Home, totals without warm-ups', 
   const sum = W.totals(ws.slice(0, 2));
   assert.deepEqual({ ...sum, volume: Math.round(sum.volume) }, { workouts: 2, sets: 2, reps: 13, volume: Math.round(135 * 8 + 50 * 2.20462 * 5), weeks: 1 });
   assert.equal(W.totals(ws.slice(0, 3)).weeks, 2);
-  assert.match(fs.readFileSync(path.join(root, 'home.js'), 'utf8'), /weeklySets\.programsIn\(/);
+  assert.ok(/weeklySets\??\.programsIn\(/.test(fs.readFileSync(path.join(root, 'home.js'), 'utf8')), 'home.js names programs through weekly-sets.js');
+});
+
+test('a best is judged against your best ever, not your last workout (a dip, then a partial recovery)', () => {
+  const ws = [
+    workout('2026-11-01', [ex('squat', [set(135, 8)])]),
+    workout('2026-11-03', [ex('squat', [set(120, 8)])]),
+    workout('2026-11-05', [ex('squat', [set(125, 8)])]), // beats last time, not your best
+    workout('2026-11-07', [ex('squat', [set(135, 9)])]), // beats your best
+  ];
+  assert.deepEqual(ids(R.personalBests(ws)), [`${ws[3].id}:squat:135x9`]);
+  assert.equal(R.bestsIn(ws[2], ws).size, 0);
+  assert.equal(R.bestsIn({ date: '2026-11-06', exercises: [ex('squat', [set(130, 8)])] }, ws.slice(0, 3)).size, 0);
+});
+
+test('the same exercise twice in a workout: its strongest set across both, the first on a tie', () => {
+  const a = workout('2026-11-01', [ex('squat', [set(100, 5)])]);
+  const second = workout('2026-11-02', [ex('squat', [set(110, 5)]), ex('bench', [set(50, 5)]), ex('squat', [set(120, 5)])]);
+  const first = workout('2026-11-03', [ex('squat', [set(130, 5)]), ex('squat', [set(125, 5)])]);
+  const tie = workout('2026-11-04', [ex('squat', [set(140, 5)]), ex('squat', [set(140, 5)])]);
+  const records = R.personalBests([a, second, first, tie]);
+  assert.deepEqual(records.map(r => [r.workoutId, r.exerciseIndex, r.set.weight]), [[second.id, 2, 120], [first.id, 0, 130], [tie.id, 0, 140]]);
+  assert.equal(R.bestsIn(second, [a, second]).get('squat').exerciseIndex, 2);
+});
+
+test('assisted exercises have no personal bests (the weight logged is the help)', () => {
+  const ws = [workout('2026-11-01', [ex('assisted-pull-up', [set(40, 8)]), ex('assisted-dip', [set(60, 8)])]),
+    workout('2026-11-02', [ex('assisted-pull-up', [set(60, 8)]), ex('assisted-dip', [set(40, 9)])])];
+  assert.deepEqual(R.personalBests(ws), []);
+  assert.equal(R.bestsIn(ws[1], ws).size, 0);
+  assert.equal(R.assisted('assisted-pull-up'), true);
+  assert.equal(R.assisted('pull-ups'), false);
+});
+
+test('a workout you set aside as a typo is left out until fixed', () => {
+  const a = workout('2026-11-01', [ex('squat', [set(135, 8)])]);
+  const typo = workout('2026-11-02', [ex('squat', [set(720, 8)])]);
+  const c = workout('2026-11-03', [ex('squat', [set(140, 5)])]);
+  assert.deepEqual(ids(R.personalBests([a, typo, c])), [`${typo.id}:squat:720x8`]);
+  assert.deepEqual(ids(R.personalBests([a, typo, c], { setAside: [typo.id] })), [`${c.id}:squat:140x5`]);
+  assert.equal(R.bestsIn(c, [a, typo, c], { setAside: [typo.id] }).size, 1);
+  assert.equal(R.bestsIn(typo, [a, typo, c], { setAside: [typo.id] }).size, 0);
+  const draft = { date: '2026-11-04', exercises: [ex('squat', [set(145, 1)])] };
+  assert.equal(R.bestsIn(draft, [a, typo], { setAside: [typo.id] }).size, 1);
+  assert.equal(R.bestsIn(draft, [a, typo]).size, 0);
+});
+
+test('weights are compared to 0.01 lb, not coarser', () => {
+  assert.ok(R.compare(set(220.46, 5), set(220.45, 5)) > 0);
+  assert.ok(R.compare(set(220.47, 5), kg(100, 5)) > 0);
+  assert.ok(R.compare(set(220.45, 5), kg(100, 5)) < 0);
+});
+
+test('a program\'s bests are the ones that happened in its workouts, judged against every workout', () => {
+  // A heavier free workout between two program workouts: the second program workout is not a best.
+  const p1 = workout('2026-11-01', [ex('bench', [set(135, 8)])], { programId: 'p' });
+  const free = workout('2026-11-02', [ex('bench', [set(150, 3)])]);
+  const p2 = workout('2026-11-03', [ex('bench', [set(140, 5)])], { programId: 'p' });
+  const inProgram = new Set([p1.id, p2.id]);
+  assert.deepEqual(R.personalBests([p1, free, p2]).filter(r => inProgram.has(r.workoutId)), []);
+  // The pages do it this way: worked out once from every workout, then filtered to the list shown.
+  for (const file of ['history-page.js', 'home.js']) {
+    assert.ok(/bestsShown\(/.test(fs.readFileSync(path.join(root, file), 'utf8')), file);
+  }
+});
+
+test('two programs of one name are told apart by first date, then by number', () => {
+  const programs = [{ id: 'a', name: 'Same', first: '2026-11-02' }, { id: 'b', name: 'Same', first: '2026-11-02' }, { id: 'c', name: 'Same', first: '2026-11-09' }, { id: 'd', name: 'Other', first: '2026-11-01' }];
+  assert.deepEqual(programs.map(p => W.programLabel(p, programs, iso => iso)), ['Same, from 2026-11-02 (1)', 'Same, from 2026-11-02 (2)', 'Same, from 2026-11-09', 'Other']);
+});
+
+test('halves are shown, not rounded', () => {
+  assert.equal(W.setsLabel(2.5), '2½ sets');
+  assert.equal(W.setsLabel(0.5), '½ set');
+  assert.equal(W.setsLabel(1), '1 set');
+  assert.equal(W.setsLabel(1.5), '1½ sets');
+  assert.equal(W.setsLabel(3), '3 sets');
+  assert.equal(W.setsLabel(0.75), '0.8 sets');
+});
+
+test('a muscle tagged twice on one exercise counts once, as its main role', () => {
+  const twice = [{ id: 'x', tags: [tag('Chest', 'secondary'), tag('Chest')] }];
+  const week = W.weekSets([workout('2026-12-01', [ex('x', [set(10, 10)])])], twice, '2026-12-01');
+  assert.deepEqual(week.muscles.map(m => [m.label, m.sets, m.role]), [['Chest', 1, 'primary']]);
+});
+
+test('Calves paint the calves and the soleus; Upper Back the traps and rhomboids', () => {
+  assert.deepEqual(W.figureMuscles([{ label: 'Calves', role: 'secondary' }]), [['Calves', 'Secondary'], ['Soleus', 'Secondary']]);
+});
+
+test('the History page, its scripts and the figure\'s pictures are saved for offline use', () => {
+  const worker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
+  const shell = Function(`return ${worker.match(/const shellFiles = (\[[\s\S]*?\]);/)[1]}`)();
+  for (const file of ['history.html', 'history-page.js', 'history-page.css', 'records.js', 'weekly-sets.js', 'anatomy-turntable.js', 'anatomy-rotation.js', 'anatomy-rotation.css',
+    'deadlift-rotation-rear.webp', 'deadlift-rotation-rear-quarter.webp', 'deadlift-rotation-side.webp', 'deadlift-rotation-front-quarter.webp', 'anatomy-model-front.webp']) {
+    assert.ok(shell.includes(file), file);
+  }
+  const page = fs.readFileSync(path.join(root, 'history.html'), 'utf8');
+  for (const [, src] of page.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)) assert.ok(shell.includes(src), 'history.html loads ' + src);
 });
 
 // ---------- run ----------
@@ -230,4 +329,4 @@ for (const [name, run] of tests) {
   try { run(); } catch (error) { failed++; console.error(`FAIL: ${name}\n  ${error.message}`); }
 }
 if (failed) { console.error(`${failed} of ${tests.length} history tests failed.`); process.exitCode = 1; }
-else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months, stats for one split).`);
+else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months, stats for one split, assisted, typos).`);

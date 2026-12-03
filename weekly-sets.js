@@ -1,11 +1,13 @@
-// Weekly sets per muscle and calendar weeks (added 2026-12-03, Stage 4). Plain arithmetic on saved workouts and the
-// library's tags, with no storage or page access, like progression.js. Tests: node tools/test-history.cjs.
+// Weekly sets per muscle and calendar weeks (added 2026-12-03, Stage 4), plus the program naming and totals that
+// Home's "Stats for" and the History page share. Plain arithmetic on saved workouts and the library's tags, with no
+// storage or page access, like progression.js. Tests: node tools/test-history.cjs.
 //
 // - A week runs Monday to Sunday, as Home's Recent stats (home.js startOfWeek) and program.js (Monday first).
 // - Only working sets count: a set marked as a warm-up never does.
 // - Each working set counts for every muscle tagged on its exercise in the library: 1 for each primary (main) muscle
 //   and 0.5 for each secondary (helper) muscle (settings below). So 3 sets of Romanian Deadlift are 3 for Hamstrings
-//   and 1.5 each for Glutes and Lower Back. Totals are shown rounded to a whole set, halves up.
+//   and 1.5 each for Glutes and Lower Back. Totals are shown with the half: "1½ sets", "½ set". A muscle tagged twice on
+//   one exercise counts once, in its main role if either tag is main.
 // - A set of an exercise the library doesn't list (a page newer than this copy) is counted apart, not guessed.
 // - Calendar months for the exercise history (Decision - Month Definition, 2026-12-02): the month's own days, shown
 //   week by week, Monday to Sunday, with the first and last weeks cut at the month's edges.
@@ -21,8 +23,13 @@
 
   // A library exercise's muscle groups: [{ key: 'muscle-group:chest', label: 'Chest', role: 'primary' | 'secondary' }].
   function muscleTags(exercise) {
-    return (exercise?.tags ?? []).filter(tag => typeof tag?.key === 'string' && tag.key.startsWith('muscle-group:'))
-      .map(tag => ({ key: tag.key, label: tag.label, role: tag.muscleRole === 'secondary' ? 'secondary' : 'primary' }));
+    const byKey = new Map();
+    for (const tag of exercise?.tags ?? []) {
+      if (typeof tag?.key !== 'string' || !tag.key.startsWith('muscle-group:')) continue;
+      const role = tag.muscleRole === 'secondary' ? 'secondary' : 'primary';
+      if (!byKey.has(tag.key) || role === 'primary') byKey.set(tag.key, { key: tag.key, label: tag.label, role });
+    }
+    return [...byKey.values()];
   }
 
   // workouts: saved workouts. catalog: the library (loadExerciseCatalog(), [{ id, tags }]). day: any date in the week.
@@ -57,8 +64,14 @@
     return { start, end, workouts: count, sets, unknown, muscles: list };
   }
 
-  // A weekly total as shown: a whole number of sets, halves up.
-  const shown = value => Math.floor(value + 0.5);
+  // A weekly total as shown, with the half: 2.5 is "2½", 0.5 is "½". Anything finer (not made by today's counts) gets one decimal.
+  function shown(value) {
+    const whole = Math.floor(value);
+    if (value === whole) return String(whole);
+    if (value - whole === 0.5) return (whole ? String(whole) : '') + '½';
+    return String(Math.round(value * 10) / 10);
+  }
+  const setsLabel = value => `${shown(value)} set${value === 1 || value === 0.5 ? '' : 's'}`;
 
   // The weeks of a calendar month (month 1 to 12), Monday to Sunday, cut at the month's edges:
   // [{ start, end }] with end the day after the week's last day in the month.
@@ -133,6 +146,20 @@
     return { workouts: (workouts ?? []).length, sets, reps, volume, weeks: weeks.size };
   }
 
-  const api = { settings, weekStart, addDays, muscleTags, weekSets, shown, monthWeeks, figureRegions, figureMuscles, programsIn, totals };  if (typeof module === 'object' && module.exports) module.exports = api;
+  // A program's name in a list, told apart from another of the same name by its first workout's date, and by a
+  // number if that matches too (as Home has done since 2026-11-27). formatDate: 'YYYY-MM-DD' -> text.
+  function programLabel(entry, programs, formatDate) {
+    const sameName = programs.filter(other => other.name === entry.name);
+    if (sameName.length === 1) return entry.name;
+    const dated = `${entry.name}, from ${formatDate(entry.first)}`;
+    const sameDate = sameName.filter(other => other.first === entry.first);
+    return sameDate.length === 1 ? dated : `${dated} (${sameDate.indexOf(entry) + 1})`;
+  }
+
+  const api = {
+    settings, weekStart, addDays, muscleTags, weekSets, shown, setsLabel, monthWeeks, figureRegions, figureMuscles,
+    programsIn, programLabel, totals,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
   else root.weeklySets = api;
 })(typeof window === 'object' ? window : globalThis);
