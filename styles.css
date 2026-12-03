@@ -264,6 +264,9 @@ h1 {
   margin-bottom: 12px;
 }
 .profile-heading { flex: 0 0 100%; min-width: 0; }
+/* A page kept for saved workouts after its exercise left the library (assisted-dip.html, assisted-pull-up.html). */
+.profile-retired { max-width: var(--description-width); margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); }
+.profile-retired a { display: inline-block; min-height: 44px; padding-block: 11px; margin-block: -11px; color: var(--primary); }
 .profile-movement-column {
   display: grid;
   justify-items: center;

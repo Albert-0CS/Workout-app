@@ -88,7 +88,11 @@ assert.ok(!profiles.includes('index.html'), 'index.html is the homepage and must
 const home = read('index.html');
 assert.ok(home.includes('id="main-content"') && home.includes('href="#main-content"'), 'index.html: skip navigation');
 assert.ok(home.includes('href="library.html"') && home.includes('src="home.js"'), 'index.html: library link and home script');
-const legacyPages = ['Open Exercise Preview.html', 'anatomy-rotation-preview.html'];
+// Open Exercise Preview.html is git-ignored and may sit in a local checkout. Other legacy files are in archive/
+// (2026-12-03), which nothing loads and these checks skip.
+const legacyPages = ['Open Exercise Preview.html'];
+assert.ok(!fs.existsSync(path.join(root, 'anatomy-rotation-preview.html')) && !fs.existsSync(path.join(root, 'exercise.js')),
+  'legacy files belong in archive/');
 for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyPages.includes(name))) {
   const brand = read(file).match(/<a class="brand" href="([^"]+)"/);
   if (brand) assert.equal(path.join(path.dirname(file), brand[1]), 'index.html', `${file}: the brand link must go to the homepage`);

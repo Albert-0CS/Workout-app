@@ -1,6 +1,6 @@
 # Workout Optimizer: agent entry point
 
-Read `AGENTS.md`, then `handoff/START_HERE.md`, then `WORKOUT_LIBRARY_HANDOFF.md` before editing. `handoff/PROJECT_CONTEXT.md` (architecture, decisions, limitations) and `handoff/EXERCISE_INVENTORY.json` (catalog profiles, assets, tags, anatomy configuration) are snapshots from 2026-11-21 to 23: 47 profiles, PNG art, before the logger, programs, coach and offline app. Where they disagree with the code, the code wins. The current exercise list is `library.html` and the generated `exercise-catalog-data.js`.
+Read `AGENTS.md`, then `WORKOUT_LIBRARY_HANDOFF.md` before editing. The old handoff snapshot (`archive/handoff/`: START_HERE, PROJECT_CONTEXT, EXERCISE_INVENTORY, VALIDATION, FILE_MANIFEST) is from 2026-11-21 to 23: 47 profiles, PNG art, before the logger, programs, coach and offline app. It is kept for its history only; where it disagrees with the code, the code wins. `archive/` holds files no page, script or offline list uses (moved 2026-12-03); nothing in the app links to them. The current exercise list is `library.html` and the generated `exercise-catalog-data.js`.
 
 The latest approved design is **two figures: movement + drag-to-rotate anatomy**, matched in visible height and aligned on a shared baseline. This supersedes the earlier three-figure movement/front/back design. Keep rotation arrows and visible angle controls off profiles. Keyboard arrow rotation remains available. The current `AGENTS.md` reflects the approved change.
 
