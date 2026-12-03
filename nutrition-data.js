@@ -451,17 +451,20 @@
       progress: kcalProgress,
       label: kcalProgress ? `${fmtInt(totals.kcal)} of ${fmtInt(kcalGoal)} kcal, ${kcalRest}` : `${fmtInt(totals.kcal)} kcal eaten`,
     };
+    // Keto and Lower carb: carbs are a limit, a ceiling and not a goal (DS15): "32 / 50 g limit" here and on Home.
+    const limited = Boolean(kcalProgress) && limitStyles.includes(styleOf(target));
     const macroLines = macros.map(key => {
       const eaten = totals[key];
       const aim = goal(key);
       const line = progress(eaten, aim, false, true);
       const rest = line ? (line.isOver ? `${fmtGrams(line.over)} g over` : `${fmtGrams(line.left)} g left`) : null;
+      const limit = line && limited && key === 'carbs';
       return {
         key, name: macroNames[key], eaten, text: fmtGrams(eaten),
-        unit: line ? `/ ${fmtGrams(aim)} g` : 'g',
-        rest, progress: line,
-        // "Protein 89 of 170 grams, 81 left", as the Day Log note words it.
-        label: line ? `${macroNames[key]} ${fmtGrams(eaten)} of ${fmtGrams(aim)} grams, ${line.isOver ? fmtGrams(line.over) + ' over' : fmtGrams(line.left) + ' left'}`
+        unit: line ? `/ ${fmtGrams(aim)} g${limit ? ' limit' : ''}` : 'g',
+        rest, progress: line, limit,
+        // "Protein 89 of 170 grams, 81 left", as the Day Log note words it; "Carbs 32 of 50 gram limit, 18 left".
+        label: line ? `${macroNames[key]} ${fmtGrams(eaten)} of ${fmtGrams(aim)} ${limit ? 'gram limit' : 'grams'}, ${line.isOver ? fmtGrams(line.over) + ' over' : fmtGrams(line.left) + ' left'}`
           : `${macroNames[key]} ${fmtGrams(eaten)} grams`,
       };
     });
@@ -507,6 +510,23 @@
     // a result over 10,000 kcal is refused in the setup (D55).
     most: { kcal: 10000, grams: 2500 },
     recheckKg: 2,              // the "work it out again" prompt, when your weight has moved more than this
+    // Diet styles (Diet Styles note, DS1 to DS19, built 2026-12-03). A style never changes calories, only the split.
+    styles: {
+      // Higher protein: per kg of body weight with no body fat, per kg of lean mass with it (DS5); never over
+      // proteinShare of the calories, never under base protein.
+      higherProteinPerKg: { lose: 2.4, hold: 2.2, gain: 2.2 },
+      higherProteinPerLeanKg: { lose: 3.0, hold: 2.75, gain: 2.75 },
+      higherCarbFatShare: 0.20,  // Higher carb: fat a fifth of the calories (DS6), with the fat floor
+      lowerCarb: { share: 0.25, most: 150 },   // carbs a quarter of the calories, at most 150 g (DS7)
+      keto: { share: 0.10, most: 50 },         // carbs 10 % of the calories, at most 50 g (DS8)
+      acsmCarbsPerKg: [5, 7],    // ACSM's carbs for about an hour of training a day, shown next to Higher carb's
+      customKetoCarbs: 10,       // Custom with carbs at or under this percent takes Keto's caution (DS10)
+      customLowCarbs: 25,        // ... at or under this, Lower carb's
+      customHighProtein: 35,     // ... else protein over this percent takes Higher protein's (build review 2026-12-03)
+      customLowFat: 20,          // ... else fat under this percent takes the fat line
+      idLength: 40,              // the longest style id a record may hold
+      appliedLength: 200,        // the longest worked.applied string (the file check's text limit)
+    },
   };
   const activities = [
     { key: 'sitting', name: 'Mostly sitting', text: 'Desk job, little walking. Lifting counts here if it is under 3 hours a week.', factor: 1.2 },
@@ -604,6 +624,271 @@
       // More than a record may hold (only with body fat at extreme answers): the setup refuses it (D55).
       tooHigh: kcal > t.most.kcal,
     };
+  }
+
+  // ---------- diet styles (Diet Styles note, built 2026-12-03) ----------
+  // A style only splits the calorie target into protein, carbs and fat. Base protein (P0), the fat floor and the 35 %
+  // cap are calculateTargets' own (committed targets code: the cap applies with and without body fat, and the fat
+  // floor is 0.75 g per kg of lean mass with body fat, 0.6 g per kg of body weight without), so Balanced is
+  // calculateTargets to the gram.
+  const dietStyles = [
+    { id: 'balanced', name: 'Balanced', line: 'Protein for your goal, a quarter of calories from fat, the rest carbs.', caution: null },
+    { id: 'higherProtein', name: 'Higher protein', line: 'More protein, up to 35 % of calories. Fat stays at a quarter, carbs are the rest.',
+      caution: 'If you have kidney disease, check with your doctor before eating more protein.' },
+    { id: 'higherCarb', name: 'Higher carb', line: 'Fat at a fifth of calories, the lowest advised for long. The rest carbs.', caution: null },
+    { id: 'lowerCarb', name: 'Lower carb', line: 'Carbs at a quarter of calories, at most 150 g; the rest fat.',
+      caution: 'If you take medicine for diabetes, check with your doctor first, as your dose may need to change.' },
+    { id: 'keto', name: 'Keto', line: 'Carbs at most 50 g. Protein for your goal, the rest fat.',
+      caution: 'Check with your doctor first if you take medicine for diabetes or blood pressure, are pregnant or breastfeeding, or have kidney or liver disease.' },
+    { id: 'custom', name: 'Custom', line: 'Your own split in percent.', caution: null },
+  ];
+  const styleById = id => dietStyles.find(style => style.id === id) ?? null;
+  const limitStyles = ['lowerCarb', 'keto'];   // carbs are a limit, fat the remainder
+  const lowFatLine = 'Fat under 20 % of calories for a long time makes it hard to get some vitamins and essential fats.';
+  const sameText = 'Same as Balanced at your calories.';
+  const mediterraneanText = 'Mediterranean, vegetarian and vegan eating are about which foods you choose, so any style here works with them.';
+  const netCarbsText = 'Carbs are counted as food labels give them; on US labels that includes fibre. Many keto plans count net carbs (carbs minus fibre), so this limit can be a little stricter than theirs.';
+
+  // What every style starts from, for a calorie target and your answers (a record's inputs or readSetup's values).
+  // inputs null (targets you typed): no base protein and no fat floor; only Custom is offered.
+  function styleBase(inputs, kcal) {
+    const t = targetSettings;
+    const cap35 = Math.floor(clean(t.proteinShare * kcal / 4));
+    if (!inputs || !goals.includes(inputs.goal) || !(inputs.weightKg > 0)) return { typed: true, kcal, cap35, p0: null, p0Wanted: null, fatFloor: 0, floorF: 0, goal: null, weightKg: null, leanKg: null };
+    const lean = hasBodyFat(inputs.bodyFat) ? leanKgOf(inputs.weightKg, inputs.bodyFat) : null;
+    const p0Wanted = lean !== null ? round0(t.proteinPerLeanKg[inputs.goal] * lean) : round0(t.proteinPerKg[inputs.goal] * inputs.weightKg);
+    const fatFloor = lean !== null ? t.fatFloorPerLeanKg * lean : t.fatFloorPerKg * inputs.weightKg;
+    return { typed: false, kcal, cap35, p0: Math.min(p0Wanted, cap35), p0Wanted, fatFloor, floorF: round0(fatFloor), goal: inputs.goal, weightKg: inputs.weightKg, leanKg: lean };
+  }
+
+  // Fat as the remainder (Lower carb, Keto), rounded down. Under its floor: fat is the floor, carbs go down first,
+  // protein only once carbs reach 0 (DS12).
+  function fatRest(kcal, protein, carbs, floorF) {
+    const fat = Math.floor(clean((kcal - 4 * protein - 4 * carbs) / 9));
+    if (fat >= floorF) return { protein, carbs, fat, applied: [] };
+    const low = Math.max(0, Math.min(floorF, Math.floor(clean(kcal / 9))));
+    const less = Math.floor(clean((kcal - 4 * protein - 9 * low) / 4));
+    if (less >= 0) return { protein, carbs: less, fat: low, applied: ['carbsLowered'] };
+    return { protein: Math.max(0, Math.floor(clean((kcal - 9 * low) / 4))), carbs: 0, fat: low, applied: ['carbsLowered', 'proteinLowered'] };
+  }
+  // Carbs as the remainder: fitMacros, unchanged (fat to its floor, then protein lowered, when carbs would go below 0).
+  function carbsRest(kcal, protein, fat, fatFloor) {
+    const fit = fitMacros({ kcal, protein, fat, fatFloor });
+    const applied = [];
+    if (fit.lowered.includes('fat')) applied.push('fatLowered');
+    if (fit.lowered.includes('protein')) applied.push('proteinLowered');
+    return { protein: fit.protein, carbs: fit.carbs, fat: fit.fat, applied, lowered: fit.lowered };
+  }
+  // The carbs limit of Lower carb or Keto at a calorie target, or null for the other styles.
+  function carbLimit(styleId, kcal) {
+    const rule = { lowerCarb: targetSettings.styles.lowerCarb, keto: targetSettings.styles.keto }[styleId];
+    return rule ? Math.min(rule.most, Math.floor(clean(rule.share * kcal / 4))) : null;
+  }
+  // Custom's split: whole percents 0 to 100 that add up to 100. Gives { ok, message, total }.
+  function checkSplit(split) {
+    const keys = ['carbs', 'protein', 'fat'];
+    if (!split || typeof split !== 'object' || Array.isArray(split)) return { ok: false, message: 'Type a percent for carbs, protein and fat.', total: null };
+    if (!keys.every(key => Number.isInteger(split[key]) && split[key] >= 0 && split[key] <= 100)) return { ok: false, message: 'Use whole numbers from 0 to 100.', total: null };
+    const total = keys.reduce((sum, key) => sum + split[key], 0);
+    return total === 100 ? { ok: true, message: null, total } : { ok: false, message: `These add up to ${total} %. They need to add up to 100 %.`, total };
+  }
+  // The three fields of Custom as typed. Gives { ok, message, split, values: { carbs, protein, fat } (null when not
+  // a whole number) }.
+  function readSplit(raw) {
+    const values = {};
+    for (const key of ['carbs', 'protein', 'fat']) {
+      const read = readNumber(raw?.[key], 100, true, true);
+      values[key] = read.error || read.value === null ? null : read.value;
+    }
+    if (['carbs', 'protein', 'fat'].some(key => values[key] === null)) return { ok: false, message: 'Type a whole percent from 0 to 100 in each.', split: null, values };
+    const split = { carbs: values.carbs, protein: values.protein, fat: values.fat };
+    const checked = checkSplit(split);
+    return { ok: checked.ok, message: checked.message, split: checked.ok ? split : null, values };
+  }
+  // Where Custom opens: your current split, protein and fat percent to the nearest whole number, carbs the rest (Q4).
+  function splitOf({ kcal, protein, fat }) {
+    if (!(kcal > 0)) return { carbs: 50, protein: 25, fat: 25 };
+    const p = Math.min(100, Math.max(0, round0((protein ?? 0) * 4 / kcal * 100)));
+    const f = Math.min(100 - p, Math.max(0, round0((fat ?? 0) * 9 / kcal * 100)));
+    return { carbs: 100 - p - f, protein: p, fat: f };
+  }
+
+  // The split for a style: { protein, carbs, fat, applied: [codes], want } (Diet Styles note, the rules table).
+  // base: styleBase(inputs, kcal). split: Custom's percents. applied codes: proteinAtBase, proteinCap, fatFloor,
+  // carbsLowered, proteinLowered, fatLowered, sameAsBalanced. Unknown styles are worked out as Balanced.
+  function splitMacros(kcal, base, styleId = 'balanced', split = null) {
+    const t = targetSettings;
+    const s = t.styles;
+    const share = sh => round0(Math.max(kcal * sh / 9, base.fatFloor));
+    const shareCode = sh => (base.fatFloor > kcal * sh / 9 ? ['fatFloor'] : []);
+    let out;
+    if (styleId === 'custom') {
+      const checked = checkSplit(split);
+      if (!checked.ok) return null;
+      const protein = Math.floor(clean(split.protein * kcal / 400));
+      const fatShare = Math.floor(clean(split.fat * kcal / 900));
+      const fat = Math.max(fatShare, base.floorF);
+      const rest = carbsRest(kcal, protein, fat, base.fatFloor);
+      out = { ...rest, applied: [...(base.floorF > fatShare ? ['fatFloor'] : []), ...rest.applied], want: null };
+    } else if (base.typed) return null;
+    else if (styleId === 'higherProtein') {
+      const perKg = base.leanKg !== null ? s.higherProteinPerLeanKg[base.goal] * base.leanKg : s.higherProteinPerKg[base.goal] * base.weightKg;
+      const want = round0(perKg);
+      const protein = Math.max(base.p0, Math.min(want, base.cap35));
+      const rest = carbsRest(kcal, protein, share(t.fatShare), base.fatFloor);
+      const codes = [...(protein <= base.p0 ? ['proteinAtBase'] : []), ...(want > base.cap35 ? ['proteinCap'] : []), ...shareCode(t.fatShare)];
+      out = { ...rest, applied: [...codes, ...rest.applied], want };
+    } else if (styleId === 'higherCarb') {
+      const rest = carbsRest(kcal, base.p0, share(s.higherCarbFatShare), base.fatFloor);
+      out = { ...rest, applied: [...shareCode(s.higherCarbFatShare), ...rest.applied], want: null };
+    } else if (limitStyles.includes(styleId)) {
+      out = { ...fatRest(kcal, base.p0, carbLimit(styleId, kcal), base.floorF), want: null };
+    } else {
+      const rest = carbsRest(kcal, base.p0, share(t.fatShare), base.fatFloor);
+      out = { ...rest, applied: [...shareCode(t.fatShare), ...rest.applied], want: null };
+    }
+    if (styleId !== 'balanced' && styleById(styleId) && !base.typed) {
+      const balanced = splitMacros(kcal, base, 'balanced');
+      if (['protein', 'carbs', 'fat'].every(key => balanced[key] === out[key])) out.applied.push('sameAsBalanced');
+    }
+    return { protein: out.protein, carbs: out.carbs, fat: out.fat, applied: out.applied, want: out.want };
+  }
+
+  // The style a targets record is on: its own style, else Balanced when it was worked out from your answers; none for
+  // targets you typed or an "off" record (DS16). An unknown id is kept (shown with no name).
+  function styleOf(record) {
+    if (!record || typeof record !== 'object' || record.off === true) return null;
+    if (typeof record.style === 'string' && record.style) return record.style;
+    return record.inputs && typeof record.inputs === 'object' ? 'balanced' : null;
+  }
+  const styleName = id => styleById(id)?.name ?? null;
+
+  // A style's caution: one sentence, the same for everyone (DS19). Custom's comes from its split, plus the protein
+  // line when it gives less protein than Balanced at the same calories (balancedProtein, null when unknown).
+  // Custom's one sentence (DS10 and DS19, changed in build review 2026-12-03): from the typed percents, unless the fat
+  // floor or the carbs-below-0 rule changed the split (styled.applied has fatFloor, fatLowered or proteinLowered); then
+  // from the grams that came out (carbs x 4 / kcal, fat x 9 / kcal, protein x 4 / kcal). Carbs 10 % or less: Keto's;
+  // 25 % or less: Lower carb's; else protein over 35 %: Higher protein's; else fat under 20 %: the fat line.
+  function customShares(split, styled = null, kcal = null) {
+    const changed = styled && kcal > 0 && ['fatFloor', 'fatLowered', 'proteinLowered'].some(code => (styled.applied ?? []).includes(code));
+    if (changed) return { carbs: styled.carbs * 4 / kcal * 100, protein: styled.protein * 4 / kcal * 100, fat: styled.fat * 9 / kcal * 100, fromGrams: true };
+    return split ? { ...split, fromGrams: false } : null;
+  }
+  function styleCaution(styleId, split = null, protein = null, balancedProtein = null, styled = null, kcal = null) {
+    const s = targetSettings.styles;
+    if (styleId !== 'custom') return styleById(styleId)?.caution ?? null;
+    const parts = [];
+    const shares = customShares(split, styled, kcal);
+    if (shares) {
+      if (shares.carbs <= s.customKetoCarbs) parts.push(styleById('keto').caution);
+      else if (shares.carbs <= s.customLowCarbs) parts.push(styleById('lowerCarb').caution);
+      else if (shares.protein > s.customHighProtein) parts.push(styleById('higherProtein').caution);
+      else if (shares.fat < s.customLowFat) parts.push(lowFatLine);
+    }
+    if (typeof protein === 'number' && typeof balancedProtein === 'number' && protein < balancedProtein) parts.push(`This gives less protein than the ${fmtInt(balancedProtein)} g Balanced sets.`);
+    return parts.length ? parts.join(' ') : null;
+  }
+
+  // The result's style lines, two at most: what the style did (1) and its caution (2) (Diet Styles note).
+  // styled: splitMacros' result; values: the numbers as they stand ({ kcal, protein, carbs, fat }); base: styleBase.
+  function styleLines({ styleId, split = null, styled, base, unit = 'kg' }) {
+    if (!styled) return { did: null, caution: null };
+    const applied = styled.applied ?? [];
+    const has = code => applied.includes(code);
+    const same = has('sameAsBalanced') ? sameText : null;
+    let did = null;
+    if (has('carbsLowered') && has('proteinLowered')) did = 'Carbs and protein were lowered to fit your calories.';
+    else if (has('carbsLowered')) did = `Fat is at its lowest for your size, so carbs were lowered to ${fmtInt(styled.carbs)} g to fit your calories.`;
+    else if (styleId === 'higherProtein') did = has('proteinCap') ? `Protein is held at ${round0(targetSettings.proteinShare * 100)} % of your calories, ${fmtInt(styled.protein)} g.` : `Protein is ${fmtInt(styled.protein)} g.`;
+    else if (styleId === 'higherCarb' && base?.weightKg > 0) {
+      const [low, high] = targetSettings.styles.acsmCarbsPerKg;
+      const perKg = round1(styled.carbs / base.weightKg).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      did = `That is ${perKg} g of carbs per kg of body weight. ACSM suggests ${low} to ${high} g per kg for about an hour of training a day.`;
+    } else if (limitStyles.includes(styleId)) did = `Carbs are at most ${fmtInt(styled.carbs)} g; fat is the rest.`;
+    else if (styleId === 'custom' && split) did = `Your split: ${split.carbs} % carbs, ${split.protein} % protein, ${split.fat} % fat.${has('fatFloor') ? ` Fat is held at its lowest for your size, ${fmtInt(styled.fat)} g.` : ''}`;
+    if (has('proteinLowered') && !has('carbsLowered')) did = `${did ? did + ' ' : ''}Protein was lowered to fit your calories.`;
+    if (same) did = did ? `${did} ${same}` : same;
+    const balanced = base && !base.typed ? splitMacros(base.kcal, base, 'balanced').protein : null;
+    return { did, caution: styleCaution(styleId, split, styled.protein, balanced, styled, base?.kcal ?? null) };
+  }
+
+  // A hand edit of the result on a style (DS13): calories move the style's remainder (carbs, or fat for Lower carb and
+  // Keto); a macro changes calories, as before. On Lower carb and Keto a calorie edit sets carbs to the smaller of the
+  // carbs in the field and the style's limit for the new calories, then fat is the rest (changed in build review
+  // 2026-12-03): carbs never rise, and the app's own split is never over its limit.
+  function editStyled(values, key, fatFloor = 0, styleId = 'balanced') {
+    if (key === 'kcal' && limitStyles.includes(styleId)) {
+      const carbs = Math.min(values.carbs ?? 0, carbLimit(styleId, values.kcal));
+      const fit = fatRest(values.kcal, values.protein ?? 0, carbs, round0(fatFloor || 0));
+      return { kcal: values.kcal, protein: fit.protein, carbs: fit.carbs, fat: fit.fat, lowered: [], fatRest: fit.applied };
+    }
+    return editTargets(values, key, fatFloor);
+  }
+  // The words for what fatRest lowered during a hand edit.
+  function fatRestText(applied, values) {
+    if (!applied?.length) return null;
+    if (applied.includes('proteinLowered')) return `Fat is at its lowest, ${fmtInt(values.fat)} g, so carbs went down to 0 and protein was lowered to ${fmtInt(values.protein)} g.`;
+    return `Fat is at its lowest, ${fmtInt(values.fat)} g, so carbs went down to ${fmtInt(values.carbs)} g.`;
+  }
+  // calculateTargets' result on a style: the same calories and workings, the style's protein, carbs and fat, and what
+  // the reasons need (style, split, applied, want, base). kcal: the calories the split is worked out for (the field's
+  // number when you changed it; calc.kcal otherwise). Balanced gives calc's own numbers.
+  function styledCalc(calc, inputs, styleId = 'balanced', split = null, kcal = calc.kcal) {
+    const id = styleId ?? 'balanced';
+    const base = styleBase(inputs, kcal);
+    const styled = splitMacros(kcal, base, id, split);
+    if (!styled) return null;
+    const lowered = limitStyles.includes(id) ? [] : [...(styled.applied.includes('fatLowered') ? ['fat'] : []), ...(styled.applied.includes('proteinLowered') ? ['protein'] : [])];
+    const fatFloorApplied = styled.applied.includes('fatFloor') || (limitStyles.includes(id) && styled.applied.includes('carbsLowered'));
+    // The base protein and its cap for these calories (build review M2: not the worked-out calories' when you typed others).
+    const capped = base.typed ? calc.proteinCapped : base.p0Wanted > base.cap35;
+    return { ...calc, kcal, protein: styled.protein, carbs: styled.carbs, fat: styled.fat, style: id, split: id === 'custom' ? { ...split } : null,
+      proteinCapped: capped, proteinWanted: base.typed ? calc.proteinWanted : base.p0Wanted,
+      applied: styled.applied, want: styled.want, base, lowered, fatFloorApplied, lowCarbs: !limitStyles.includes(id) && styled.carbs < targetSettings.lowCarbs };
+  }
+  // A targets record with its style (DS16): style and split at the top level, what the rules did in worked.applied as
+  // a comma-joined string (an array would fail the file check). Nothing goes into settings.profile.
+  function styleRecord(record, styleId, split = null, applied = []) {
+    if (!styleId || record.off === true) return record;
+    const out = { ...record, style: styleId, split: styleId === 'custom' && split ? { carbs: split.carbs, protein: split.protein, fat: split.fat } : null };
+    if (out.worked) out.worked = { ...out.worked, applied: (applied ?? []).join(',').slice(0, targetSettings.styles.appliedLength) };
+    return out;
+  }
+  // Change diet style from About your targets: a new record from `from` with the same calories, answers and workings,
+  // the split worked out again for the new style with today's constants (Diet Styles note, Changing style). Still
+  // "edited by you" only when its calories are not the worked-out ones. Null when the style cannot be worked out
+  // (a typed record offers Custom only; a bad split).
+  function restyle(record, styleId, split, { from, now }) {
+    if (!record || record.off === true) return null;
+    const inputs = record.inputs && typeof record.inputs === 'object' ? { ...record.inputs } : null;
+    const styled = splitMacros(record.kcal, styleBase(inputs, record.kcal), styleId, split);
+    if (!styled) return null;
+    const worked = inputs && record.worked && typeof record.worked === 'object' ? { ...record.worked } : null;
+    if (worked) delete worked.applied;
+    // An unedited record stays unedited (build review, optional 2: the stored workings are rounded, so testing them
+    // could call a worked-out target "edited"); an edited one is edited unless its calories are the worked-out ones.
+    const edited = !worked ? true : record.edited === true ? record.kcal !== round10(worked.tdee + worked.change) : false;
+    return styleRecord({ from, v: 1, kcal: record.kcal, protein: styled.protein, carbs: styled.carbs, fat: styled.fat, edited, inputs, worked, createdAt: now },
+      styleId, split, styled.applied);
+  }
+  // About your targets' style part, from the record: { id, name, did, caution, net, over }, or null (no style).
+  function styleAbout(record, unit = 'kg') {
+    const id = styleOf(record);
+    if (!id || !checkTarget(record)) return null;
+    const known = Boolean(styleById(id));
+    const base = styleBase(record.inputs, record.kcal);
+    const applied = typeof record.worked?.applied === 'string' && record.worked.applied ? record.worked.applied.split(',') : [];
+    const lines = known ? styleLines({ styleId: id, split: record.split ?? null, styled: { protein: record.protein, carbs: record.carbs, fat: record.fat, applied }, base, unit }) : { did: null, caution: null };
+    // Targets you typed are always "edited" (no workings), so only a worked-out record hides the line once edited.
+    return { id, name: styleName(id), did: record.edited === true && record.inputs ? null : lines.did, caution: lines.caution,
+      net: limitStyles.includes(id) ? netCarbsText : null, over: overLimitText(id, record.kcal, record.carbs) };
+  }
+
+  // Carbs over the style's own limit for the calories saved: one line, blocking nothing (DS13).
+  function overLimitText(styleId, kcal, carbs) {
+    const limit = carbLimit(styleId, kcal);
+    if (limit === null || !(carbs > limit)) return null;
+    return `Carbs are above ${styleName(styleId)}'s ${fmtInt(limit)} g limit.`;
   }
 
   // The low-carbs note, written once (the page uses this). Lowering protein is only suggested when the fat floor is
@@ -788,16 +1073,33 @@
     const goalWord = { lose: 'losing', hold: 'holding', gain: 'gaining' }[inputs.goal];
     // The base protein would be: per kg of lean mass with body fat, else per kg of body weight.
     const base = calc.method === 'lean' ? `${t.proteinPerLeanKg[inputs.goal].toFixed(1)} g per kg of lean mass` : `${t.proteinPerKg[inputs.goal].toFixed(1)} g per kg of body weight`;
-    const protein = calc.proteinCapped ? `Held at ${round0(t.proteinShare * 100)} % of your calories (${base} would be ${fmtInt(calc.proteinWanted)} g).`
+    const held = text => `Held at ${round0(t.proteinShare * 100)} % of your calories (${text} would be ${fmtInt(calc.proteinWanted)} g).`;
+    const baseProtein = calc.proteinCapped ? held(base)
       : calc.method === 'lean' ? `${base} (${fmtGrams(weightIn(calc.leanKg, unit))} ${unit}), for ${goalWord}.` : `${base}, for ${goalWord}.`;
+    // The style's own reasons (Diet Styles note); a record with no style is Balanced.
+    const style = calc.style ?? 'balanced';
+    const applied = calc.applied ?? [];
+    const per = n => n.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+    let protein = baseProtein;
+    if (style === 'higherProtein') {
+      const s = t.styles;
+      const more = calc.method === 'lean' ? `${per(s.higherProteinPerLeanKg[inputs.goal])} g per kg of lean mass` : `${per(s.higherProteinPerKg[inputs.goal])} g per kg of body weight`;
+      if (applied.includes('proteinCap')) protein = `Held at ${round0(t.proteinShare * 100)} % of your calories (${more} would be ${fmtInt(calc.want)} g).`;
+      else if (!applied.includes('proteinAtBase')) protein = calc.method === 'lean' ? `${more} (${fmtGrams(weightIn(calc.leanKg, unit))} ${unit}), for ${goalWord}.` : `${more}, for ${goalWord}.`;
+    } else if (style === 'custom' && calc.split) protein = applied.includes('proteinLowered') ? 'Lowered to fit your calories.' : `${calc.split.protein} % of your calories.`;
+    else if (applied.includes('proteinLowered')) protein = 'Lowered to fit your calories.';
+    const floorText = calc.method === 'lean' ? `At least ${t.fatFloorPerLeanKg} g per kg of lean mass.` : `At least ${t.fatFloorPerKg} g per kg of body weight.`;
+    const fatShareText = { higherCarb: 'A fifth of your calories.', custom: calc.split ? `${calc.split.fat} % of your calories.` : 'A quarter of your calories.' }[style] ?? 'A quarter of your calories.';
+    const limited = limitStyles.includes(style);
+    const fat = calc.fatFloorApplied ? floorText : limited ? 'The rest of your calories.' : fatShareText;
+    const carbs = !limited ? 'The rest of your calories.' : applied.includes('carbsLowered') ? 'Lowered so fat stays at its lowest.'
+      : style === 'keto' ? `At most ${fmtInt(t.styles.keto.most)} g, or a tenth of your calories.` : `At most ${fmtInt(t.styles.lowerCarb.most)} g, or a quarter of your calories.`;
     return {
       kcal: kcalSentence({ tdee: calc.tdee, bmr: calc.bmr, level, goal: inputs.goal, change: calc.change, method: calc.method, noDeficit: calc.noDeficit }),
       pace: paceSentence({ goal: inputs.goal, realPaceKg: calc.realPaceKg, noDeficit: calc.noDeficit, floorApplied: calc.floorApplied, capApplied: calc.capApplied, floor: calc.floor }, unit),
-      protein,
-      fat: !calc.fatFloorApplied ? 'A quarter of your calories.'
-        : calc.method === 'lean' ? `At least ${t.fatFloorPerLeanKg} g per kg of lean mass.` : `At least ${t.fatFloorPerKg} g per kg of body weight.`,
-      carbs: 'The rest of your calories.',
-      lowCarbs: lowCarbsText(calc.carbs, calc.fatFloorApplied),
+      protein, fat, carbs,
+      // The low-carbs note is not shown for Lower carb or Keto: low carbs is what they are.
+      lowCarbs: limited ? null : lowCarbsText(calc.carbs, calc.fatFloorApplied),
       bodyFat: bodyFatLine(inputs.weightKg, inputs.bodyFat, unit),
       lowered: loweredText(calc.lowered, calc),
       underEighteen: calc.minor ? underEighteenText : null,
@@ -871,6 +1173,10 @@
     if (!isAmount(record.kcal) || record.kcal <= 0 || record.kcal > most.kcal) return false;
     if (!macros.every(key => record[key] === null || record[key] === undefined || (isAmount(record[key]) && record[key] <= most.grams))) return false;
     if (record.edited !== undefined && typeof record.edited !== 'boolean') return false;
+    // Diet styles (DS16): style absent, null or a short string (an unknown id is kept, shown with no name); split
+    // absent, null, or three whole percents that add up to 100. Anything else fails, as a bad "edited" does.
+    if (record.style !== undefined && record.style !== null && !(typeof record.style === 'string' && record.style.length <= targetSettings.styles.idLength)) return false;
+    if (record.split !== undefined && record.split !== null && !(checkSplit(record.split).ok && Object.keys(record.split).length === 3)) return false;
     if (!['inputs', 'worked'].every(key => record[key] === null || record[key] === undefined || plainValues(record[key]))) return false;
     // Inside them, the types the setup writes (review 2026-12-03): a damaged file never prints NaN in About.
     const i = record.inputs;
@@ -1087,6 +1393,8 @@
     targetSettings, activities, sexes, goals, ageFrom, kgFrom, weightIn, leanKgOf, isMinor, floorFor, lowBodyFat, underEighteenText, lowCarbsText, bodyFatLine, howText, realPace, fitMacros, calculateTargets, editTargets,
     readTargetNumbers, belowFloor, readSetup, weekly, paceText, targetReasons, loweredText, targetRecord, offTarget, checkTarget,
     targetInForce, weightMoved, recheck, paceSentence, kcalSentence, resultLines, aboutLines,
+    dietStyles, styleById, styleName, styleAbout, limitStyles, styleBase, fatRest, carbsRest, carbLimit, checkSplit, readSplit, splitOf, splitMacros, styleOf,
+    styleCaution, styleLines, editStyled, fatRestText, overLimitText, styleRecord, styledCalc, restyle, sameText, mediterraneanText, netCarbsText, round10,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;

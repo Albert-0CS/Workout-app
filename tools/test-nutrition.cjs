@@ -715,7 +715,8 @@ test('targets: the worked examples with body fat, the 35 % cap, and under 18 (D5
   const sources = ['nutrition-data.js', 'nutrition.js', 'home-nutrition.js'].map(name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8')).join('\n');
   const shown = sources.split('\n').filter(line => !line.trim().startsWith('//') && /under 18/i.test(line));
   assert.equal(shown.length, 1, 'on screen, "under 18" is only in the one sentence');
-  assert.ok(!/still growing|a tenth|slowest pace/i.test(sources), 'none of the removed limits is left');
+  // "a tenth of your calories" is Keto's carbs reason (Diet Styles note), the same at every age.
+  assert.ok(!/still growing|a tenth(?! of your calories)|slowest pace/i.test(sources), 'none of the removed limits is left');
 });
 test('targets: the setup\'s answers, the age gate, body fat and the ranges (D29, D50, D53)', () => {
   const ok = { sex: 'female', birthYear: '1986', cm: '165', weight: '70', activity: 'light', goal: 'hold', pace: '' };
@@ -1095,6 +1096,553 @@ test('the page builds text with textContent only, and the storage creates every 
   assert.ok(!/localStorage|workoutStorage\.(save|remove|restore|delete|update|finish|commit|discard|clear|mark|set|log|decline|ask)/.test(page), 'the Food tab only reads workout data');
   assert.deepEqual([...new Set(page.match(/workoutStorage\?*\.\w+/g))].sort(), ['workoutStorage?.readBodyweight', 'workoutStorage?.readUnit'], 'the unit and weigh-ins');
   assert.ok(/WS\.readProgram\(\)/.test(page) && /WS\.readWorkouts\(\)/.test(page) && !/WS\.(?!read)/.test(page), 'the program and workouts, read only');
+});
+
+// ---------- diet styles (Diet Styles note, built 2026-12-03) ----------
+// Every worked example of the note, recomputed on 2026-12-03 with the committed targets rules (the 35 % protein cap with
+// and without body fat; the fat floor 0.75 g per kg of lean mass with body fat, 0.6 g per kg of body weight without),
+// and the unit tests of its 13 risks.
+const STYLES = ['balanced', 'higherProtein', 'higherCarb', 'lowerCarb', 'keto', 'custom'];
+const body = (sex, age, heightCm, weightKg, activity, goal, pacePercent = 0, bodyFat = null) => ({ sex, birthYear: 2026 - age, age, heightCm, weightKg, activity, goal, pacePercent, bodyFat });
+const C403030 = { carbs: 40, protein: 30, fat: 30 };
+// P / C / F for a style at the person's own calories (or kcal).
+const pcf = (i, style, split = null, kcal = null) => {
+  const k = kcal ?? N.calculateTargets(i).kcal;
+  const r = N.splitMacros(k, N.styleBase(i, k), style, style === 'custom' ? split ?? C403030 : split);
+  return [r.protein, r.carbs, r.fat];
+};
+const uses = ([p, c, f]) => 4 * p + 4 * c + 9 * f;
+const codes = (i, style, split = null, kcal = null) => {
+  const k = kcal ?? N.calculateTargets(i).kcal;
+  return N.splitMacros(k, N.styleBase(i, k), style, style === 'custom' ? split ?? C403030 : split).applied;
+};
+const A = body('male', 30, 180, 85, 'moderate', 'lose', 0.5);
+const B = body('female', 40, 165, 70, 'light', 'hold');
+
+test('styles: the six, in order, with their lines and cautions; every number in targetSettings (DS1, DS19)', () => {
+  assert.deepEqual(N.dietStyles.map(s => s.id), STYLES);
+  assert.deepEqual(N.dietStyles.map(s => s.name), ['Balanced', 'Higher protein', 'Higher carb', 'Lower carb', 'Keto', 'Custom']);
+  assert.equal(N.styleById('higherCarb').line, 'Fat at a fifth of calories, the lowest advised for long. The rest carbs.', 'no training claim (DS6)');
+  assert.equal(N.styleById('keto').line, 'Carbs at most 50 g. Protein for your goal, the rest fat.');
+  assert.deepEqual(N.dietStyles.map(s => s.caution), [null, 'If you have kidney disease, check with your doctor before eating more protein.', null,
+    'If you take medicine for diabetes, check with your doctor first, as your dose may need to change.',
+    'Check with your doctor first if you take medicine for diabetes or blood pressure, are pregnant or breastfeeding, or have kidney or liver disease.', null]);
+  const s = N.targetSettings.styles;
+  assert.deepEqual([s.higherProteinPerKg, s.higherProteinPerLeanKg, s.higherCarbFatShare, s.lowerCarb, s.keto, s.acsmCarbsPerKg],
+    [{ lose: 2.4, hold: 2.2, gain: 2.2 }, { lose: 3.0, hold: 2.75, gain: 2.75 }, 0.2, { share: 0.25, most: 150 }, { share: 0.1, most: 50 }, [5, 7]]);
+  assert.equal(N.mediterraneanText, 'Mediterranean, vegetarian and vegan eating are about which foods you choose, so any style here works with them.');
+  // A style never changes calories (DS3): splitMacros takes the calories and gives only the three macros.
+  assert.deepEqual(Object.keys(N.splitMacros(2370, N.styleBase(A, 2370), 'keto')).sort(), ['applied', 'carbs', 'fat', 'protein', 'want']);
+});
+
+test('styles risk 2: Balanced is calculateTargets to the gram, in every Targets example and over a grid', () => {
+  let count = 0;
+  for (const sex of N.sexes) for (const age of [14, 17, 30, 60, 90]) for (const h of [120, 160, 190, 230]) for (const w of [30, 52.5, 70, 85, 120, 200, 300])
+    for (const bf of [null, 5, 15, 30, 45, 60]) for (const activity of ['sitting', 'moderate', 'extreme']) for (const [goal, pace] of [['lose', 0.25], ['lose', 1], ['hold', 0], ['gain', 0.5]]) {
+      const i = body(sex, age, h, w, activity, goal, pace, bf);
+      if (bf !== null && N.leanKgOf(w, bf) < 20) continue;
+      const c = N.calculateTargets(i);
+      if (c.tooHigh) continue;
+      assert.deepEqual(pcf(i, 'balanced'), [c.protein, c.carbs, c.fat], JSON.stringify(i));
+      const styled = N.styledCalc(c, i, 'balanced');
+      assert.deepEqual([styled.protein, styled.carbs, styled.fat, styled.fatFloorApplied, styled.lowered], [c.protein, c.carbs, c.fat, c.fatFloorApplied, c.lowered]);
+      count++;
+    }
+  assert.ok(count > 5000, `${count} bodies`);
+  // The Targets note's six examples under balanced, unchanged.
+  for (const [i, wanted] of [[A, [170, 274, 66]], [B, [112, 241, 52]], [body('female', 55, 155, 60, 'sitting', 'lose', 1), [105, 114, 36]],
+    [body('male', 25, 175, 70, 'very', 'gain', 0.25), [112, 464, 86]], [body('male', 45, 175, 120, 'sitting', 'lose', 0.5), [163, 142, 72]], [body('female', 70, 150, 45, 'sitting', 'lose', 0.5), [90, 107, 29]]]) {
+    assert.deepEqual(pcf(i, 'balanced'), wanted);
+  }
+});
+
+test('styles: reference people A and B (B at 40 and at 45), every cell and every total', () => {
+  // style: [A P/C/F, A uses], [B40 ...], [B45 ...]
+  const B45 = body('female', 45, 165, 70, 'light', 'hold');
+  const table = {
+    balanced: [[170, 274, 66], 2370, [112, 241, 52], 1880, [112, 235, 51], 1847],
+    higherProtein: [[204, 240, 66], 2370, [154, 199, 52], 1880, [154, 193, 51], 1847],
+    higherCarb: [[170, 303, 53], 2369, [112, 263, 42], 1878, [112, 256, 42], 1850],
+    lowerCarb: [[170, 148, 122], 2370, [112, 117, 107], 1879, [112, 115, 104], 1844],
+    keto: [[170, 50, 165], 2365, [112, 47, 138], 1878, [112, 46, 135], 1847],
+    custom: [[177, 237, 79], 2367, [141, 189, 62], 1878, [138, 187, 61], 1849],
+  };
+  for (const [style, [a, au, b, bu, b45, b45u]] of Object.entries(table)) {
+    assert.deepEqual(pcf(A, style), a, `A ${style}`);
+    assert.equal(uses(a), au);
+    assert.deepEqual(pcf(B, style), b, `B ${style}`);
+    assert.equal(uses(b), bu);
+    assert.deepEqual(pcf(B45, style), b45, `B at 45 ${style}`);
+    assert.equal(uses(b45), b45u);
+  }
+  assert.equal(N.calculateTargets(B45).kcal, 1850, 'B at 45 is 1,850 kcal, not 1,880');
+  assert.deepEqual(codes(B, 'higherCarb'), ['fatFloor'], 'B: 20 % is 41.8, the floor is 42');
+  assert.equal(N.splitMacros(2370, N.styleBase(A, 2370), 'higherProtein').want, 204, '2.4 x 85');
+  assert.equal(N.splitMacros(1880, N.styleBase(B, 1880), 'higherProtein').want, 154, '2.2 x 70');
+  // Neither reaches the 35 % cap (207 g, 164 g).
+  assert.deepEqual([N.styleBase(A, 2370).cap35, N.styleBase(B, 1880).cap35], [207, 164]);
+});
+
+test('styles: low calories (Targets example 3, 1,200 kcal)', () => {
+  const low = body('female', 55, 155, 60, 'sitting', 'lose', 1);
+  const base = N.styleBase(low, 1200);
+  assert.deepEqual([base.p0, base.floorF, base.cap35], [105, 36, 105]);
+  assert.deepEqual(pcf(low, 'balanced'), [105, 114, 36]);
+  assert.deepEqual(pcf(low, 'higherProtein'), [105, 114, 36]);
+  assert.deepEqual(codes(low, 'higherProtein'), ['proteinAtBase', 'proteinCap', 'fatFloor', 'sameAsBalanced'], '144 g is over the cap, which Balanced already sets');
+  assert.deepEqual(pcf(low, 'higherCarb'), [105, 114, 36]);
+  assert.deepEqual(codes(low, 'higherCarb'), ['fatFloor', 'sameAsBalanced'], '20 % would be 27 g');
+  assert.deepEqual([pcf(low, 'lowerCarb'), uses(pcf(low, 'lowerCarb'))], [[105, 75, 53], 1197]);
+  assert.deepEqual([pcf(low, 'keto'), uses(pcf(low, 'keto'))], [[105, 30, 73], 1197], 'no protein cap for Keto (DS4, Q1)');
+});
+
+test('styles risk 3: with body fat (examples 7, 7b, 8, recomputed with the lean-mass fat floor and the cap), and A with it blank', () => {
+  const seven = body('male', 30, 180, 85, 'moderate', 'lose', 0.5, 12);
+  const base = N.styleBase(seven, 2610);
+  assert.deepEqual([N.calculateTargets(seven).kcal, base.p0, base.floorF, base.cap35, Number(base.leanKg.toFixed(1))], [2610, 187, 56, 228, 74.8], 'fat floor 0.75 x 74.8 = 56.1');
+  const rows7 = { balanced: [187, 301, 73], higherProtein: [224, 264, 73], higherCarb: [187, 335, 58], lowerCarb: [187, 150, 140], keto: [187, 50, 184], custom: [195, 261, 87] };
+  const uses7 = { balanced: 2609, higherProtein: 2609, higherCarb: 2610, lowerCarb: 2608, keto: 2604, custom: 2607 };
+  for (const [style, wanted] of Object.entries(rows7)) { assert.deepEqual(pcf(seven, style), wanted, `7 ${style}`); assert.equal(uses(wanted), uses7[style]); }
+  assert.deepEqual(codes(seven, 'higherProtein'), [], '3.0 x 74.8 = 224.4, under the cap 228');
+  const sevenB = body('male', 30, 180, 85, 'moderate', 'gain', 0.25, 12);
+  assert.equal(N.calculateTargets(sevenB).kcal, 3310);
+  assert.deepEqual([pcf(sevenB, 'balanced'), pcf(sevenB, 'higherProtein'), pcf(sevenB, 'higherCarb'), pcf(sevenB, 'lowerCarb'), pcf(sevenB, 'keto'), pcf(sevenB, 'custom')],
+    [[150, 470, 92], [206, 414, 92], [150, 511, 74], [150, 150, 234], [150, 50, 278], [248, 332, 110]]);
+  assert.equal(uses([206, 414, 92]), 3308);
+  // Example 8: the lean-mass floor (0.75 x 58 = 43.5) is under a quarter of 1,680 (46.7), so fat is 47 where the note had 60.
+  const eight = body('female', 45, 165, 100, 'light', 'lose', 0.5, 42);
+  assert.deepEqual([N.calculateTargets(eight).kcal, N.styleBase(eight, 1680).p0, N.styleBase(eight, 1680).cap35, N.styleBase(eight, 1680).floorF], [1680, 145, 147, 44]);
+  assert.deepEqual([pcf(eight, 'balanced'), pcf(eight, 'higherProtein'), pcf(eight, 'higherCarb'), pcf(eight, 'lowerCarb'), pcf(eight, 'keto'), pcf(eight, 'custom')],
+    [[145, 169, 47], [147, 167, 47], [145, 176, 44], [145, 105, 75], [145, 42, 103], [126, 168, 56]]);
+  assert.deepEqual(codes(eight, 'higherProtein'), ['proteinCap'], 'round(3.0 x 58) = 174, held at 147');
+  assert.deepEqual(codes(eight, 'higherCarb'), ['fatFloor']);
+  // A with body fat blank: the reference table's A column.
+  assert.deepEqual(pcf(A, 'higherProtein'), [204, 240, 66]);
+});
+
+test('styles risk 4: the fat-floor collision lowers carbs first, protein last', () => {
+  // The note's worked-out collision (female, 45, 165 cm, 100 kg, 42 %, sitting, lose 1 %, 1,460 kcal) no longer collides:
+  // the cap now holds protein at 127 g and the floor is 44 g (lean mass), so Lower carb's fat remainder is 65 g.
+  const old = body('female', 45, 165, 100, 'sitting', 'lose', 1, 42);
+  assert.equal(N.calculateTargets(old).kcal, 1460);
+  assert.deepEqual([pcf(old, 'balanced'), pcf(old, 'lowerCarb'), pcf(old, 'keto')], [[127, 139, 44], [127, 91, 65], [127, 36, 89]]);
+  assert.deepEqual(codes(old, 'lowerCarb'), []);
+  assert.deepEqual(codes(old, 'higherProtein'), ['proteinAtBase', 'proteinCap', 'fatFloor', 'sameAsBalanced'], 'Higher protein meets the cap with body fat: same as Balanced');
+  // A worked-out collision under the committed rules (no body fat): male, 55, 155 cm, 145 kg, sitting, lose 0.5 %,
+  // 1,930 kcal. P0 168 (35 %), floor 87; Lower carb carbs 120, fat remainder floor(778 / 9) = 86, under 87: fat 87,
+  // carbs floor((1,930 - 672 - 783) / 4) = 118. Protein untouched, and that is Balanced's split.
+  const big = body('male', 55, 155, 145, 'sitting', 'lose', 0.5);
+  assert.equal(N.calculateTargets(big).kcal, 1930);
+  assert.deepEqual(pcf(big, 'lowerCarb'), [168, 118, 87]);
+  assert.deepEqual(codes(big, 'lowerCarb'), ['carbsLowered', 'sameAsBalanced']);
+  assert.deepEqual(pcf(big, 'keto'), [168, 48, 118]);
+  // Typed calories: 800 kcal, 100 kg, Lose, no body fat, Keto. P0 min(200, 70) = 70; carbs min(50, 20) = 20; fat
+  // remainder 48 under the floor 60; carbs below 0, so carbs 0 and protein floor(260 / 4) = 65.
+  const typed = N.styleBase({ goal: 'lose', weightKg: 100, bodyFat: null }, 800);
+  const keto = N.splitMacros(800, typed, 'keto');
+  assert.deepEqual([keto.protein, keto.carbs, keto.fat], [65, 0, 60]);
+  assert.deepEqual(keto.applied, ['carbsLowered', 'proteinLowered', 'sameAsBalanced']);
+  assert.match(N.styleLines({ styleId: 'keto', styled: keto, base: typed }).did, /^Carbs and protein were lowered to fit your calories\./);
+  assert.deepEqual(N.fatRest(1930, 168, 120, 87), { protein: 168, carbs: 118, fat: 87, applied: ['carbsLowered'] });
+  assert.deepEqual(N.fatRest(500, 100, 50, 70), { protein: 1, carbs: 0, fat: 55, applied: ['carbsLowered', 'proteinLowered'] }, 'a floor bigger than the calories: fat takes them (495 kcal), protein the last 5');
+});
+
+test('styles risk 5: Custom at the edges, rounding down, the 100 % rule', () => {
+  const k85 = kcal => N.styleBase({ goal: 'lose', weightKg: 85, bodyFat: null }, kcal);
+  const zero = { carbs: 0, protein: 40, fat: 60 };
+  const at = kcal => N.splitMacros(kcal, k85(kcal), 'custom', zero);
+  assert.deepEqual([at(1990).protein, at(1990).carbs, at(1990).fat, uses([at(1990).protein, at(1990).carbs, at(1990).fat])], [199, 1, 132, 1988], '0 % carbs: 1 g, never 183');
+  assert.deepEqual([at(2380).protein, at(2380).carbs, at(2380).fat], [238, 1, 158]);
+  for (const split of [{ carbs: 0, protein: 0, fat: 100 }, { carbs: 100, protein: 0, fat: 0 }, { carbs: 0, protein: 100, fat: 0 }]) {
+    for (const kcal of [800, 1200, 1990, 2370, 4000]) {
+      const r = N.splitMacros(kcal, k85(kcal), 'custom', split);
+      assert.ok(uses([r.protein, r.carbs, r.fat]) <= kcal, `${JSON.stringify(split)} at ${kcal}`);
+      assert.ok(r.fat >= Math.min(51, Math.floor(kcal / 9)), 'the fat floor still applies');
+    }
+  }
+  assert.deepEqual(N.checkSplit({ carbs: 40, protein: 30, fat: 25 }), { ok: false, message: 'These add up to 95 %. They need to add up to 100 %.', total: 95 });
+  assert.equal(N.splitMacros(2370, k85(2370), 'custom', { carbs: 40, protein: 30, fat: 25 }), null, 'a 95 % split is refused');
+  assert.equal(N.checkSplit({ carbs: 40.5, protein: 30, fat: 29.5 }).ok, false, 'whole percents only');
+  assert.deepEqual([N.checkSplit({ carbs: 40, protein: 30, fat: 29 }).ok, N.checkSplit({ carbs: 40, protein: 30, fat: 31 }).message], [false, 'These add up to 101 %. They need to add up to 100 %.'], 'exactly 100');
+  assert.equal(N.checkSplit({ carbs: -10, protein: 60, fat: 50 }).ok, false);
+  assert.deepEqual(N.readSplit({ carbs: '40', protein: '30', fat: '30' }).split, C403030);
+  assert.equal(N.readSplit({ carbs: '40', protein: '30', fat: '25' }).message, 'These add up to 95 %. They need to add up to 100 %.');
+  assert.equal(N.readSplit({ carbs: '', protein: '30', fat: '30' }).ok, false);
+  assert.equal(N.readSplit({ carbs: '0', protein: '40', fat: '60' }).ok, true, '0 % carbs is allowed');
+  // A fat share under the floor: fatFloor. 85 kg at 1,200 kcal: 10 % fat is 13 g, the floor 51.
+  const lowFat = N.splitMacros(1200, k85(1200), 'custom', { carbs: 60, protein: 30, fat: 10 });
+  assert.deepEqual([lowFat.fat, lowFat.applied.includes('fatFloor')], [51, true]);
+  // fatLowered: typed-in 500 kcal for 100 kg, whose floor (60 g) is more than the calories hold.
+  const tiny = N.splitMacros(500, N.styleBase({ goal: 'lose', weightKg: 100 }, 500), 'custom', { carbs: 50, protein: 25, fat: 25 });
+  assert.deepEqual([tiny.protein, tiny.carbs, tiny.fat, tiny.applied], [1, 0, 55, ['fatFloor', 'fatLowered', 'proteinLowered', 'sameAsBalanced']]);
+  // Custom opens on your current split (Q4): A's Balanced 170 / 274 / 66 at 2,370 is 29 % protein, 25 % fat, 46 % carbs.
+  assert.deepEqual(N.splitOf({ kcal: 2370, protein: 170, fat: 66 }), { carbs: 46, protein: 29, fat: 25 });
+  // Targets you typed: Custom only, percent of your calories, no fat floor and no base protein.
+  const typed = N.styleBase(null, 2000);
+  assert.equal(typed.typed, true);
+  assert.deepEqual(N.splitMacros(2000, typed, 'custom', C403030), { protein: 150, carbs: 201, fat: 66, applied: [], want: null }, 'floor(806 / 4)');
+  for (const style of STYLES.slice(0, 5)) assert.equal(N.splitMacros(2000, typed, style), null, `${style} needs your body details`);
+});
+
+test('styles risk 6: invariants over a few thousand bodies and every style', () => {
+  let count = 0;
+  const splits = [C403030, { carbs: 0, protein: 40, fat: 60 }, { carbs: 10, protein: 35, fat: 55 }, { carbs: 65, protein: 20, fat: 15 }];
+  for (const sex of N.sexes) for (const age of [15, 40, 85]) for (const h of [120, 165, 230]) for (const w of [30, 60, 100, 160, 300])
+    for (const bf of [null, 8, 25, 50]) for (const activity of ['sitting', 'light', 'very']) for (const [goal, pace] of [['lose', 0.5], ['lose', 1], ['hold', 0], ['gain', 0.5]]) {
+      const i = body(sex, age, h, w, activity, goal, pace, bf);
+      if (bf !== null && N.leanKgOf(w, bf) < 20) continue;
+      const c = N.calculateTargets(i);
+      if (c.tooHigh) continue;
+      const base = N.styleBase(i, c.kcal);
+      for (const style of STYLES) for (const split of style === 'custom' ? splits : [null]) {
+        const r = N.splitMacros(c.kcal, base, style, split);
+        const used = uses([r.protein, r.carbs, r.fat]);
+        const label = `${style} ${JSON.stringify(i)}`;
+        assert.ok(used <= c.kcal && c.kcal - used <= 12, `${label}: uses ${used} of ${c.kcal}`);
+        assert.ok(r.protein >= 0 && r.carbs >= 0 && r.fat >= 0, label);
+        assert.ok(r.fat >= Math.min(base.floorF, Math.floor(c.kcal / 9)), `${label}: fat ${r.fat} under the floor ${base.floorF}`);
+        if (style === 'keto') assert.ok(r.carbs <= 50, label);
+        if (style === 'lowerCarb') assert.ok(r.carbs <= 150, label);
+        if (style !== 'custom') assert.ok(r.protein >= base.p0 || r.applied.includes('proteinLowered'), `${label}: protein under base`);
+        if (style === 'higherProtein') assert.ok(r.protein <= Math.max(base.p0, base.cap35), label);
+        count++;
+      }
+    }
+  assert.ok(count > 10000, `${count} splits`);
+});
+
+test('styles risk 1: three rows the same for the commonest user, and the sheet and result say so', () => {
+  const him = body('male', 30, 180, 85, 'sitting', 'lose', 0.5);
+  const her = body('female', 40, 165, 70, 'light', 'lose', 0.5);
+  for (const [i, kcal, wanted] of [[him, 1730, [151, 166, 51]], [her, 1500, [131, 149, 42]]]) {
+    assert.equal(N.calculateTargets(i).kcal, kcal);
+    for (const style of ['balanced', 'higherProtein', 'higherCarb']) assert.deepEqual(pcf(i, style), wanted, style);
+    for (const style of ['higherProtein', 'higherCarb']) {
+      assert.ok(codes(i, style).includes('sameAsBalanced'), style);
+      const c = N.styledCalc(N.calculateTargets(i), i, style);
+      assert.match(N.styleLines({ styleId: style, styled: c, base: c.base }).did, /Same as Balanced at your calories\.$/);
+    }
+    assert.ok(!codes(i, 'balanced').includes('sameAsBalanced'), 'Balanced is not "the same as Balanced"');
+    assert.ok(!codes(i, 'lowerCarb').includes('sameAsBalanced'));
+  }
+  assert.equal(N.sameText, 'Same as Balanced at your calories.');
+});
+
+test('styles risk 11: the reasons under each number follow the style', () => {
+  const say = (i, style, split = null) => N.targetReasons(i, N.styledCalc(N.calculateTargets(i), i, style, split), 'kg');
+  const bal = say(A, 'balanced');
+  assert.deepEqual([bal.protein, bal.fat, bal.carbs], ['2.0 g per kg of body weight, for losing.', 'A quarter of your calories.', 'The rest of your calories.']);
+  assert.deepEqual(bal, N.targetReasons(A, N.calculateTargets(A), 'kg'), 'Balanced says what the targets said before styles');
+  assert.equal(say(A, 'higherProtein').protein, '2.4 g per kg of body weight, for losing.');
+  assert.equal(say(B, 'higherProtein').protein, '2.2 g per kg of body weight, for holding.');
+  const seven = body('male', 30, 180, 85, 'moderate', 'lose', 0.5, 12);
+  assert.equal(say(seven, 'higherProtein').protein, '3.0 g per kg of lean mass (74.8 kg), for losing.');
+  assert.equal(say(body('male', 30, 180, 85, 'moderate', 'gain', 0.25, 12), 'higherProtein').protein, '2.75 g per kg of lean mass (74.8 kg), for gaining.');
+  const low = body('female', 55, 155, 60, 'sitting', 'lose', 1);
+  assert.equal(say(low, 'higherProtein').protein, 'Held at 35 % of your calories (2.4 g per kg of body weight would be 144 g).');
+  const eight = body('female', 45, 165, 100, 'light', 'lose', 0.5, 42);
+  assert.equal(say(eight, 'higherProtein').protein, 'Held at 35 % of your calories (3.0 g per kg of lean mass would be 174 g).');
+  assert.deepEqual([say(A, 'higherCarb').fat, say(B, 'higherCarb').fat], ['A fifth of your calories.', 'At least 0.6 g per kg of body weight.']);
+  assert.equal(say(eight, 'higherCarb').fat, 'At least 0.75 g per kg of lean mass.');
+  const keto = say(A, 'keto');
+  assert.deepEqual([keto.protein, keto.fat, keto.carbs, keto.lowCarbs], ['2.0 g per kg of body weight, for losing.', 'The rest of your calories.', 'At most 50 g, or a tenth of your calories.', null]);
+  assert.equal(say(B, 'keto').lowCarbs, null, 'B on Keto: 47 g of carbs, and no low-carbs note');
+  const lower = say(A, 'lowerCarb');
+  assert.deepEqual([lower.fat, lower.carbs, lower.lowCarbs], ['The rest of your calories.', 'At most 150 g, or a quarter of your calories.', null], 'no low-carbs note for Lower carb');
+  const big = body('male', 55, 155, 145, 'sitting', 'lose', 0.5);
+  assert.deepEqual([say(big, 'lowerCarb').fat, say(big, 'lowerCarb').carbs], ['At least 0.6 g per kg of body weight.', 'Lowered so fat stays at its lowest.']);
+  const custom = say(A, 'custom', C403030);
+  assert.deepEqual([custom.protein, custom.fat, custom.carbs], ['30 % of your calories.', '30 % of your calories.', 'The rest of your calories.']);
+  // The low-carbs note still shows for a carbs-remainder style that is low in carbs.
+  assert.ok(say(A, 'custom', { carbs: 0, protein: 40, fat: 60 }).lowCarbs);
+});
+
+test('styles: the result lines (what the style did, then its caution) and Custom\'s cautions', () => {
+  const lines = (i, style, split = null) => { const c = N.styledCalc(N.calculateTargets(i), i, style, split); return N.styleLines({ styleId: style, split, styled: c, base: c.base }); };
+  assert.deepEqual(lines(A, 'balanced'), { did: null, caution: null });
+  assert.deepEqual(lines(A, 'higherCarb'), { did: 'That is 3.6 g of carbs per kg of body weight. ACSM suggests 5 to 7 g per kg for about an hour of training a day.', caution: null });
+  assert.equal(lines(body('male', 30, 180, 85, 'moderate', 'lose', 0.5, 12), 'higherCarb').did.slice(0, 45), 'That is 3.9 g of carbs per kg of body weight.');
+  assert.deepEqual(lines(A, 'higherProtein'), { did: 'Protein is 204 g.', caution: N.styleById('higherProtein').caution });
+  assert.equal(lines(body('female', 55, 155, 60, 'sitting', 'lose', 1), 'higherProtein').did, 'Protein is held at 35 % of your calories, 105 g. Same as Balanced at your calories.');
+  assert.deepEqual(lines(A, 'keto'), { did: 'Carbs are at most 50 g; fat is the rest.', caution: N.styleById('keto').caution });
+  assert.equal(lines(body('male', 55, 155, 145, 'sitting', 'lose', 0.5), 'lowerCarb').did, 'Fat is at its lowest for your size, so carbs were lowered to 118 g to fit your calories. Same as Balanced at your calories.');
+  assert.equal(lines(A, 'lowerCarb').caution, N.styleById('lowerCarb').caution);
+  // Custom: one caution chosen by the split, plus the protein line when it gives less protein than Balanced.
+  assert.equal(lines(A, 'custom', C403030).caution, null, '40/30/30 for A: 177 g, more than 170');
+  assert.equal(lines(A, 'custom', { carbs: 10, protein: 35, fat: 55 }).caution, N.styleById('keto').caution);
+  assert.equal(lines(A, 'custom', { carbs: 20, protein: 15, fat: 65 }).caution, `${N.styleById('lowerCarb').caution} This gives less protein than the 170 g Balanced sets.`);
+  assert.equal(lines(A, 'custom', { carbs: 55, protein: 30, fat: 15 }).caution, 'Fat under 20 % of calories for a long time makes it hard to get some vitamins and essential fats.');
+  assert.equal(lines(A, 'custom', { carbs: 70, protein: 10, fat: 20 }).caution, 'This gives less protein than the 170 g Balanced sets.');
+  assert.equal(lines(A, 'custom', C403030).did, 'Your split: 40 % carbs, 30 % protein, 30 % fat.');
+  assert.equal(N.styleCaution('custom', { carbs: 0, protein: 40, fat: 60 }, null, null), N.styleById('keto').caution, 'typed: no protein line');
+});
+
+test('styles risk 10: hand edits per style', () => {
+  const c = N.styledCalc(N.calculateTargets(A), A, 'keto');
+  const start = { kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat };
+  assert.deepEqual(start, { kcal: 2370, protein: 170, carbs: 50, fat: 165 });
+  // Calories down by 300: fat moves, carbs stay.
+  const down = N.editStyled({ ...start, kcal: 2070 }, 'kcal', c.fatFloor, 'keto');
+  assert.deepEqual([down.kcal, down.protein, down.carbs, down.fat, down.fatRest], [2070, 170, 50, 132, []]);
+  // Far down: fat to its floor (51), then carbs, protein last.
+  const far = N.editStyled({ ...start, kcal: 1200 }, 'kcal', c.fatFloor, 'keto');
+  assert.deepEqual([far.protein, far.carbs, far.fat, far.fatRest], [170, 15, 51, ['carbsLowered']]);
+  assert.equal(N.fatRestText(far.fatRest, far), 'Fat is at its lowest, 51 g, so carbs went down to 15 g.');
+  const farther = N.editStyled({ ...start, kcal: 900 }, 'kcal', c.fatFloor, 'keto');
+  assert.deepEqual([farther.protein, farther.carbs, farther.fat], [110, 0, 51]);
+  assert.equal(N.fatRestText(farther.fatRest, farther), 'Fat is at its lowest, 51 g, so carbs went down to 0 and protein was lowered to 110 g.');
+  // Calories up on Keto: fat rises, carbs never do.
+  assert.deepEqual(N.editStyled({ ...start, kcal: 2670 }, 'kcal', c.fatFloor, 'keto').carbs, 50);
+  // A macro edit changes calories, as before.
+  const carbs80 = N.editStyled({ ...start, carbs: 80 }, 'carbs', c.fatFloor, 'keto');
+  assert.deepEqual([carbs80.kcal, carbs80.carbs], [2485, 80]);
+  assert.equal(N.overLimitText('keto', carbs80.kcal, carbs80.carbs), 'Carbs are above Keto\'s 50 g limit.');
+  assert.equal(N.overLimitText('keto', 2370, 50), null);
+  assert.equal(N.overLimitText('lowerCarb', 2370, 160), 'Carbs are above Lower carb\'s 148 g limit.');
+  assert.equal(N.overLimitText('balanced', 2370, 600), null);
+  // The style name stays with "edited by you": a record of the edit keeps style keto, edited true.
+  const record = N.styleRecord(N.targetRecord({ from: '2026-12-03', now: NOW, values: carbs80, calc: c, inputs: A }), 'keto', null, c.applied);
+  assert.deepEqual([record.style, record.edited, N.styleAbout(record).name, N.styleAbout(record).over], ['keto', true, 'Keto', 'Carbs are above Keto\'s 50 g limit.']);
+  // Carbs-remainder styles keep today's edit rule.
+  assert.deepEqual(N.editStyled({ kcal: 2070, protein: 204, carbs: 240, fat: 66 }, 'kcal', 51, 'higherProtein'), N.editTargets({ kcal: 2070, protein: 204, carbs: 240, fat: 66 }, 'kcal', 51));
+});
+
+// The checkTarget shipped before diet styles (commit 24a81f6), frozen here so a styled file is always checked against the
+// code a phone may still run (risk 8).
+function preStylesCheckTarget(record) {
+  const isTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+  const isAmount = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  const plainValues = value => value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.values(value).every(item => item === null || ['string', 'number', 'boolean'].includes(typeof item)) &&
+    Object.values(value).every(item => typeof item !== 'string' || item.length <= 200) &&
+    Object.values(value).every(item => typeof item !== 'number' || Number.isFinite(item));
+  if (!record || typeof record !== 'object' || Array.isArray(record) || record.v !== 1 || !N.isDay(record.from)) return false;
+  if (record.createdAt !== undefined && !isTime(record.createdAt)) return false;
+  if (record.off === true) return true;
+  if (record.off !== undefined && record.off !== false) return false;
+  const most = { kcal: 10000, grams: 2500 };
+  if (!isAmount(record.kcal) || record.kcal <= 0 || record.kcal > most.kcal) return false;
+  if (!['protein', 'carbs', 'fat'].every(key => record[key] === null || record[key] === undefined || (isAmount(record[key]) && record[key] <= most.grams))) return false;
+  if (record.edited !== undefined && typeof record.edited !== 'boolean') return false;
+  if (!['inputs', 'worked'].every(key => record[key] === null || record[key] === undefined || plainValues(record[key]))) return false;
+  const i = record.inputs;
+  const finite = (n, low, high) => typeof n === 'number' && Number.isFinite(n) && n >= low && n <= high;
+  if (i && !(N.sexes.includes(i.sex) && Number.isInteger(i.birthYear) && finite(i.age, 0, 200) && finite(i.heightCm, 119, 231) &&
+    finite(i.weightKg, 29.9, 300.1) && N.activities.some(a => a.key === i.activity) && N.goals.includes(i.goal) && finite(i.pacePercent, 0, 1) &&
+    (i.bodyFat === undefined || i.bodyFat === null || finite(i.bodyFat, 3, 60)))) return false;
+  const w = record.worked;
+  if (w && !(['bmr', 'tdee', 'change', 'realPaceKg'].every(key => finite(w[key], -1e5, 1e5)) && w.tdee > 0 &&
+    typeof w.floorApplied === 'boolean' && typeof w.capApplied === 'boolean' && (w.noDeficit === undefined || typeof w.noDeficit === 'boolean'))) return false;
+  return true;
+}
+const styled = (i, style, split = null, from = '2026-12-03') => {
+  const c = N.styledCalc(N.calculateTargets(i), i, style, split);
+  return N.styleRecord(N.targetRecord({ from, now: NOW, values: c, calc: c, inputs: i }), style, split, c.applied);
+};
+
+test('styles risks 7 and 8: storage, the file check, backup and restore, and old code meeting a styled file', () => {
+  const keto = styled(A, 'keto');
+  assert.deepEqual([keto.style, keto.split, keto.edited, typeof keto.worked.applied], ['keto', null, false, 'string']);
+  assert.equal(N.checkTarget(keto), true);
+  const low = styled(body('female', 55, 155, 60, 'sitting', 'lose', 1), 'higherProtein');
+  assert.equal(low.worked.applied, 'proteinAtBase,proteinCap,fatFloor,sameAsBalanced', 'a comma-joined string');
+  assert.equal(N.checkTarget(low), true);
+  assert.equal(N.checkTarget({ ...low, worked: { ...low.worked, applied: low.worked.applied.split(',') } }), false, 'an array fails the file check: keep the string');
+  assert.equal(N.checkTarget({ ...low, worked: { ...low.worked, applied: 'x'.repeat(201) } }), false, 'at most 200 characters');
+  // An unknown style id is kept and shown with no name.
+  const fresh = { ...keto, style: 'somethingNew' };
+  assert.deepEqual([N.checkTarget(fresh), N.styleOf(fresh), N.styleName(N.styleOf(fresh)), N.styleAbout(fresh).name], [true, 'somethingNew', null, null]);
+  assert.equal(N.daySummary([], fresh).macros[1].unit, '/ 50 g', 'an unknown style is no limit');
+  assert.equal(N.checkTarget({ ...keto, style: 'x'.repeat(41) }), false);
+  assert.equal(N.checkTarget({ ...keto, style: 7 }), false);
+  assert.equal(N.checkTarget({ ...keto, style: null }), true);
+  // Custom's split: three whole percents adding to 100, else the record fails.
+  const custom = styled(A, 'custom', C403030);
+  assert.deepEqual([N.checkTarget(custom), custom.split], [true, C403030]);
+  for (const split of [{ carbs: 40, protein: 30, fat: 25 }, { carbs: 40.5, protein: 30, fat: 29.5 }, [40, 30, 30], 'x', { carbs: 40, protein: 30, fat: 30, fibre: 0 }, { carbs: 40, protein: 60 }]) {
+    assert.equal(N.checkTarget({ ...custom, split }), false, JSON.stringify(split));
+  }
+  // No style with inputs reads as Balanced; typed targets and "off" records have none.
+  const old = N.targetRecord({ from: '2026-12-01', now: NOW, values: N.calculateTargets(A), calc: N.calculateTargets(A), inputs: A });
+  assert.equal('style' in old, false);
+  assert.deepEqual([N.styleOf(old), N.styleName(N.styleOf(old))], ['balanced', 'Balanced']);
+  const typed = N.targetRecord({ from: '2026-12-01', now: NOW, values: { kcal: 2000, protein: 150, carbs: 200, fat: 66 } });
+  assert.deepEqual([N.styleOf(typed), N.styleAbout(typed)], [null, null]);
+  assert.equal(N.styleOf(N.offTarget({ from: '2026-12-02', now: NOW })), null);
+  assert.equal(N.styleRecord(N.offTarget({ from: '2026-12-02', now: NOW }), 'keto').style, undefined);
+  // Backup and restore: styled records come through readNutrition unchanged, and a second restore adds nothing.
+  const records = [old, keto, styled(B, 'lowerCarb', null, '2026-12-04'), styled(A, 'custom', C403030, '2026-12-05'), { ...keto, from: '2026-12-06', style: 'somethingNew' }];
+  const file = JSON.parse(JSON.stringify({ targets: records }));
+  const read = N.readNutrition(file);
+  assert.equal(read.total, 0);
+  assert.deepEqual(read.data.targets, records);
+  const plan = N.mergePlan({ targets: ['2026-11-30'] }, read.data);
+  assert.equal(plan.counts.targets, 5);
+  const again = N.mergePlan({ targets: records.map(r => r.from) }, read.data);
+  assert.deepEqual([again.counts.targets, again.adds], [0, false]);
+  // A bad split in a file is left out and counted, as a bad edited is.
+  assert.equal(N.readNutrition({ targets: [{ ...custom, split: { carbs: 50, protein: 30, fat: 30 } }] }).skipped.targets, 1);
+  // Nothing is added to settings.profile: the setup's profile has no style or split.
+  assert.ok(!/profile[^\n]*style|style[^\n]*settings\.profile/.test(fs.readFileSync(path.join(__dirname, '..', 'nutrition-storage.js'), 'utf8')));
+  // Risk 8: the pre-styles check keeps every styled record (string form) and drops the array form.
+  for (const record of records) assert.equal(preStylesCheckTarget(record), true, record.from);
+  assert.equal(preStylesCheckTarget({ ...low, worked: { ...low.worked, applied: ['fatFloor'] } }), false);
+  // The frozen copy is the shipped one: it agrees with today's checkTarget on every record without a style.
+  for (const record of [old, typed, N.offTarget({ from: '2026-12-02', now: NOW }), { ...old, edited: 'yes' }, { ...old, kcal: -1 }]) {
+    assert.equal(preStylesCheckTarget(record), N.checkTarget(record));
+  }
+});
+
+test('styles: the day screen and Home say "32 / 50 g limit" for Keto and Lower carb (DS15)', () => {
+  const eat = (carbs, protein = 0) => [{ kcal: 4 * carbs + 4 * protein, protein, carbs, fat: 0 }];
+  const keto = styled(A, 'keto');
+  const s = N.daySummary(eat(32), keto);
+  const carbs = s.macros.find(m => m.key === 'carbs');
+  assert.deepEqual([carbs.unit, carbs.label, carbs.rest, carbs.limit], ['/ 50 g limit', 'Carbs 32 of 50 gram limit, 18 left', '18 g left', true]);
+  assert.deepEqual(s.macros.filter(m => m.key !== 'carbs').map(m => m.unit), ['/ 170 g', '/ 165 g'], 'only carbs is a limit');
+  const over = N.daySummary(eat(60), keto).macros[1];
+  assert.deepEqual([over.unit, over.rest, over.progress.isOver, over.label], ['/ 50 g limit', '10 g over', true, 'Carbs 60 of 50 gram limit, 10 over']);
+  assert.equal(N.daySummary(eat(32), styled(A, 'lowerCarb')).macros[1].unit, '/ 148 g limit');
+  for (const style of ['balanced', 'higherProtein', 'higherCarb']) assert.equal(N.daySummary(eat(32), styled(A, style)).macros[1].unit, `/ ${styled(A, style).carbs} g`);
+  assert.equal(N.daySummary(eat(32), styled(A, 'custom', { carbs: 5, protein: 40, fat: 55 })).macros[1].unit, '/ 31 g', 'Custom is never a limit');
+  assert.equal(N.daySummary(eat(32), null).macros[1].unit, 'g');
+});
+
+test('styles: Change diet style from About saves a new record from today, same calories (DS14)', () => {
+  const old = N.targetRecord({ from: '2026-11-20', now: NOW, values: N.calculateTargets(A), calc: N.calculateTargets(A), inputs: A });
+  const next = N.restyle(old, 'keto', null, { from: '2026-12-03', now: NOW });
+  assert.deepEqual([next.from, next.kcal, next.protein, next.carbs, next.fat, next.style, next.edited, next.worked.applied], ['2026-12-03', 2370, 170, 50, 165, 'keto', false, '']);
+  assert.deepEqual(next.inputs, old.inputs);
+  assert.equal(N.checkTarget(next), true);
+  assert.deepEqual(N.styleAbout(next), { id: 'keto', name: 'Keto', did: 'Carbs are at most 50 g; fat is the rest.', caution: N.styleById('keto').caution, net: N.netCarbsText, over: null });
+  // Back to Balanced gives the worked-out numbers again.
+  const back = N.restyle(next, 'balanced', null, { from: '2026-12-04', now: NOW });
+  assert.deepEqual([back.protein, back.carbs, back.fat, back.edited, back.style], [170, 274, 66, false, 'balanced']);
+  // Edited calories stay edited.
+  const edited = { ...old, kcal: 2200, protein: 170, carbs: 231, fat: 66, edited: true };
+  const fromEdited = N.restyle(edited, 'lowerCarb', null, { from: '2026-12-03', now: NOW });
+  assert.deepEqual([fromEdited.kcal, fromEdited.edited, fromEdited.carbs], [2200, true, 137]);
+  // Typed targets: Custom only (percent of your typed calories).
+  const typed = N.targetRecord({ from: '2026-11-20', now: NOW, values: { kcal: 2000, protein: 150, carbs: 200, fat: 66 } });
+  assert.equal(N.restyle(typed, 'keto', null, { from: '2026-12-03', now: NOW }), null);
+  const custom = N.restyle(typed, 'custom', { carbs: 30, protein: 30, fat: 40 }, { from: '2026-12-03', now: NOW });
+  assert.deepEqual([custom.kcal, custom.protein, custom.carbs, custom.fat, custom.style, custom.split, custom.inputs, custom.worked], [2000, 150, 152, 88, 'custom', { carbs: 30, protein: 30, fat: 40 }, null, null]);
+  assert.equal(N.checkTarget(custom), true);
+});
+
+test('styles risk 12: under 18, the same styles, numbers, reasons and cautions as an adult, plus the one sentence', () => {
+  const teen = body('male', 17, 180, 90, 'moderate', 'lose', 0.5, 15);
+  const adult = body('male', 30, 180, 90, 'moderate', 'lose', 0.5, 15);
+  for (const style of STYLES) {
+    assert.deepEqual(pcf(teen, style), pcf(adult, style), style);
+    const [t, a] = [teen, adult].map(i => N.styledCalc(N.calculateTargets(i), i, style, style === 'custom' ? C403030 : null));
+    assert.deepEqual(N.styleLines({ styleId: style, split: t.split, styled: t, base: t.base }), N.styleLines({ styleId: style, split: a.split, styled: a, base: a.base }));
+    const [rt, ra] = [N.targetReasons(teen, t, 'kg'), N.targetReasons(adult, a, 'kg')];
+    assert.deepEqual({ ...rt, underEighteen: null }, { ...ra, underEighteen: null });
+    assert.deepEqual([rt.underEighteen, ra.underEighteen], [N.underEighteenText, null]);
+  }
+  // No style rule reads the age: the settings and the list have nothing about it.
+  assert.ok(!/age|minor|teen/i.test(JSON.stringify(N.targetSettings.styles)) && !/18/.test(JSON.stringify(N.dietStyles)));
+});
+
+// ---------- diet styles, build review 2026-12-03 (planning/DIET_STYLES_BUILD_REVIEW.md) ----------
+test('styles review M2: the split for the calories in the field, with its own cap, line and codes', () => {
+  const c = N.calculateTargets(A);
+  // Calories typed to 1,500, then Higher protein: the cap at 1,500 is 131 g, which is base there too.
+  const hp = N.styledCalc(c, A, 'higherProtein', null, 1500);
+  assert.deepEqual([hp.kcal, hp.protein, hp.carbs, hp.fat, hp.proteinCapped, hp.proteinWanted], [1500, 131, 129, 51, true, 170]);
+  assert.equal(N.styleLines({ styleId: 'higherProtein', styled: hp, base: hp.base }).did, 'Protein is held at 35 % of your calories, 131 g. Same as Balanced at your calories.');
+  assert.equal(N.styledCalc(c, A, 'higherProtein').proteinCapped, false, 'at the worked-out 2,370 it is not capped');
+  // Higher carb at 1,500: carbs per kg from the carbs shown.
+  const hc = N.styledCalc(c, A, 'higherCarb', null, 1500);
+  assert.match(N.styleLines({ styleId: 'higherCarb', styled: hc, base: hc.base }).did, /^That is 1\.5 g of carbs per kg/);
+  // Lower carb at 600: carbs and protein lowered, and those are the codes the record keeps.
+  const lc = N.styledCalc(c, A, 'lowerCarb', null, 600);
+  assert.deepEqual([lc.protein, lc.carbs, lc.fat, lc.applied], [35, 0, 51, ['carbsLowered', 'proteinLowered', 'sameAsBalanced']]);
+  assert.match(N.styleLines({ styleId: 'lowerCarb', styled: lc, base: lc.base }).did, /^Carbs and protein were lowered to fit your calories\./);
+  assert.equal(N.styleRecord(N.targetRecord({ from: '2026-12-03', now: NOW, values: lc, calc: N.styledCalc(c, A, 'lowerCarb'), inputs: A }), 'lowerCarb', null, lc.applied).worked.applied, 'carbsLowered,proteinLowered,sameAsBalanced');
+  // Reasons follow the calories given too: Keto at 600 says protein was lowered.
+  assert.equal(N.targetReasons(A, N.styledCalc(c, A, 'keto', null, 600), 'kg').protein, 'Lowered to fit your calories.');
+  assert.equal(N.targetReasons(A, N.styledCalc(c, A, 'custom', { carbs: 50, protein: 25, fat: 25 }, 600), 'kg').protein, 'Lowered to fit your calories.');
+  assert.equal(N.targetReasons(A, N.styledCalc(c, A, 'keto', null, 600), 'kg').carbs, 'Lowered so fat stays at its lowest.');
+});
+
+test('styles review M4: Custom\'s caution from the grams when the floor changed the split, from the percents otherwise', () => {
+  const cust = (w, kcal, split) => { const base = N.styleBase({ goal: 'lose', weightKg: w, bodyFat: null }, kcal); const r = N.splitMacros(kcal, base, 'custom', split);
+    return { r, caution: N.styleLines({ styleId: 'custom', split, styled: r, base }).caution }; };
+  const keto = N.styleById('keto').caution;
+  const lower = N.styleById('lowerCarb').caution;
+  const kidney = N.styleById('higherProtein').caution;
+  // The review's case: 26 / 64 / 10 at 2,000 kcal for 85 kg is 320 P, 65 C, 51 F: carbs 13 %, fat 23 %.
+  const review = cust(85, 2000, { carbs: 26, protein: 64, fat: 10 });
+  assert.deepEqual([review.r.protein, review.r.carbs, review.r.fat], [320, 65, 51]);
+  assert.equal(review.caution, lower, 'not the fat sentence: fat came out at 23 %');
+  // The 10 % edge from the grams: 11 / 63 / 26 at 1,200 kcal (60 kg) gives 30 g carbs, exactly 10 %: Keto's.
+  assert.deepEqual([cust(60, 1200, { carbs: 11, protein: 63, fat: 26 }).r.carbs, cust(60, 1200, { carbs: 11, protein: 63, fat: 26 }).caution], [30, keto]);
+  // Just over: 10 / 51 / 39 at 1,380 kcal (100 kg) gives 35 g, 10.1 %: Lower carb's, though 10 % was typed.
+  assert.deepEqual([cust(100, 1380, { carbs: 10, protein: 51, fat: 39 }).r.carbs, cust(100, 1380, { carbs: 10, protein: 51, fat: 39 }).caution], [35, lower]);
+  // The 25 % edge from the grams: 26 / 48 / 26 at 1,200 (60 kg) gives 75 g, exactly 25 %: Lower carb's.
+  assert.equal(cust(60, 1200, { carbs: 26, protein: 48, fat: 26 }).caution, lower);
+  // Just over: 25 / 49 / 26 at 1,240 (60 kg) gives 78 g, 25.2 %, with 151 g protein (48.7 %): Higher protein's.
+  assert.equal(cust(60, 1240, { carbs: 25, protein: 49, fat: 26 }).caution, kidney);
+  // Unchanged splits use the typed percents (rounding down moves a typed 10 % a little over).
+  const typed = split => cust(85, 2370, split).caution;
+  assert.equal(typed({ carbs: 10, protein: 35, fat: 55 }), keto, '10 % typed');
+  assert.equal(typed({ carbs: 25, protein: 30, fat: 45 }), lower, '25 % typed');
+  assert.equal(typed({ carbs: 26, protein: 30, fat: 44 }), null, '26 %: no carbs sentence, fat and protein fine');
+  // Optional 3: over 35 % protein takes Higher protein's sentence when no carbs sentence applies; one sentence at most.
+  assert.equal(typed({ carbs: 26, protein: 36, fat: 38 }), kidney);
+  assert.equal(typed({ carbs: 50, protein: 36, fat: 14 }), kidney, 'before the fat sentence');
+  assert.equal(typed({ carbs: 20, protein: 40, fat: 40 }), lower, 'a carbs sentence first');
+  assert.equal(typed({ carbs: 40, protein: 35, fat: 25 }), null, 'exactly 35 %: none');
+  assert.equal(typed({ carbs: 60, protein: 25, fat: 15 }), 'Fat under 20 % of calories for a long time makes it hard to get some vitamins and essential fats. This gives less protein than the 170 g Balanced sets.');
+});
+
+test('styles review optional 1: a calorie edit on Lower carb or Keto keeps carbs at the style\'s limit', () => {
+  const lc = N.styledCalc(N.calculateTargets(A), A, 'lowerCarb');
+  const down = N.editStyled({ kcal: 2000, protein: 170, carbs: 148, fat: 122 }, 'kcal', lc.fatFloor, 'lowerCarb');
+  assert.deepEqual([down.kcal, down.protein, down.carbs, down.fat], [2000, 170, 125, 91], 'carbs to 25 % of 2,000');
+  assert.equal(N.overLimitText('lowerCarb', down.kcal, down.carbs), null, 'never over its own limit');
+  const keto = N.editStyled({ kcal: 1459, protein: 170, carbs: 50, fat: 165 }, 'kcal', lc.fatFloor, 'keto');
+  assert.deepEqual([keto.carbs, N.overLimitText('keto', keto.kcal, keto.carbs)], [36, null]);
+  assert.equal(N.editStyled({ kcal: 3000, protein: 170, carbs: 50, fat: 165 }, 'kcal', 51, 'keto').carbs, 50, 'carbs never rise');
+  assert.equal(N.editStyled({ kcal: 2000, protein: 170, carbs: 20, fat: 165 }, 'kcal', 51, 'keto').carbs, 20, 'carbs under the limit stay');
+});
+
+test('styles review: restyle, About, typed targets, Custom\'s line and the small gaps of section 6', () => {
+  // Optional 2: an unedited record stays unedited, even when the stored workings round the other way.
+  const odd = { from: '2026-11-20', v: 1, kcal: 3790, protein: 170, carbs: 600, fat: 105, edited: false, inputs: { ...A, birthYear: 1996 },
+    worked: { bmr: 2000, tdee: 3795, change: 0, realPaceKg: 0, floorApplied: false, capApplied: false, noDeficit: false }, createdAt: NOW };
+  assert.equal(N.restyle(odd, 'keto', null, { from: '2026-12-03', now: NOW }).edited, false);
+  assert.equal(N.restyle({ ...odd, edited: true }, 'keto', null, { from: '2026-12-03', now: NOW }).edited, true, 'an edited one, off the worked-out calories, stays edited');
+  // restyle stores the new style's codes.
+  const low = body('female', 55, 155, 60, 'sitting', 'lose', 1);
+  const plain = N.targetRecord({ from: '2026-11-20', now: NOW, values: N.calculateTargets(low), calc: N.calculateTargets(low), inputs: low });
+  assert.equal(N.restyle(styled(low, 'keto'), 'higherProtein', null, { from: '2026-12-03', now: NOW }).worked.applied, 'proteinAtBase,proteinCap,fatFloor,sameAsBalanced');
+  assert.equal(N.restyle(plain, 'higherCarb', null, { from: '2026-12-03', now: NOW }).worked.applied, 'fatFloor,sameAsBalanced');
+  // About hides the style's line on an edited worked-out record, keeps it for typed targets; net carbs only for the limits.
+  const keto = styled(A, 'keto');
+  assert.equal(N.styleAbout({ ...keto, edited: true }).did, null);
+  assert.equal(N.styleAbout(keto).did, 'Carbs are at most 50 g; fat is the rest.');
+  for (const style of ['balanced', 'higherProtein', 'higherCarb']) assert.equal(N.styleAbout(styled(A, style)).net, null, style);
+  assert.equal(N.styleAbout(styled(A, 'lowerCarb')).net, N.netCarbsText);
+  const typedRecord = N.targetRecord({ from: '2026-11-20', now: NOW, values: { kcal: 2000, protein: 150, carbs: 200, fat: 66 } });
+  const typedCustom = N.restyle(typedRecord, 'custom', C403030, { from: '2026-12-03', now: NOW });
+  assert.equal(N.styleAbout(typedCustom).did, 'Your split: 40 % carbs, 30 % protein, 30 % fat.', 'typed targets keep the line');
+  // Custom's line when the floor holds fat, and "Protein was lowered" on a carbs-remainder style.
+  const heavy = N.styleBase({ goal: 'lose', weightKg: 100, bodyFat: null }, 500);
+  const tiny = N.splitMacros(500, heavy, 'custom', { carbs: 50, protein: 25, fat: 25 });
+  assert.equal(N.styleLines({ styleId: 'custom', split: { carbs: 50, protein: 25, fat: 25 }, styled: tiny, base: heavy }).did,
+    'Your split: 50 % carbs, 25 % protein, 25 % fat. Fat is held at its lowest for your size, 55 g. Protein was lowered to fit your calories. Same as Balanced at your calories.');
+  const hc = N.splitMacros(500, heavy, 'higherCarb');
+  assert.equal(N.styleLines({ styleId: 'higherCarb', styled: hc, base: heavy }).did.includes('Protein was lowered to fit your calories.'), true);
+  // A typed base has no fat floor: 90 / 5 / 5 at 2,000 keeps fat at 11 g.
+  const typedSplit = N.splitMacros(2000, N.styleBase(null, 2000), 'custom', { carbs: 90, protein: 5, fat: 5 });
+  assert.deepEqual([typedSplit.protein, typedSplit.carbs, typedSplit.fat, typedSplit.applied], [25, 450, 11, []]);
+  // readSplit refuses a blank field even when the other two add to 100; splitOf never gives a negative percent.
+  assert.equal(N.readSplit({ carbs: '', protein: '50', fat: '50' }).ok, false);
+  assert.deepEqual(N.splitOf({ kcal: 1000, protein: 300, fat: 50 }), { carbs: 0, protein: 100, fat: 0 });
+  assert.deepEqual(N.splitOf({ kcal: 1000, protein: 200, fat: 50 }), { carbs: 0, protein: 80, fat: 20 });
 });
 
 console.log(`PASS: nutrition, ${passed.length} tests.`);

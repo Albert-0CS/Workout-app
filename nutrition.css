@@ -213,6 +213,25 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 .toast { pointer-events: none; }
 .toast button { pointer-events: auto; }
 
+/* Diet styles (Diet Styles note): the style name on the day screen, the row on the result, the picker, Custom, the
+   side-by-side numbers. The picker rows reuse the choice list. */
+/* Plain small text, not a pill: it does nothing when tapped (build review, optional 9). */
+.kcal-style { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.kcal-style::before { content: '· '; }
+.style-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; min-height: 48px; padding: var(--space-2) var(--space-3); border-color: var(--primary-border); background: var(--surface-raised); text-align: left; }
+.style-row .choice-name { color: var(--text); font-weight: 600; }
+.style-row small { flex: none; color: var(--primary); font-size: .8125rem; font-weight: 500; }
+.style-list .style-pick { min-height: 64px; }
+.choice-list .style-pick .style-grams { color: var(--text); font-variant-numeric: tabular-nums; }
+.choice-list .style-pick .style-grams.is-same { color: var(--muted); font-style: italic; }
+.split-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.split-grams { min-height: 1.2em; font-variant-numeric: tabular-nums; }
+.style-compare { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.style-compare th, .style-compare td { padding: var(--space-2) var(--space-1); border-bottom: 1px solid var(--border); text-align: right; overflow-wrap: anywhere; }
+.style-compare th:first-child { text-align: left; color: var(--muted); font-weight: 500; }
+.style-compare thead th { color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.style-compare td:last-child { font-weight: 650; }
+
 @media (max-width: 700px) {
   .add-dock { bottom: var(--app-tabs-offset); padding-bottom: 4px; }
   body > .toast { bottom: calc(var(--app-tabs-offset) + var(--dock-height) + var(--space-1)); }

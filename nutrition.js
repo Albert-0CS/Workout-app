@@ -184,10 +184,13 @@
   function renderSummary() {
     const summary = D.daySummary(state.entries, state.target);
     const { kcal } = summary;
-    const top = h('div', { 'data-kcal': kcal.eaten, role: 'img', 'aria-label': kcal.label },
+    // The day's diet style in small type next to "of 2,370 kcal" (DS15); an unknown id shows no name.
+    const styleName = summary.hasTarget ? D.styleName(D.styleOf(state.target)) : null;
+    const top = h('div', { 'data-kcal': kcal.eaten, role: 'img', 'aria-label': styleName ? `${kcal.label}. Diet style: ${styleName}` : kcal.label },
       h('p', { class: 'kcal-line', 'aria-hidden': 'true' },
         h('span', { class: 'kcal-value', text: kcal.text, 'data-total-kcal': true }),
-        h('span', { class: 'kcal-of', text: kcal.of })),
+        h('span', { class: 'kcal-of', text: kcal.of }),
+        styleName ? h('span', { class: 'kcal-style', 'data-day-style': true, text: styleName }) : null),
       kcal.progress ? h('p', { class: `kcal-left${kcal.progress.isOver ? ' is-over' : ''}`, text: kcal.rest, 'aria-hidden': 'true' }) : null,
       kcal.progress ? bar(kcal.progress, 'bar-kcal') : null);
     let note = null;
@@ -1163,7 +1166,9 @@
   // Save row above the button, which stays in sight above the keyboard, as live regions. Save holds for one tap when the
   // linked rule changed a number during the tap, or did so (or the caution appeared) less than about half a second
   // before it, so nothing is saved unseen. No pointer event is needed: a screen reader's click holds too.
-  function targetFields({ start, calc, reasons, sex, onChange }) {
+  // edit: the linked rule for the diet style (nutritionData.editStyled), editTargets when not given.
+  // seed: the lowered line the start numbers already carry ({ lowered, fatRest }), else calc's.
+  function targetFields({ start, calc, reasons, sex, onChange, edit = null, seed = null }) {
     let current = { ...start };
     const inputs = {};
     const notes = {};
@@ -1186,9 +1191,10 @@
     // When the linked rule last changed another number, or the caution last appeared (ms), for the hold.
     let changedAt = 0;
     let recentChanged = [];
-    const fill = (values, low = []) => {
+    const fill = (values, low = [], rest = []) => {
       for (const key of ['kcal', 'protein', 'carbs', 'fat']) if (values[key] !== null && values[key] !== undefined) inputs[key].value = String(values[key]);
-      say(lowered, D.loweredText(low, values) ?? '');
+      // The carbs-below-0 rule, or (Lower carb and Keto) fat held at its lowest while calories went down.
+      say(lowered, D.loweredText(low, values) ?? D.fatRestText(rest, values) ?? '');
     };
     const refresh = () => {
       const read = D.readTargetNumbers(typed());
@@ -1210,11 +1216,11 @@
       if (read.errors[key] && key !== 'kcal') { refresh(); return; }
       if (value === null || value === undefined || (key === 'kcal' && !(value > 0))) { refresh(); return; }
       if (value === current[key]) { refresh(); return; }
-      const next = D.editTargets({ ...current, [key]: value }, key, calc.fatFloor);
+      const next = edit ? edit({ ...current, [key]: value }, key) : D.editTargets({ ...current, [key]: value }, key, calc.fatFloor);
       const others = ['kcal', 'protein', 'carbs', 'fat'].filter(other => other !== key && next[other] !== current[other]);
       current = { kcal: next.kcal, protein: next.protein, carbs: next.carbs, fat: next.fat };
       if (others.length) { changedAt = Date.now(); recentChanged = others; }
-      fill(current, next.lowered);
+      fill(current, next.lowered, next.fatRest);
       refresh();
     };
     const rows = ['kcal', 'protein', 'carbs', 'fat'].map(key => {
@@ -1265,10 +1271,12 @@
       }
       body.querySelector('[data-target][aria-invalid="true"]')?.focus();
     };
-    if (calc?.lowered?.length) fill(current, calc.lowered);
+    if (seed) { if (seed.lowered?.length || seed.fatRest?.length) fill(current, seed.lowered ?? [], seed.fatRest ?? []); } else if (calc?.lowered?.length) fill(current, calc.lowered);
     refresh();
     changedAt = 0;
-    return { nodes: [rows, editedNote, sumNote], statusNodes: [floorNote, lowered, holdNote], notes, read, setErrors };
+    // peek: the numbers as typed, with no hold and no linked rule (the Diet style row works the split out from them).
+    const peek = () => D.readTargetNumbers(typed()).values;
+    return { nodes: [rows, editedNote, sumNote], rows, editedNote, statusNodes: [floorNote, lowered, holdNote], notes, read, setErrors, peek };
   }
   async function saveTargetRecord(record, profile = null) {
     try {
@@ -1288,43 +1296,250 @@
 
   // The Save row: the caution, the lowered line and the hold message above the button, all kept in sight in the
   // sticky action row above the keyboard (M1).
-  function saveRow(fields, save) {
-    return actions(fields.statusNodes, action('Save targets', 'data-save-targets', save));
+  function saveRow(fields, save, extra = []) {
+    return actions(fields.statusNodes, extra, action('Save targets', 'data-save-targets', save));
+  }
+
+  // ---------- diet styles (Diet Styles note) ----------
+  // The style the next setup starts on: today's targets record's own (D48, DS16), else Balanced.
+  function startStyle() {
+    const record = state.todayTarget;
+    const id = D.styleOf(record);
+    if (id === 'custom' && D.checkSplit(record?.split).ok) return { style: 'custom', split: { ...record.split } };
+    return { style: id && id !== 'custom' && D.styleById(id) ? id : 'balanced', split: null };
+  }
+  const gramsText = values => `${fmtInt(values.protein)} P · ${fmtInt(values.carbs)} C · ${fmtInt(values.fat)} F`;
+  const gramsLabel = values => `${fmtInt(values.protein)} grams protein, ${fmtInt(values.carbs)} grams carbs, ${fmtInt(values.fat)} grams fat`;
+
+  // The sheet that lists the styles with their grams for your calories (DS1, DS14). inputs: your answers, or null for
+  // targets you typed (only Custom then). kcal: the calories the split is for. current: { style, split, values }.
+  // onPick(style, split) is called with the choice; back returns to where the sheet came from.
+  // guard: whether the "Not saved yet" guard is on for this list (on when it came from an unsaved result, M3); kept
+  // when Custom's Back returns here.
+  function showStylePicker({ inputs, kcal, current, back, onPick, guard = dirty }) {
+    dirty = guard;
+    const base = D.styleBase(inputs, kcal);
+    const typed = base.typed;
+    const list = h('div', { class: 'choice-list style-list', role: 'group', 'aria-labelledby': 'style-list-label' });
+    const rows = D.dietStyles.filter(style => !typed || style.id === 'custom').map(style => {
+      const split = style.id === 'custom' ? (current.style === 'custom' ? current.split : null) : null;
+      const styled = style.id === 'custom' ? (split ? D.splitMacros(kcal, base, 'custom', split) : null) : D.splitMacros(kcal, base, style.id);
+      const same = styled?.applied.includes('sameAsBalanced');
+      const grams = !styled ? null : same ? D.sameText : gramsText(styled);
+      const pressed = style.id === current.style;
+      return h('button', { class: 'button style-pick', type: 'button', 'aria-pressed': String(pressed), 'data-style': style.id,
+        'aria-label': `${style.name}. ${style.line}${styled ? ` ${same ? D.sameText : gramsLabel(styled) + '.'}` : ''}`,
+        onclick: () => {
+          if (style.id === 'custom') { showCustomSplit({ inputs, kcal, current, back: () => showStylePicker({ inputs, kcal, current, back, onPick, guard }), onPick }); return; }
+          onPick(style.id, null);
+        } },
+      h('span', { class: 'choice-name', text: style.name }),
+      h('small', { text: style.line }),
+      grams ? h('small', { class: `style-grams${same ? ' is-same' : ''}`, 'data-style-grams': true, text: grams }) : null);
+    });
+    put(list, rows);
+    show(top('Diet style', back, `For ${fmtInt(kcal)} kcal a day`),
+      h('p', { class: 'note', id: 'style-list-label', text: 'A style changes how your calories are split into protein, carbs and fat. Your calories stay the same.' }),
+      typed ? h('p', { class: 'note', 'data-style-typed': true, text: 'Other styles need your body details. Use Change targets.' }) : null,
+      list,
+      h('p', { class: 'note', 'data-style-foot': true, text: D.mediterraneanText }));
+  }
+
+  // Custom: three whole percents that add up to 100, with the grams under each as you type (DS10). Opens on the current
+  // split (Q4).
+  function showCustomSplit({ inputs, kcal, current, back, onPick }) {
+    const base = D.styleBase(inputs, kcal);
+    const start = current.style === 'custom' && current.split ? current.split : D.splitOf({ kcal, protein: current.values?.protein, fat: current.values?.fat });
+    const names = { carbs: 'Carbs %', protein: 'Protein %', fat: 'Fat %' };
+    const inputsBy = {};
+    const grams = {};
+    const total = h('p', { class: 'note', 'data-split-total': true });
+    const status = h('p', { class: 'note is-warning target-status', 'data-split-status': true, role: 'status' });
+    const typedNow = () => Object.fromEntries(Object.entries(inputsBy).map(([key, input]) => [key, input.value]));
+    const update = () => {
+      const read = D.readSplit(typedNow());
+      const styled = read.ok ? D.splitMacros(kcal, base, 'custom', read.split) : null;
+      for (const key of ['carbs', 'protein', 'fat']) {
+        const pct = read.values[key];
+        // Before the three add up, each field shows its own share; once they do, the split as it will be.
+        const g = styled ? styled[key] : pct === null ? null : Math.floor((pct * kcal) / (key === 'fat' ? 900 : 400));
+        const text = g === null ? '' : `${fmtInt(g)} g${styled && key === 'fat' && styled.applied.includes('fatFloor') ? ', the lowest for your size' : ''}`;
+        if (grams[key].textContent !== text) grams[key].textContent = text;
+      }
+      const sum = ['carbs', 'protein', 'fat'].reduce((n, key) => n + (read.values[key] ?? 0), 0);
+      const text = `Total ${sum} %`;
+      if (total.textContent !== text) total.textContent = text;
+    };
+    const rows = ['carbs', 'protein', 'fat'].map(key => {
+      const input = numberInput(String(start[key]), 'numeric', { 'data-split': key, maxlength: 3 });
+      inputsBy[key] = input;
+      grams[key] = h('span', { class: 'note split-grams', 'data-split-grams': key });
+      input.addEventListener('input', () => { if (status.textContent) status.textContent = ''; update(); });
+      input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } });
+      return h('div', { class: 'target-row' }, field(names[key], input), grams[key]);
+    });
+    const use = async () => {
+      const read = D.readSplit(typedNow());
+      if (!read.ok) { status.textContent = read.message; return; }
+      // dirty is left as it is: a result reached this way is still not saved (build review M3).
+      onPick('custom', read.split);
+    };
+    show(top('Custom split', back, `For ${fmtInt(kcal)} kcal a day`),
+      h('p', { class: 'note', text: 'Type whole percents that add up to 100. Fat never goes under the lowest amount for your size, and carbs are what is left.' }),
+      h('div', { class: 'split-fields' }, rows), total,
+      actions(status, action('Use this split', 'data-use-split', use)));
+    update();
   }
 
   // The result: the note first (the Targets note puts it above the result), then each number with its reason.
   // The pace line and the calories line follow the calories in the field (M2, review 2026-12-03).
-  function showTargetResult({ inputs, calc, draft }) {
+  // style and split: the diet style (DS14: a row above the macro numbers); kcal: the calories the split was worked out
+  // for when you changed style after editing the calories.
+  function showTargetResult({ inputs, calc, draft, style = null, split = null, kcal = null, picked = false }) {
     const unit = draft.unit;
-    const reasons = D.targetReasons(inputs, calc, unit);
+    if (!style) ({ style, split } = startStyle());
+    // The worked-out numbers on this style (the reference for "edited by you" and the reasons), and the split for the
+    // calories shown, which the fields start on and the style's line, caution and lowered line describe (build review M2).
+    let ref = D.styledCalc(calc, inputs, style, split);
+    if (!ref) { style = 'balanced'; split = null; ref = D.styledCalc(calc, inputs, 'balanced'); }
+    const start = kcal && kcal !== calc.kcal ? D.styledCalc(calc, inputs, style, split, kcal) : ref;
+    const limited = D.limitStyles.includes(style);
+    const reasons = D.targetReasons(inputs, ref, unit);
+    const lines = D.styleLines({ styleId: style, split, styled: { ...start }, base: start.base, unit });
     const paceLine = h('p', { class: 'target-pace', 'data-pace': true, text: reasons.pace });
     const lowCarbs = h('p', { class: 'note is-warning', 'data-low-carbs': true, hidden: !reasons.lowCarbs, text: reasons.lowCarbs ?? '' });
-    const fields = targetFields({ start: calc, calc, reasons, sex: inputs.sex,
+    const overNote = h('p', { class: 'note is-warning target-status', 'data-over-limit': true, role: 'status' });
+    const styleSub = h('small', { 'data-style-edited': true, text: 'Change' });
+    const name = D.styleName(style);
+    const view = [];
+    // The style button is described by the row's label, the style's line and its caution, so a screen reader hears them
+    // when focus lands on it after a pick (build review M1).
+    const describedBy = (withLine = true) => ['style-row-label', withLine && lines.did ? 'style-row-did' : null, lines.caution ? 'style-row-caution' : null].filter(Boolean).join(' ');
+    const styleButton = h('button', { class: 'button style-row', type: 'button', 'data-open-styles': true, 'aria-describedby': describedBy(),
+      onclick: () => {
+        // The split is worked out again from the calories shown (Diet Styles note, Changing style). The result is still
+        // not saved, so the "Not saved yet" guard stays on in the list (build review M3).
+        const now = fields.peek();
+        const shownKcal = now.kcal > 0 ? now.kcal : calc.kcal;
+        showStylePicker({ inputs, kcal: shownKcal, current: { style, split, values: now },
+          back: () => { show(...view); dirty = true; placeStyleRow(); },
+          onPick: (next, nextSplit) => showTargetResult({ inputs, calc, draft, style: next, split: nextSplit, kcal: shownKcal, picked: true }) });
+      } },
+    h('span', { class: 'choice-name', 'data-style-name': true, text: name }), styleSub);
+    const styleRow = h('div', { class: 'target-q', 'data-style-row': true },
+      h('p', { class: 'target-q-label', id: 'style-row-label', text: 'Diet style' }), styleButton);
+    const didLine = lines.did ? h('p', { class: 'note', id: 'style-row-did', 'data-style-did': true, text: lines.did }) : null;
+    const cautionLine = lines.caution ? h('p', { class: 'note is-warning', id: 'style-row-caution', 'data-style-caution': true, text: lines.caution }) : null;
+    const startValues = { kcal: start.kcal, protein: start.protein, carbs: start.carbs, fat: start.fat };
+    const fields = targetFields({ start: startValues, calc: ref, reasons, sex: inputs.sex,
+      // The lowered line as the shown split has it: the carbs-below-0 rule, or fat held at its floor (M2).
+      seed: { lowered: start.lowered ?? [], fatRest: limited ? (start.applied ?? []).filter(code => /Lowered$/.test(code)) : [] },
+      edit: (values, key) => D.editStyled(values, key, ref.fatFloor, style),
       onChange: (read, notes) => {
         // The note's words come from nutritionData (written once); the fat floor is the cause only while fat is on it.
-        const text = D.lowCarbsText(read.values.carbs, calc.fatFloorApplied && read.values.fat === calc.fat);
+        // Not shown for Lower carb and Keto: low carbs is what they are.
+        const text = limited ? null : D.lowCarbsText(read.values.carbs, ref.fatFloorApplied && read.values.fat === ref.fat);
         lowCarbs.hidden = !text;
         if (text && lowCarbs.textContent !== text) lowCarbs.textContent = text;
-        const lines = D.resultLines(inputs, calc, read.values.kcal > 0 ? read.values.kcal : calc.kcal, unit);
-        if (paceLine.textContent !== lines.pace) paceLine.textContent = lines.pace;
-        if (notes.kcal && notes.kcal.textContent !== lines.kcal) notes.kcal.textContent = lines.kcal;
+        const kcalNow = read.values.kcal > 0 ? read.values.kcal : calc.kcal;
+        const paceLines = D.resultLines(inputs, calc, kcalNow, unit);
+        if (paceLine.textContent !== paceLines.pace) paceLine.textContent = paceLines.pace;
+        if (notes.kcal && notes.kcal.textContent !== paceLines.kcal) notes.kcal.textContent = paceLines.kcal;
+        // The style name stays, with "edited by you"; carbs over the style's own limit say so and block nothing (DS13).
+        const edited = ['kcal', 'protein', 'carbs', 'fat'].some(key => read.values[key] !== ref[key]);
+        const sub = edited ? 'Edited by you. Change' : 'Change';
+        if (styleSub.textContent !== sub) styleSub.textContent = sub;
+        // The style's line names numbers: it goes once you change any of them by hand (M2), as About does.
+        if (didLine) {
+          const moved = ['kcal', 'protein', 'carbs', 'fat'].some(key => read.values[key] !== startValues[key]);
+          didLine.hidden = moved;
+          styleButton.setAttribute('aria-describedby', describedBy(!moved));
+        }
+        const over = D.overLimitText(style, kcalNow, read.values.carbs) ?? '';
+        if (overNote.textContent !== over) overNote.textContent = over;
       } });
     const save = async () => {
       const read = fields.read();
       if (read.held) return;
       if (!read.ok) { fields.setErrors(read.errors); return; }
-      const record = D.targetRecord({ from: state.today, now: nowIso(), values: read.values, calc, inputs });
+      // What the rules did, for the split shown (M2, optional 7).
+      const record = D.styleRecord(D.targetRecord({ from: state.today, now: nowIso(), values: read.values, calc: ref, inputs }), style, split, start.applied);
       await saveTargetRecord(record, { sex: inputs.sex, birthYear: inputs.birthYear, heightCm: D.round1(inputs.heightCm), activity: inputs.activity, bodyFat: inputs.bodyFat ?? null });
     };
-    show(top('Your targets', () => showTargetSetup(draft), 'From today'), advice(),
+    const [kcalRow, ...macroRows] = fields.rows;
+    view.push(top('Your targets', () => showTargetSetup(draft), 'From today'), advice(),
       // Under 18 (D52, the owner's direction): one sentence above the numbers, nothing else.
       reasons.underEighteen ? h('p', { class: 'target-message', 'data-under-18': true, text: reasons.underEighteen }) : null,
       // Optional 2 (second review): your body fat echoed back, so a mistyped one shows.
       reasons.bodyFat ? h('p', { class: 'note', 'data-body-fat-line': true, text: reasons.bodyFat }) : null,
       paceLine,
-      fields.nodes, lowCarbs,
-      h('p', { class: 'note', text: 'Every number can be changed. Changing calories changes carbs; changing protein, carbs or fat changes calories to match.' }),
-      saveRow(fields, save));
+      kcalRow, styleRow, didLine, cautionLine, macroRows, fields.editedNote, lowCarbs,
+      h('p', { class: 'note', text: `Every number can be changed. Changing calories changes ${limited ? 'fat (carbs never go up)' : 'carbs'}; changing protein, carbs or fat changes calories to match.` }),
+      saveRow(fields, save, [overNote]));
+    show(...view);
+    // After a pick: the Diet style row at the top of the sheet's visible area, so the style's line and caution are in
+    // sight above Save, and focus on the style button (M1). The result is not saved yet (M3).
+    if (picked) { dirty = true; placeStyleRow(); }
+  }
+  // Scrolls the sheet so the Diet style row is at the top of what shows; if the caution would still reach under the
+  // sticky Save row (a short screen, the keyboard), it scrolls on until the caution's last line is above it.
+  function placeStyleRow() {
+    const row = body.querySelector('[data-style-row]');
+    if (!row) return;
+    const gap = 8;
+    sheet.scrollTop += row.getBoundingClientRect().top - sheet.getBoundingClientRect().top - gap;
+    const last = body.querySelector('[data-style-caution]') ?? body.querySelector('[data-style-did]:not([hidden])');
+    const bar = body.querySelector('.sheet-actions');
+    if (last && bar) {
+      const under = last.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + gap;
+      if (under > 0) sheet.scrollTop += under;
+    }
+    body.querySelector('[data-open-styles]')?.focus({ preventScroll: true });
+  }
+
+  // A new targets record from today on another style, from today's record (About your targets): the same calories and
+  // answers, the split worked out again (DS14). The start day is fixed at Save (optional 6), so a screen left open
+  // over midnight saves from the new day.
+  function showStyleCompare(target, style, split) {
+    const unit = unitNow();
+    const next = D.restyle(target, style, split, { from: state.today, now: nowIso() });
+    const about = D.styleAbout(next, unit);
+    const oldName = D.styleName(D.styleOf(target));
+    // Under 18: the one sentence, once, above the numbers, as on the result (optional 10).
+    const underEighteen = D.aboutLines(target, unit, thisYear())?.underEighteen ?? null;
+    const cell = (record, key) => (record[key] === null || record[key] === undefined ? '–' : key === 'kcal' ? fmtInt(record.kcal) : `${fmtGrams(record[key])} g`);
+    const names = { kcal: 'Calories', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
+    const table = h('table', { class: 'style-compare', 'data-style-compare': true },
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: '' }), h('th', { scope: 'col', text: oldName ? `Now: ${oldName}` : 'Now' }), h('th', { scope: 'col', text: `New: ${D.styleName(style)}` }))),
+      h('tbody', {}, ['kcal', 'protein', 'carbs', 'fat'].map(key => h('tr', {}, h('th', { scope: 'row', text: names[key] }), h('td', { text: cell(target, key) }), h('td', { text: cell(next, key) })))));
+    const save = async () => {
+      const record = D.restyle(target, style, split, { from: state.today, now: nowIso() });
+      try {
+        await S.saveTargets(record);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      dirty = false;
+      sheet.close();
+      await load();
+      $('[data-about-targets]')?.focus();
+      toast('Diet style saved. It counts from today.');
+    };
+    show(top('Change diet style', () => openStylesFromAbout(), 'From today'),
+      underEighteen ? h('p', { class: 'target-message', 'data-under-18': true, text: underEighteen }) : null,
+      table,
+      about?.did ? h('p', { class: 'note', 'data-style-did': true, text: about.did }) : null,
+      about?.caution ? h('p', { class: 'note is-warning', 'data-style-caution': true, text: about.caution }) : null,
+      h('p', { class: 'note', text: 'Your calories stay the same. Earlier days keep the targets they had.' }),
+      actions(action('Save from today', 'data-save-style', save)));
+  }
+  function openStylesFromAbout() {
+    const target = state.todayTarget;
+    const id = D.styleOf(target);
+    showStylePicker({ inputs: target.inputs ?? null, kcal: target.kcal, current: { style: id, split: target.split ?? null, values: target },
+      back: () => showTargetsAbout(), onPick: (style, split) => showStyleCompare(target, style, split) });
   }
 
   // Typed by hand: under 14 by the strict count (D50), or by choice. A blank macro is no target on that line.
@@ -1353,17 +1568,28 @@
       const line = ['kcal', 'protein', 'carbs', 'fat'].map(key => (target[key] === null || target[key] === undefined ? null
         : key === 'kcal' ? `${fmtInt(target.kcal)} kcal` : `${fmtGrams(target[key])} g ${key}`)).filter(Boolean).join(' · ');
       const lines = D.aboutLines(target, unit, thisYear());
+      // The diet style, what it did and its caution, as on the result (Diet Styles note).
+      const style = D.styleAbout(target, unit);
+      const styleLine = style?.name ? `Diet style: ${style.name}${target.edited && target.inputs ? ', edited by you' : ''}.` : null;
       detail = h('div', { class: 'target-about', 'data-target-about': true },
         lines?.underEighteen ? h('p', { class: 'target-message', 'data-under-18': true, text: lines.underEighteen }) : null,
         h('p', { class: 'target-about-line', text: line }),
         h('p', { class: 'note', text: `In force from ${D.dayDate(target.from, state.today)}. ${!target.inputs ? 'You typed these yourself.' : target.edited ? 'Worked out from your answers, then edited by you.' : 'Worked out from your answers.'}` }),
+        styleLine ? h('p', { class: 'note', 'data-about-style': true, text: styleLine }) : null,
+        style?.did ? h('p', { class: 'note', 'data-style-did': true, text: style.did }) : null,
+        style?.over ? h('p', { class: 'note is-warning', 'data-over-limit': true, text: style.over }) : null,
+        style?.caution ? h('p', { class: 'note is-warning', 'data-style-caution': true, text: style.caution }) : null,
+        style?.net ? h('p', { class: 'note', 'data-net-carbs': true, text: style.net }) : null,
         lines?.bodyFat ? h('p', { class: 'note', 'data-body-fat-line': true, text: lines.bodyFat }) : null,
         lines ? [h('p', { class: 'note', 'data-about-kcal': true, text: lines.kcal }), h('p', { class: 'note', 'data-about-pace': true, text: lines.pace })] : null);
     } else {
       detail = h('p', { class: 'note', 'data-target-about': true, text: state.targetsOff ? 'Your targets are turned off. The day screen shows what you ate, with no bars.' : 'You have no targets today. The day screen shows what you ate, with no bars.' });
     }
     // M2 (second review): true to the record: from lean mass or from height, weight and age.
-    const how = h('p', { class: 'note', 'data-about-how': true, text: D.aboutLines(target, unit, thisYear())?.how ?? D.howText(null) });
+    // A style other than Balanced splits the calories its own way: said after the Balanced split it replaces.
+    const styleId = D.styleOf(target);
+    const styleThen = styleId && styleId !== 'balanced' && D.styleById(styleId) ? ` Your diet style, ${D.styleName(styleId)}, then splits the calories its own way: ${D.styleById(styleId).line}` : '';
+    const how = h('p', { class: 'note', 'data-about-how': true, text: (D.aboutLines(target, unit, thisYear())?.how ?? D.howText(null)) + styleThen });
     const turnOff = async () => {
       // The day is fixed now, so an Undo after midnight puts back the day it turned off.
       const day = state.today;
@@ -1386,7 +1612,8 @@
       });
     };
     show(top('About your targets'), advice(), detail, how,
-      actions(action(target ? 'Change targets' : 'Set your targets', 'data-change-targets', async () => showTargetSetup()),
+      actions(target ? action('Change diet style', 'data-change-style', async () => openStylesFromAbout(), 'big') : null,
+        action(target ? 'Change targets' : 'Set your targets', 'data-change-targets', async () => showTargetSetup()),
         target ? action('Turn targets off', 'data-targets-off', turnOff, 'button-danger') : null));
   }
   menuButton.addEventListener('click', () => {
