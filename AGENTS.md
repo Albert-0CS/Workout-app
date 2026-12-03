@@ -4,7 +4,7 @@ Use the Stiff-Legged Deadlift profile in `stiff-legged-deadlift.html` as the lay
 
 Reuse the grayscale anatomy model and the shared turntable views throughout the library. Let users drag directly on the figure to rotate it. Keep visible rotation arrows and angle controls off the profile.
 
-Keep optional form cues and exercise history below the figures. History includes session dates and Week, Month, and Year trends for volume and strength.
+Keep optional form cues and exercise history below the figures. History includes session dates and Week, Month, and Year trends for volume and strength. Month is the calendar month of the last session, week by week (Monday to Sunday, the first and last weeks cut at the month's edges).
 
 Include a short tap hint below the muscle diagrams and check the hotspots at phone widths. Show one muscle tooltip at a time across the figures. In exercise history, show daily sets in a grid of square cards, link the last-session summary to its sets, and let users open a period's workouts from the chart or its values table.
 
@@ -47,6 +47,12 @@ The PNGs at the project root are masters. They stay on this computer and are not
 Below the stats, `home-data.js` draws two more sections, hidden in `?preview=sample`: **Body weight** (the owner's own weigh-ins, one per date, through `workoutStorage.readBodyweight` / `saveBodyweight` / `removeBodyweight`) and, after it, **Your data** (**Download backup** and **Restore from file**). A backup holds workouts, program, answers, unit and weigh-ins, and never the unfinished workout or a coach key. A restore merges: it adds what the browser lacks, deletes nothing, and replaces the program and unit only when asked and no workout is unfinished. `node tools/test-backup.cjs` covers it.
 
 Recent stats open on the current week (Monday–Sunday) and can switch to 2 weeks, Month (calendar month, weekly bars) and Year (last 12 months, monthly bars). Show workouts logged, weight lifted (weight × reps, in lb), sets, reps, personal bests and the week streak, with a graph that can switch between weight lifted, workouts and sets.
+
+# History page
+
+`history.html` (`history-page.js`, `history-page.css`, added 2026-12-03) lists every saved workout, newest first, grouped by calendar month: date, name and program, exercise and working-set counts, the workout note (always as text) and a "New best" marker. A row opens `workout.html?summary=<id>`. It is reached from Home's Last workout card ("See all workouts") and Recent stats, not from a tab: the tab bar has five tabs and marks Home on this page. It only reads saved workouts. Above the list: **Show** (all workouts or one program, `?program=<id>`; the chosen program's stats lead the page and everything below counts only its workouts), and **Sets per muscle** for one Monday-to-Sunday week with previous and next buttons, beside the rotating figure painted for that week (amber where a muscle was a main muscle that week, cyan where only a helper; paint only, the list is the text equivalent). Off-screen months use `content-visibility`, so a thousand workouts open quickly.
+
+**Personal bests** have one definition, `records.js` (`window.workoutRecords`, pure): a workout's strongest working set of an exercise when it is stronger than every set of it in earlier workouts. Stronger is heavier, or as heavy with more reps (weights in pounds, to 0.01 lb). Warm-ups never count, a tie is not a best, the first time is not a best, and there is at most one per exercise per workout. Home's stats, the logger, the summary, History and each exercise's day view all use it; don't write a second one. **Weekly sets** are `weekly-sets.js` (`window.weeklySets`, pure): a working set counts 1 for each primary muscle of its exercise and 0.5 for each secondary, shown rounded. It also holds the calendar-month weeks used by an exercise's Month view (Decision - Month Definition), the muscles drawn on the History figure and the program naming shared with Home. `window.anatomyTurntable` (`build`, `paint`) is for pages whose muscles change; profiles keep building from `data-anatomy-muscles`. Tests: `node tools/test-history.cjs` (run by `verify-project.cjs`); break a rule in a scratch copy and it must fail.
 
 # Workout logger
 
