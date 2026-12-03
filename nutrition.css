@@ -76,6 +76,15 @@
 .row-nums span { display: block; }
 .row-nums small { color: var(--muted); font-size: .75rem; }
 .row-go { flex: none; color: var(--primary); font-size: 1.25rem; line-height: 1; }
+/* A meal's items, logged together, under the meal's name with one Remove meal action. */
+.meal-run { display: grid; gap: var(--space-1); padding: var(--space-1) 0 0 var(--space-3); border-inline-start: 2px solid var(--primary-border); }
+.meal-run-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-2); }
+.meal-run-head p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.meal-run-name { font-weight: 600; }
+.meal-run-sub { color: var(--muted); font-size: .8125rem; }
+.meal-run .entries { margin-top: 0; }
+.meal-item { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 52px; padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.meal-item .button { flex: none; width: 44px; padding: 0; background: transparent; color: var(--muted); }
 .slot-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); margin-inline-start: calc(var(--space-2) * -1); }
 
 /* Add food: fixed above the tab bar, on the page colour fading out upward, so the list never shows
@@ -123,8 +132,8 @@ dialog.sheet::backdrop { background: #000a; }
 .field input[aria-invalid="true"] { border-color: var(--error); }
 .field-error { color: var(--error); font-size: .8125rem; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.way { gap: var(--space-2); min-width: 0; min-height: 52px; border-color: var(--border); background: var(--surface-raised); }
+.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.way { flex-direction: column; gap: var(--space-1); min-width: 0; min-height: 64px; padding: var(--space-2) var(--space-1); border-color: var(--border); background: var(--surface-raised); font-size: .8125rem; line-height: 1.2; text-align: center; }
 .way .app-icon { --icon-size: 20px; color: var(--primary); }
 .pick-plus .app-icon { --icon-size: 16px; }
 .skipped-note { margin-top: var(--space-3); }
@@ -165,6 +174,9 @@ dialog.menu::backdrop { background: #0006; }
 .toast[data-empty] { opacity: 0; pointer-events: none; }
 /* Inside an open sheet or menu (nutrition.js moves it there): above the sheet's action row and the keyboard. */
 dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
+/* On the page or over a sheet, a tap on the message goes to what is under it; only Undo takes taps. */
+.toast { pointer-events: none; }
+.toast button { pointer-events: auto; }
 
 @media (max-width: 700px) {
   .add-dock { bottom: var(--app-tabs-offset); padding-bottom: 4px; }

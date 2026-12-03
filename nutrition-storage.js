@@ -156,12 +156,52 @@
     });
   }
 
+  // Several records deleted (a logged meal, a copied slot) in one transaction, each with its tombstone. Gives the
+  // records that were there, for Undo.
+  function removeMany(storeName, ids) {
+    return run([storeName, 'deleted'], 'readwrite', async tx => {
+      const store = tx.objectStore(storeName);
+      const at = new Date().toISOString();
+      const records = [];
+      for (const id of ids) {
+        const record = await ask(store.get(id));
+        if (!record) continue;
+        store.delete(id);
+        tx.objectStore('deleted').put({ store: storeName, id, at });
+        records.push(record);
+      }
+      await pruneTombstones(tx);
+      return records;
+    });
+  }
+  // Their Undo: all back, and their tombstones gone, in one transaction.
+  function restoreMany(storeName, records) {
+    return run([storeName, 'deleted'], 'readwrite', tx => {
+      for (const record of records) {
+        tx.objectStore(storeName).put(record);
+        tx.objectStore('deleted').delete([storeName, record.id]);
+      }
+      return records;
+    });
+  }
+
+  // ---------- backup (D10) ----------
+  const backupStores = ['foods', 'meals', 'entries', 'targets', 'measurements', 'settings', 'deleted'];
+  // What this browser has, as mergePlan takes it: the keys of each store, the tombstones, and which settings are set.
+  async function keysHere(tx) {
+    const keys = name => ask(tx.objectStore(name).getAllKeys());
+    const [foods, meals, entries, targets, measurements, deleted, profile, goal] = await Promise.all([
+      keys('foods'), keys('meals'), keys('entries'), keys('targets'), keys('measurements'), ask(tx.objectStore('deleted').getAll()),
+      ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal'))]);
+    return { foods, meals, entries, targets, measurements, deleted, settings: { profile: profile?.value != null, goal: goal?.value != null } };
+  }
+
   // Records that fail their check are not shown; how many were left out of the latest read is kept, so
   // the page can say so (D31).
-  const skipped = { entries: 0, foods: 0 };
+  const skipped = { entries: 0, foods: 0, meals: 0 };
   const upgraded = (store, list, check) => {
     const good = list.map(D.upgrade).filter(check);
-    skipped[store] = list.length - good.length;
+    if (store) skipped[store] = list.length - good.length;
     return good;
   };
 
@@ -175,14 +215,15 @@
       forget(db);
       try { db?.close(); } catch { /* already closed */ }
     },
-    // How many records the latest read of entries and foods left out because they failed their check.
+    // How many records the latest read of entries, foods and meals left out because they failed their check.
     skipped: () => ({ ...skipped }),
     // The schema steps, for tools/test-nutrition.cjs (it runs them on a stand-in database).
     upgradeSchema: upgrade,
     // Called when another tab opens a newer version of the database.
     onUpdate: listener => updateListeners.push(listener),
 
-    entriesForDay: day => run(['entries'], 'readonly', async tx => upgraded('entries', await ask(tx.objectStore('entries').index('day').getAll(day)), D.checkEntry)),
+    // count: false for a side read (Copy yesterday's day before), so it does not replace the shown day's count.
+    entriesForDay: (day, { count = true } = {}) => run(['entries'], 'readonly', async tx => upgraded(count ? 'entries' : null, await ask(tx.objectStore('entries').index('day').getAll(day)), D.checkEntry)),
     // The latest day with entries, or null.
     latestEntryDay: () => run(['entries'], 'readonly', tx => new Promise((resolve, reject) => {
       const request = tx.objectStore('entries').index('day').openCursor(null, 'prev');
@@ -210,6 +251,40 @@
       request.onsuccess = () => resolve(request.result ? request.result.value : null);
       request.onerror = () => reject(request.error);
     })),
+
+    // Logs several entries together (a meal, a copied slot); with a meal, its use is counted in the same transaction.
+    addEntries: (entries, meal = null) => run(meal ? ['entries', 'meals'] : ['entries'], 'readwrite', tx => {
+      for (const entry of entries) tx.objectStore('entries').put(entry);
+      if (meal) tx.objectStore('meals').put(meal);
+      return entries;
+    }),
+    deleteEntries: ids => removeMany('entries', ids),
+    restoreEntries: records => restoreMany('entries', records),
+
+    allMeals: () => run(['meals'], 'readonly', async tx => upgraded('meals', await ask(tx.objectStore('meals').getAll()), D.checkMeal)),
+    putMeal: meal => run(['meals'], 'readwrite', tx => { tx.objectStore('meals').put(meal); return meal; }),
+    deleteMeal: id => remove('meals', id),
+    restoreMeal: record => restore('meals', record),
+
+    // The nutrition part of a backup, read in one transaction. Photos are not in it (2d).
+    exportNutrition: () => run(backupStores, 'readonly', async tx => {
+      const all = name => ask(tx.objectStore(name).getAll());
+      const [foods, meals, entries, targets, measurements, deleted, profile, goal] = await Promise.all([
+        all('foods'), all('meals'), all('entries'), all('targets'), all('measurements'), all('deleted'),
+        ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal'))]);
+      return { foods, meals, entries, targets, measurements, settings: { profile: profile?.value ?? null, goal: goal?.value ?? null }, deleted };
+    }),
+    // What restoring a file's nutrition part (readNutrition's data) would add, without changing anything.
+    previewNutrition: file => run(backupStores, 'readonly', async tx => D.mergePlan(await keysHere(tx), file).counts),
+    // Restores it: the plan is worked out and applied in one transaction, all or nothing (D10). Gives the plan's counts.
+    restoreNutrition: file => run(backupStores, 'readwrite', async tx => {
+      const plan = D.mergePlan(await keysHere(tx), file);
+      for (const store of ['foods', 'meals', 'entries', 'targets', 'measurements']) for (const record of plan[store]) tx.objectStore(store).put(record);
+      for (const stone of plan.deleted) tx.objectStore('deleted').put(stone);
+      for (const [key, value] of Object.entries(plan.settings)) tx.objectStore('settings').put({ key, value });
+      if (plan.deleted.length) await pruneTombstones(tx);
+      return plan.counts;
+    }),
 
     readSetting: key => run(['settings'], 'readonly', async tx => (await ask(tx.objectStore('settings').get(key)))?.value ?? null),
     saveSetting: (key, value) => run(['settings'], 'readwrite', tx => { tx.objectStore('settings').put({ key, value }); return value; }),

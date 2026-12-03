@@ -340,7 +340,8 @@ window.workoutStorage = (() => {
   // ---------- backup ----------
   // A backup holds your finished workouts, your program, your answers, your unit and your weigh-ins. It never holds an
   // unfinished workout, and it will never hold a coach key. Restoring merges: nothing in this browser is deleted.
-  const BACKUP = { app: 'workout-optimizer', kind: 'backup', version: 1 };
+  // Version 2 (2026-12-03) adds a nutrition part, which home-data.js joins to the file and this file only passes through.
+  const BACKUP = { app: 'workout-optimizer', kind: 'backup', version: 2 };
   const MAX_BACKUP = 25 * 1024 * 1024;
 
   function exportAll(now = new Date()) {
@@ -485,8 +486,11 @@ window.workoutStorage = (() => {
     const program = data.program && typeof data.program === 'object' && !Array.isArray(data.program) ? data.program : null;
     const answers = data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers) ? data.answers : null;
     const deleted = Array.isArray(data.deleted) ? [...new Set(data.deleted.filter(isId))].slice(-MAX_DELETED) : [];
-    const backup = { workouts: [...unique.values()], program, answers, unit: ['lb', 'kg'].includes(data.unit) ? data.unit : null, bodyweight: [...weighIns.values()], deleted };
-    if (!backup.workouts.length && !program && !backup.bodyweight.length && !deleted.length) return { ok: false, error: 'The backup has nothing in it to restore.' };
+    // The food log's part is passed through untouched; nutrition-data.js reads it (readNutrition).
+    const nutrition = data.nutrition && typeof data.nutrition === 'object' && !Array.isArray(data.nutrition) ? data.nutrition : null;
+    const backup = { workouts: [...unique.values()], program, answers, unit: ['lb', 'kg'].includes(data.unit) ? data.unit : null, bodyweight: [...weighIns.values()], deleted, nutrition };
+    const hasFood = Boolean(nutrition) && Object.values(nutrition).some(part => (Array.isArray(part) ? part.length : part && typeof part === 'object' && Object.values(part).some(Boolean)));
+    if (!backup.workouts.length && !program && !backup.bodyweight.length && !deleted.length && !hasFood) return { ok: false, error: 'The backup has nothing in it to restore.' };
     let here = [];
     try { here = readAll(); } catch { /* treated as none */ }
     const ids = new Set([...here.map(workout => workout?.id), draftId()]);

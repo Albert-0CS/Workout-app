@@ -44,7 +44,7 @@ const test = async (name, run) => { await run(); passed.push(name); };
     const file = JSON.stringify(first.storage.exportAll(new Date('2026-11-28T10:00:00Z')));
     const exported = JSON.parse(file);
     assert.equal(exported.app, 'workout-optimizer');
-    assert.equal(exported.version, 1);
+    assert.equal(exported.version, 2, 'version 2 since the food log joined the backup (2026-12-03)');
     assert.equal(exported.exportedAt, '2026-11-28T10:00:00.000Z');
 
     const wiped = browser();
@@ -127,7 +127,7 @@ const test = async (name, run) => { await run(); passed.push(name); };
     assert.match(reason(''), /empty/);
     assert.match(reason('{not json'), /isn't a backup/);
     assert.match(reason(JSON.stringify({ app: 'something-else', kind: 'backup', version: 1 })), /isn't a backup/);
-    assert.match(reason(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [workout('a', '2026-11-20')] })), /newer version/);
+    assert.match(reason(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 3, workouts: [workout('a', '2026-11-20')] })), /newer version/);
     assert.match(reason(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [] })), /nothing in it/);
     const junk = [{ id: 'bad-date', date: '2026-02-30', exercises: [] }, { date: '2026-11-20', exercises: [] }, workout('no-sets', '2026-11-20', [set('x', 8)]),
       { id: 'bad-exercise', date: '2026-11-20', exercises: [{ exerciseId: 'Not An Id', sets: [set(100, 5)] }] }, workout('good', '2026-11-20'), workout('good', '2026-11-21')];
@@ -558,6 +558,34 @@ const test = async (name, run) => { await run(); passed.push(name); };
     assert.equal(await browser({}, { storage: { persisted: async () => true } }).storage.keepState(), 'kept');
     assert.equal(await browser({}, { storage: { persisted: async () => false } }).storage.keepState(), 'may-clear');
     assert.equal(await browser({}, { storage: { persisted: async () => { throw new Error('x'); } } }).storage.keepState(), 'unknown');
+  });
+
+  await test('version 2: the nutrition part is passed through, a food-only file is accepted, a version 1 file reads as before', () => {
+    const { storage } = browser();
+    const nutrition = { foods: [], meals: [], entries: [{ id: 'e1', v: 1, day: '2026-12-01', slot: 'lunch', kind: 'quick', name: 'Soup', kcal: 200, protein: 5, carbs: 30, fat: 4 }],
+      targets: [], measurements: [], settings: { profile: null, goal: null }, deleted: [] };
+    // Passed through untouched: workout-storage.js never reads inside it (nutrition-data.js does).
+    let read = storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [workout('a', '2026-11-20')], nutrition }));
+    assert.equal(read.ok, true);
+    assert.deepEqual(p(read.backup.nutrition), nutrition);
+    // A file with only food data is not "nothing to restore".
+    read = storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [], nutrition }));
+    assert.deepEqual([read.ok, read.summary.workouts, read.summary.newWorkouts], [true, 0, 0]);
+    // Settings alone count as food data too; an empty nutrition part does not.
+    assert.equal(storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, nutrition: { settings: { profile: { sex: 'male' }, goal: null } } })).ok, true);
+    for (const empty of [{}, { foods: [], entries: [], settings: { profile: null, goal: null }, deleted: [] }, [], 'food', null]) {
+      const out = storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [], nutrition: empty }));
+      assert.deepEqual([out.ok, out.error], [false, 'The backup has nothing in it to restore.'], JSON.stringify(empty));
+    }
+    // A list or a string where the part should be is not passed through.
+    assert.equal(storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [workout('a', '2026-11-20')], nutrition: [1] })).backup.nutrition, null);
+    // A version 1 file (before the food log) reads exactly as before, with no nutrition part.
+    read = storage.readBackup(JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 1, workouts: [workout('a', '2026-11-20')] }));
+    assert.deepEqual([read.ok, read.backup.nutrition, read.summary.workouts], [true, null, 1]);
+    // exportAll is unchanged and synchronous: no nutrition key (home-data.js adds it from the food log).
+    const exported = storage.exportAll(new Date('2026-12-03T10:00:00Z'));
+    assert.equal(typeof exported.then, 'undefined', 'not a promise');
+    assert.equal('nutrition' in exported, false);
   });
 
   await test('the backup file name carries the date', () => {
