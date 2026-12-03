@@ -168,7 +168,8 @@
   filter: grayscale(1);
 }
 
-.rotation-muscle-overlay {
+.rotation-muscle-overlay,
+.rotation-muscle-lift {
   position: absolute;
   color: var(--cyan);
   background: radial-gradient(ellipse at center, currentColor 35%, transparent 72%);
@@ -179,6 +180,17 @@
 }
 
 .rotation-muscle-overlay[data-role="Primary"] { color: var(--amber); }
+
+/* `color` keeps the skin's own shading but leaves paint on the near-black shorts a dull brown or navy.
+   The lift, drawn just after its overlay, lightens each channel only where it is darker than a deep,
+   fully saturated tone of the same hue (amber 34 deg, cyan 196 deg, the hues of --amber and --cyan).
+   So the shorts read as amber or cyan, while lit skin, already brighter in every channel, is unchanged. */
+.rotation-muscle-lift {
+  color: #0080af;
+  mix-blend-mode: lighten;
+}
+
+.rotation-muscle-lift[data-role="Primary"] { color: #b36500; }
 
 .profile-layout .rotation-frame .muscle-tooltip {
   inset: var(--tip-y) auto auto 50%;
