@@ -151,6 +151,56 @@
     renderWeek();
   }
 
+  // ---------- stats for one split (Phase 4, 2026-12-03) ----------
+  // "Show": all workouts, or one program's. The chosen program's stats lead the page, and the week and the list below
+  // count only its workouts. ?program=<id> opens on it (Home's Recent stats link here).
+  let scope = new URLSearchParams(location.search).get('program') || 'all';
+  const longDate = iso => parseDate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+
+  // Returns the workouts the page shows.
+  function renderScope(workouts) {
+    let current = null;
+    try { current = workoutStorage.readProgram(); } catch { /* names fall back */ }
+    const programs = W ? W.programsIn(workouts, current) : [];
+    const box = $('[data-scope]');
+    box.hidden = !programs.length;
+    const chosen = programs.find(entry => entry.id === scope) ?? null;
+    if (!chosen) scope = 'all';
+    // Two programs with one name are told apart by their first workout's date, as on Home.
+    const label = entry => programs.filter(other => other.name === entry.name).length === 1 ? entry.name : `${entry.name}, from ${longDate(entry.first)}`;
+    $('[data-history-scope]').replaceChildren(el('option', { value: 'all' }, 'All workouts'),
+      ...programs.map(entry => el('option', { value: entry.id }, label(entry))));
+    $('[data-history-scope]').value = scope;
+    const stats = $('[data-scope-stats]');
+    stats.hidden = !chosen;
+    if (!chosen) { stats.replaceChildren(); return workouts; }
+    const shown = workouts.filter(workout => workout.programId === chosen.id && workout.programDayId);
+    const sum = W.totals(shown);
+    let bests = 0;
+    try { bests = window.workoutRecords.personalBests(shown).length; } catch { /* left at 0 */ }
+    const stat = (name, value, unit) => el('div', { class: 'scope-stat' }, el('dt', {}, name), el('dd', {}, value, unit ? el('small', {}, ' ' + unit) : null));
+    stats.replaceChildren(
+      el('p', { class: 'scope-line' }, `${label(chosen)} · ${countLabel(chosen.count, 'workout')} since ${longDate(chosen.first)}` + (chosen.skipped ? ` · ${chosen.skipped} skipped` : '')),
+      el('dl', { class: 'scope-grid' },
+        stat('Workouts', number.format(sum.workouts)),
+        stat('Weeks trained', number.format(sum.weeks)),
+        stat('Working sets', number.format(sum.sets)),
+        stat('Reps', number.format(sum.reps)),
+        stat('Weight lifted', number.format(sum.volume), 'lb'),
+        stat('Personal bests', number.format(bests))));
+    return shown;
+  }
+  $('[data-history-scope]').addEventListener('change', event => {
+    scope = event.target.value;
+    week.start = null; // the chosen program's weeks
+    const url = new URL(location.href);
+    if (scope === 'all') url.searchParams.delete('program'); else url.searchParams.set('program', scope);
+    history.replaceState(null, '', url);
+    render();
+    $('[data-history-scope]').focus();
+  });
+
   function render() {
     let saved;
     try {
@@ -161,13 +211,15 @@
       $('[data-week]').hidden = true;
       return;
     }
-    const workouts = [...saved].sort(newestFirst);
+    const everything = [...saved].sort(newestFirst);
+    const workouts = everything.length ? renderScope(everything) : everything;
     const lead = $('[data-history-lead]');
     if (!workouts.length) {
       lead.replaceChildren('No workouts yet. Each workout you finish shows up here, newest first. ',
         el('a', { href: 'workout.html?quick=1' }, 'Start a workout'));
       $('[data-all-workouts]').hidden = true;
       $('[data-week]').hidden = true;
+      $('[data-scope]').hidden = true;
       $('[data-workout-list]').replaceChildren();
       return;
     }

@@ -224,3 +224,5 @@
 @media (max-width: 359px) {
   .home-food-macro-nums small { display: block; }
 }
+/* History (history.html): its own line under the summary link. */
+.home .last-workout-all { display: flex; width: fit-content; }

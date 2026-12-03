@@ -171,24 +171,11 @@
 
   // The programs that saved workouts belong to, for "stats for each split" (asked for 2026-11-26).
   // Each is { id, name, count, first }. A workout saved before names were kept takes the name of the program in use.
+  // The naming lives in weekly-sets.js (programsIn), shared with the History page since 2026-12-03.
   function programsIn(workouts) {
-    const found = new Map();
     let current = null;
-    try { current = workoutStorage.readProgram(); } catch { /* the names fall back below */ }
-    for (const workout of workouts) {
-      if (typeof workout.programId !== 'string' || !workout.programDayId) continue;
-      const entry = found.get(workout.programId) ?? { id: workout.programId, name: null, count: 0, first: workout.date, skipped: 0 };
-      entry.count++;
-      if (workout.date < entry.first) entry.first = workout.date;
-      if (typeof workout.programName === 'string' && workout.programName) entry.name = workout.programName;
-      found.set(workout.programId, entry);
-    }
-    for (const entry of found.values()) {
-      const inUse = current?.id === entry.id;
-      entry.name ??= inUse && typeof current.name === 'string' ? current.name : 'An earlier program';
-      if (inUse && Array.isArray(current.skipped)) entry.skipped = current.skipped.length;
-    }
-    return [...found.values()];
+    try { current = workoutStorage.readProgram(); } catch { /* the names fall back */ }
+    return window.weeklySets.programsIn(workouts, current);
   }
 
   function renderStats(workouts, periodKey) {
@@ -236,6 +223,9 @@
       select.value = state.scope;
       select.addEventListener('change', () => { state.scope = select.value; state.bucket = null; renderStats(state.workouts, state.period); $('[data-stats-scope]')?.focus(); });
       children.unshift(el('label', { class: 'stats-scope' }, el('span', {}, 'Stats for'), select));
+      // The full view of one split's stats is on the History page (2026-12-03).
+      children.push(el('a', { class: 'history-link', href: 'history.html' + (chosen ? '?program=' + encodeURIComponent(chosen.id) : '') + '#history-scope' },
+        chosen ? 'All stats for this program →' : 'Stats for each program →'));
       if (chosen) {
         children.splice(1, 0, el('p', { class: 'stats-period' }, `${chosen.name} · ${countLabel(chosen.count, 'workout')} since ${fmt(parseDate(chosen.first), { month: 'short', day: 'numeric', year: 'numeric' })}` +
           (chosen.skipped ? ` · ${chosen.skipped} skipped` : '')));

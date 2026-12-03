@@ -38,6 +38,12 @@
     <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
     <noscript><p class="history-page-lead">The history needs JavaScript.</p></noscript>
 
+    <!-- Stats for one split (Phase 4): pick a program and the whole page counts only its workouts. -->
+    <section class="history-scope" id="history-scope" aria-label="Stats for one program" data-scope hidden>
+      <label class="history-scope-pick"><span>Show</span><select data-history-scope></select></label>
+      <div class="scope-stats" data-scope-stats hidden></div>
+    </section>
+
     <!-- Weekly sets per muscle (weekly-sets.js). The week buttons step one week at a time, Monday to Sunday. -->
     <section class="history-page-section" aria-labelledby="week-title" data-week hidden>
       <h2 id="week-title">Sets per muscle</h2>

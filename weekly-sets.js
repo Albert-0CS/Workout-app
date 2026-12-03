@@ -90,7 +90,49 @@
       .map(name => [name, muscle.role === 'primary' ? 'Primary' : 'Secondary']));
   }
 
-  const api = { settings, weekStart, addDays, muscleTags, weekSets, shown, monthWeeks, figureRegions, figureMuscles };
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  // ---------- stats for one split (Home's "Stats for", and the History page's full view) ----------
+  // The programs that saved workouts belong to: [{ id, name, count, first, skipped }], in the order first met.
+  // current: the program in use (workoutStorage.readProgram()), which names a program saved before names were kept
+  // and gives its skips. Moved here from home.js on 2026-12-03 so Home and History name programs the same way.
+  function programsIn(workouts, current = null) {
+    const found = new Map();
+    for (const workout of workouts ?? []) {
+      if (typeof workout?.programId !== 'string' || !workout.programDayId) continue;
+      const entry = found.get(workout.programId) ?? { id: workout.programId, name: null, count: 0, first: workout.date, skipped: 0 };
+      entry.count++;
+      if (workout.date < entry.first) entry.first = workout.date;
+      if (typeof workout.programName === 'string' && workout.programName) entry.name = workout.programName;
+      found.set(workout.programId, entry);
+    }
+    for (const entry of found.values()) {
+      const inUse = current?.id === entry.id;
+      entry.name ??= inUse && typeof current.name === 'string' ? current.name : 'An earlier program';
+      if (inUse && Array.isArray(current.skipped)) entry.skipped = current.skipped.length;
+    }
+    return [...found.values()];
+  }
+
+  // Totals for a list of workouts: { workouts, sets, reps, volume (lb), weeks (Monday weeks with a workout) }.
+  // Warm-ups are left out, as everywhere in the stats.
+  function totals(workouts) {
+    let sets = 0;
+    let reps = 0;
+    let volume = 0;
+    const weeks = new Set();
+    for (const workout of workouts ?? []) {
+      weeks.add(weekStart(workout.date));
+      for (const exercise of workout.exercises ?? []) {
+        for (const set of exercise?.sets ?? []) {
+          if (!set || set.warmup === true) continue;
+          sets++;
+          reps += Number(set.reps) || 0;
+          volume += (set.unit === 'kg' ? set.weight * 2.20462 : set.weight) * (Number(set.reps) || 0);
+        }
+      }
+    }
+    return { workouts: (workouts ?? []).length, sets, reps, volume, weeks: weeks.size };
+  }
+
+  const api = { settings, weekStart, addDays, muscleTags, weekSets, shown, monthWeeks, figureRegions, figureMuscles, programsIn, totals };  if (typeof module === 'object' && module.exports) module.exports = api;
   else root.weeklySets = api;
 })(typeof window === 'object' ? window : globalThis);

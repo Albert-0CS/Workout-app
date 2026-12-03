@@ -205,10 +205,29 @@ test('every library muscle group has a region on the rotating figure', () => {
     [['Traps', 'Primary'], ['Rhomboids', 'Primary'], ['Glutes', 'Secondary']]);
 });
 
+test('stats for one split: programs named as on Home, totals without warm-ups', () => {
+  const ws = [
+    workout('2026-11-02', [ex('bench', [set(100, 5, { warmup: true }), set(135, 8)])], { programId: 'p1', programDayId: 'a', programName: 'Upper / lower' }),
+    workout('2026-11-08', [ex('bench', [kg(50, 5)])], { programId: 'p1', programDayId: 'b' }), // Sunday: same week
+    workout('2026-11-10', [ex('rdl', [set(185, 8)])], { programId: 'p2', programDayId: 'c' }),
+    workout('2026-11-11', [ex('rdl', [set(185, 8)])]),
+    workout('2026-11-12', [ex('rdl', [set(185, 8)])], { programId: 'p3' }), // no day: not a program workout
+  ];
+  assert.deepEqual(W.programsIn(ws, { id: 'p2', name: 'Full body', skipped: ['x', 'y'] }), [
+    { id: 'p1', name: 'Upper / lower', count: 2, first: '2026-11-02', skipped: 0 },
+    { id: 'p2', name: 'Full body', count: 1, first: '2026-11-10', skipped: 2 },
+  ]);
+  assert.equal(W.programsIn(ws)[1].name, 'An earlier program');
+  const sum = W.totals(ws.slice(0, 2));
+  assert.deepEqual({ ...sum, volume: Math.round(sum.volume) }, { workouts: 2, sets: 2, reps: 13, volume: Math.round(135 * 8 + 50 * 2.20462 * 5), weeks: 1 });
+  assert.equal(W.totals(ws.slice(0, 3)).weeks, 2);
+  assert.match(fs.readFileSync(path.join(root, 'home.js'), 'utf8'), /weeklySets\.programsIn\(/);
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const [name, run] of tests) {
   try { run(); } catch (error) { failed++; console.error(`FAIL: ${name}\n  ${error.message}`); }
 }
 if (failed) { console.error(`${failed} of ${tests.length} history tests failed.`); process.exitCode = 1; }
-else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months).`);
+else console.log(`PASS: ${tests.length} history tests (personal bests, weekly sets, calendar months, stats for one split).`);
