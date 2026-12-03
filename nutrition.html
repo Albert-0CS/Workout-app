@@ -10,6 +10,9 @@
   <link rel="stylesheet" href="nutrition.css">
   <script src="nutrition-data.js" defer></script>
   <script src="nutrition-storage.js" defer></script>
+  <!-- Read only (2c): the program calendar for the training-day chip, the weight unit and the latest weigh-in. -->
+  <script src="program.js" defer></script>
+  <script src="workout-storage.js" defer></script>
   <script src="nutrition.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
@@ -46,8 +49,10 @@
       </nav>
       <input class="date-input" type="date" data-date-input tabindex="-1" aria-hidden="true">
       <div class="under-date" data-under-date></div>
+      <p class="day-chip" data-chip hidden></p>
 
       <section class="summary" aria-label="This day's totals" data-summary></section>
+      <div data-recheck></div>
       <div class="slots" data-slots></div>
       <p class="note skipped-note" data-skipped hidden></p>
     </div>

@@ -213,8 +213,10 @@
 .home-food-macro p { margin: 0; }
 .home-food-macro-name { display: flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 500; }
 .home-food-macro-name::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--food-bar); }
-.home-food-macro-nums { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.home-food-macro-nums small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+/* One line, at a fixed line height: a long line ("1,234.5 / 2,500 g") gets smaller text from home-nutrition.js, never
+   a second line, so the card keeps one height (review 2026-12-03). */
+.home-food-macro-nums { overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-food-macro-nums small { color: var(--muted); font-size: .8em; font-weight: 400; line-height: 1; }
 [data-food-macro="protein"] { --food-bar: var(--protein); }
 [data-food-macro="carbs"] { --food-bar: var(--carbs); }
 [data-food-macro="fat"] { --food-bar: var(--fat); }
@@ -222,5 +224,5 @@
 /* Below 360 px "139.6 / 274 g" no longer fits a third of the card, so each macro is laid out on two lines in every
    state (the number, then its unit or "/ target g"): the card stays one height before and after the read. */
 @media (max-width: 359px) {
-  .home-food-macro-nums small { display: block; }
+  .home-food-macro-nums small { display: block; line-height: 1.0875rem; }
 }

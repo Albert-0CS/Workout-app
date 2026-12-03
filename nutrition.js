@@ -1,5 +1,8 @@
-// The Food tab: the day screen, the add sheet, the amount step, quick add, My foods, saved meals and Copy yesterday.
-// Spec: "Nutrition - Day Log" and "Nutrition - Food Entry" in the vault one level up.
+// The Food tab: the day screen, the add sheet, the amount step, quick add, My foods, saved meals, Copy yesterday,
+// and (2c) calorie and macro targets: the setup, the result, typing your own, About your targets, the training-day
+// chip and the 2 kg prompt.
+// Spec: "Nutrition - Day Log", "Nutrition - Food Entry" and "Nutrition - Targets" in the vault one level up.
+// workout-storage.js and program.js are only read here (the unit, weigh-ins, the program calendar).
 // Every name, brand and typed text is put on screen with textContent, never parsed as markup (D31).
 (() => {
   'use strict';
@@ -31,7 +34,9 @@
 
   // ---------- state ----------
   // yesterday: the day before the shown day's entries, for Copy yesterday.
-  const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null };
+  // target: the shown day's targets; todayTarget: today's (the menu, the 2 kg prompt and the setup start from them);
+  // profile: your setup answers (settings.profile).
+  const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null, todayTarget: null, profile: null };
   const day = $('[data-day]');
   const dock = $('[data-dock]');
   const message = $('[data-message]');
@@ -104,10 +109,11 @@
     const shown = state.shown;
     renderDate();
     try {
-      const [entries, latest, target, foods, meals, yesterday] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
-        S.allMeals(), S.entriesForDay(D.addDays(shown, -1), { count: false })]);
+      const [entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
+        S.allMeals(), S.entriesForDay(D.addDays(shown, -1), { count: false }), S.targetFor(state.today, { count: false }), S.readSetting('profile'),
+        S.targetsOffOn(state.today), S.readSetting('recheckNotNow')]);
       if (ticket !== loadCount) return;
-      Object.assign(state, { entries, latest, target, foods, meals, yesterday, loaded: shown });
+      Object.assign(state, { entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, loaded: shown });
       render();
       // Records that failed their check are left out (D31); say so quietly rather than lose them silently.
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
@@ -185,14 +191,94 @@
       kcal.progress ? h('p', { class: `kcal-left${kcal.progress.isOver ? ' is-over' : ''}`, text: kcal.rest, 'aria-hidden': 'true' }) : null,
       kcal.progress ? bar(kcal.progress, 'bar-kcal') : null);
     let note = null;
-    // No targets yet (they arrive with the setup in step 2c): plain totals, no bars and no "left".
+    // No targets for this day: plain totals, no bars and no "left".
     if (summary.empty) {
       note = state.shown === state.today ? 'Nothing logged yet today. Tap Add food after you eat, and it adds up here.' : 'Nothing logged on this day.';
     } else if (!summary.hasTarget) {
-      note = 'Totals for the day. Calorie and macro targets are not set up yet.';
+      note = state.todayTarget ? 'Totals for the day. No targets were set for this day.'
+        : state.targetsOff ? 'Totals for the day. Your targets are turned off.' : 'Totals for the day. Calorie and macro targets are not set up yet.';
     }
+    // With no targets today, Set your targets opens the setup; About your targets is always there (Day Log note).
+    const links = h('div', { class: 'target-links' },
+      !state.todayTarget ? h('button', { class: 'button', type: 'button', text: 'Set your targets', 'data-set-targets': true, onclick: () => { begin(); showTargetSetup(); } }) : null,
+      h('button', { class: 'button button-link', type: 'button', text: 'About your targets', 'data-about-targets': true, onclick: () => { begin(); showTargetsAbout(); } }));
     put($('[data-summary]'), top, h('div', { class: 'macros' }, summary.macros.map(macroBlock)),
-      note ? h('p', { class: 'summary-note', text: note }) : null);
+      note ? h('p', { class: 'summary-note', text: note }) : null, links);
+  }
+
+  // ---------- the training-day chip (D24) ----------
+  // From your program, read only: "Training day: Upper A" or "Rest day" on a dated schedule; on your own schedule only
+  // a day with a workout logged ("Trained today: Push"). Hidden with no program, before it starts, or if anything
+  // cannot be read. Information only: there is no training-day target.
+  function chipText(day) {
+    const WS = window.workoutStorage;
+    const P = window.workoutProgram;
+    if (!WS || !P) return null;
+    try {
+      const program = WS.readProgram();
+      if (!program) return null;
+      const workouts = WS.readWorkouts();
+      if (program.schedule === 'flexible') {
+        const done = workouts.filter(workout => workout.date === day);
+        if (!done.length) return null;
+        const name = done[0].name || program.days?.find(programDay => programDay.id === done[0].programDayId)?.name || 'Workout';
+        return `${day === state.today ? 'Trained today' : 'Trained'}: ${name}`;
+      }
+      if (typeof program.startDate !== 'string' || day < program.startDate) return null;
+      const [entry] = P.calendar({ program, workouts, from: day, to: day, today: state.today }) ?? [];
+      if (!entry) return null;
+      // What happened on the day, not only the plan (review 2026-12-03): a workout logged on a rest day says so, and
+      // "done" needs this day's own workout for the slot (a missed one done later is done, but not on this day).
+      const logged = workouts.filter(workout => workout.date === day);
+      const trained = logged.length ? (logged[0].name || program.days?.find(programDay => programDay.id === logged[0].programDayId)?.name || 'Workout') : null;
+      if (entry.status === 'rest') return trained ? `Rest day, trained: ${trained}` : 'Rest day';
+      if (entry.status === 'skipped') return trained ? `Rest day: ${entry.name} skipped, trained: ${trained}` : `Rest day: ${entry.name} skipped`;
+      if (logged.some(workout => workout.programDayId === entry.dayId && workout.programDate === day)) return `Training day: ${entry.name}, done`;
+      return trained ? `Training day: ${entry.name}, trained: ${trained}` : `Training day: ${entry.name}`;
+    } catch {
+      return null;
+    }
+  }
+  function renderChip() {
+    const chip = $('[data-chip]');
+    const text = chipText(state.shown);
+    chip.hidden = !text;
+    chip.textContent = text ?? '';
+  }
+
+  // ---------- the 2 kg prompt ----------
+  // When the latest weigh-in since today's targets were set is more than 2 kg (4.4 lb) from the weight they were
+  // worked out from, a gentle offer to work them out again. It never changes the targets by itself. From 2d it
+  // compares the weight trend instead.
+  const unitNow = () => { try { return window.workoutStorage?.readUnit() === 'kg' ? 'kg' : 'lb'; } catch { return 'lb'; } };
+  const weighIns = () => { try { return window.workoutStorage?.readBodyweight() ?? []; } catch { return []; } };
+  // Also when Lose is in force and your saved body fat is under the line for your sex (D49). Not now hides it until a
+  // weigh-in on another date, or another body fat (remembered in settings, recheckNotNow, which is never in a backup).
+  function renderRecheck() {
+    const box = $('[data-recheck]');
+    const check = state.shown === state.today ? D.recheck(state.todayTarget, weighIns(), state.profile) : null;
+    if (!check || check.date === state.notNow) { put(box); return; }
+    const unit = unitNow();
+    const text = check.kind === 'lowFat'
+      ? `Your saved body fat is ${check.bodyFat} %, under ${check.line} %. Losing weight isn't offered at this body fat. You can hold or gain. Work your targets out again?`
+      : `Your latest weigh-in is ${D.weekly(check.kg, unit)} ${check.kg > 0 ? 'up' : 'down'} from when you set your targets. Work them out again with your new weight?`;
+    const notNow = async () => {
+      try {
+        await S.saveSetting('recheckNotNow', check.date);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      state.notNow = check.date;
+      renderRecheck();
+      $('[data-about-targets]')?.focus();
+    };
+    put(box, h('div', { class: 'recheck', 'data-recheck-prompt': check.kind, role: 'region', 'aria-label': 'Your targets' },
+      h('p', { text }),
+      h('div', { class: 'recheck-actions' },
+        h('button', { class: 'button', type: 'button', text: 'Work it out again', 'data-recheck-go': true, onclick: () => { begin(); showTargetSetup(); } }),
+        h('button', { class: 'button button-link', type: 'button', text: 'Not now', 'data-recheck-later': true, onclick: notNow }))));
   }
 
   function entryRow(entry) {
@@ -286,7 +372,9 @@
     dock.hidden = false;
     menuButton.hidden = false;
     renderDate();
+    renderChip();
     renderSummary();
+    renderRecheck();
     renderSlots();
   }
 
@@ -342,9 +430,21 @@
 
   // Opens the sheet on a new view. When the sheet was already open, focus moves to the new heading,
   // so it never drops to the page behind (the first opening focuses Done, so the keyboard stays shut).
+  // The sticky action row can grow (the caution and the hold message sit in it): the sheet's scroll padding follows its
+  // real height, and a focused field the row would now cover is brought back above it (M1, second review).
+  const rowWatch = 'ResizeObserver' in window ? new ResizeObserver(entries => {
+    const row = entries[0]?.target;
+    if (!row?.isConnected) return;
+    sheet.style.scrollPaddingBottom = `${Math.ceil(row.getBoundingClientRect().height) + 16}px`;
+    const active = document.activeElement;
+    if (active?.matches?.('input') && body.contains(active) && active.getBoundingClientRect().bottom > row.getBoundingClientRect().top) active.scrollIntoView({ block: 'nearest' });
+  }) : null;
   function show(...nodes) {
     const wasOpen = sheet.open;
     put(body, nodes);
+    rowWatch?.disconnect();
+    const row = body.querySelector('.sheet-actions');
+    if (row) rowWatch?.observe(row); else sheet.style.scrollPaddingBottom = '';
     body.scrollTop = 0;
     sheet.scrollTop = 0;
     if (!wasOpen) {
@@ -381,8 +481,10 @@
   const action = (text, data, run, extra = '') => h('button', { class: `button ${extra || 'button-primary big'}`, type: 'button', text, [data]: true, 'data-action': true, onclick: () => once(run) });
 
   // The sheet's heading, with Back (to the previous view) or Done.
-  function top(title, back) {
-    const forDay = sheetDay === state.today ? null : `For ${D.dayDate(sheetDay, state.today)}`;
+  // line: a line under the title in place of the day (the targets views always say "From today": they save from
+  // today whatever day is shown).
+  function top(title, back, line = null) {
+    const forDay = line ?? (sheetDay === state.today ? null : `For ${D.dayDate(sheetDay, state.today)}`);
     return h('div', { class: 'sheet-top' },
       h('div', {}, h('h2', { id: 'sheet-title', tabindex: '-1', text: title }), forDay ? h('p', { text: forDay }) : null),
       // Back leaves the view without saving, so what was typed there no longer holds the sheet open.
@@ -907,9 +1009,391 @@
     fill();
   }
 
+  // ---------- targets (2c) ----------
+  // Spec: "Nutrition - Targets". The setup asks a few questions on one screen, the result shows each number with its
+  // reason and lets you change any of them, and Save writes a targets record from today (earlier days keep theirs).
+  // The arithmetic is nutritionData's (calculateTargets, editTargets, readSetup, readTargetNumbers).
+  const T = D.targetSettings;
+  const thisYear = () => new Date().getFullYear();
+  const advice = () => h('div', { class: 'advice', 'data-advice': true },
+    h('p', { class: 'advice-title', text: 'An estimate, not medical advice' }),
+    h('p', { text: 'These targets come from a standard formula and your answers. They are a starting point, not medical or dietary advice, and your real needs may differ. If you are pregnant or breastfeeding, have or have had an eating disorder, or have a medical condition such as diabetes or kidney disease, talk to a doctor or registered dietitian before following a calorie target.' }));
+  const sexNames = { male: 'Male', female: 'Female', unsaid: 'Prefer not to say' };
+  // Under 14 by the strict count (D50): typing your own only.
+  const underAgeText = 'Calculated targets are for ages 14 and up. You can type your own targets.';
+  const goalNames = { lose: 'Lose', hold: 'Hold', gain: 'Gain' };
+  const fmtPercent = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+  // Where the setup starts: your earlier answers, and the weight from your latest weigh-in (in the app's unit, D6).
+  function setupDraft() {
+    const unit = unitNow();
+    const profile = state.profile && typeof state.profile === 'object' ? state.profile : {};
+    const before = state.todayTarget?.inputs ?? {};
+    const latest = weighIns().at(-1);
+    const draft = { unit, sex: D.sexes.includes(profile.sex) ? profile.sex : null, birthYear: Number.isInteger(profile.birthYear) ? String(profile.birthYear) : '',
+      cm: '', ft: '', inch: '', weight: '', weightFrom: null,
+      // From your saved answers now; from 2d's body-fat log once it exists.
+      bodyFat: typeof profile.bodyFat === 'number' && Number.isFinite(profile.bodyFat) ? String(profile.bodyFat) : '',
+      activity: D.activities.some(a => a.key === profile.activity) ? profile.activity : null,
+      goal: D.goals.includes(before.goal) ? before.goal : 'lose', pace: before.pacePercent > 0 ? before.pacePercent : null };
+    const cm = typeof profile.heightCm === 'number' && profile.heightCm > 0 ? profile.heightCm : null;
+    if (cm && unit === 'kg') draft.cm = String(D.round1(cm));
+    if (cm && unit === 'lb') {
+      const inches = Math.round(cm / T.cmPerInch);
+      draft.ft = String(Math.floor(inches / 12));
+      draft.inch = String(inches % 12);
+    }
+    if (latest) {
+      draft.weight = String(D.round1(latest.unit === unit ? latest.weight : D.weightIn(D.kgFrom(latest.weight, latest.unit), unit)));
+      draft.weightFrom = latest.date;
+    } else if (before.weightKg > 0) draft.weight = String(D.round1(D.weightIn(before.weightKg, unit)));
+    draft.pace ??= draft.goal === 'hold' ? null : T.startPace[draft.goal];
+    return draft;
+  }
+
+  // Typing again in a field (or either height field) takes its message away until the next check.
+  function clearError(input) {
+    const box = input.closest('.target-height') ?? input.closest('.field');
+    box?.querySelectorAll('.field-error').forEach(note => { note.hidden = true; });
+    box?.querySelectorAll('[aria-invalid]').forEach(node => { node.removeAttribute('aria-invalid'); node.removeAttribute('aria-describedby'); });
+  }
+
+  // A labelled choice: buttons with aria-pressed, redrawn in place (so a tap never scrolls the sheet).
+  // options() gives [{ value, name, text?, unavailable? }]. An unavailable one stays focusable and says why elsewhere.
+  function choice({ label, key, options, get, set, error, list = false, after = () => {} }) {
+    const errorNode = h('span', { class: 'field-error', id: `choice-${key}-error`, hidden: !error, text: error || '' });
+    const group = h('div', { class: list ? 'choice-list' : 'choice-row', role: 'group', 'aria-labelledby': `choice-${key}-label`, 'data-choice': key,
+      'aria-describedby': error ? errorNode.id : null, 'aria-invalid': error ? 'true' : null });
+    const draw = () => {
+      const all = options();
+      group.style.setProperty('--count', String(all.length));
+      put(group, all.map(option => h('button', { class: 'button', type: 'button', 'aria-pressed': String(option.value === get()), 'data-value': String(option.value),
+        'aria-disabled': option.unavailable ? 'true' : null,
+        onclick: () => {
+          if (option.unavailable) return;
+          set(option.value);
+          dirty = true;
+          errorNode.hidden = true;
+          group.removeAttribute('aria-invalid');
+          draw();
+          after();
+        } }, h('span', { class: 'choice-name', text: option.name }), option.text ? h('small', { text: option.text }) : null)));
+    };
+    draw();
+    return { node: h('div', { class: 'target-q' }, h('p', { class: 'target-q-label', id: `choice-${key}-label`, text: label }), group, errorNode), draw };
+  }
+
+  function showTargetSetup(draft = setupDraft(), errors = {}) {
+    const unit = draft.unit;
+    const bind = (node, key) => { node.addEventListener('input', () => { draft[key] = node.value; clearError(node); update(); }); return node; };
+    const sex = choice({ label: 'Sex used by the formula', key: 'sex', error: errors.sex, get: () => draft.sex, set: value => { draft.sex = value; },
+      options: () => D.sexes.map(value => ({ value, name: sexNames[value] })) });
+    const born = bind(numberInput(draft.birthYear, 'numeric', { 'data-t': 'birthYear', maxlength: 4 }), 'birthYear');
+    const underAgeNote = h('p', { class: 'note', 'data-under-14': true, hidden: true, text: underAgeText });
+    const heightPart = unit === 'kg'
+      ? field('Height in cm', bind(numberInput(draft.cm, 'decimal', { 'data-t': 'cm' }), 'cm'), errors.height)
+      : h('div', { class: 'target-height' }, h('div', { class: 'grid-2' },
+        field('Height ft', bind(numberInput(draft.ft, 'numeric', { 'data-t': 'ft' }), 'ft'), errors.height),
+        field('in', bind(numberInput(draft.inch, 'decimal', { 'data-t': 'inch' }), 'inch'))));
+    const weightField = field(`Current weight in ${unit}`, bind(numberInput(draft.weight, 'decimal', { 'data-t': 'weight' }), 'weight'), errors.weight);
+    const weightNote = draft.weightFrom ? h('p', { class: 'note', text: `From your weigh-in on ${D.dayDate(draft.weightFrom, state.today)}. Change it if it is not right now.` }) : null;
+    // Body fat (D53): optional. With it, resting energy and protein come from your lean mass.
+    const fatField = field('Body fat % (optional)', bind(numberInput(draft.bodyFat, 'decimal', { 'data-t': 'bodyFat' }), 'bodyFat'), errors.bodyFat);
+    const fatNote = h('p', { class: 'note', text: 'Leave blank if you don\'t know it.' });
+    const activity = choice({ label: 'How active are you?', key: 'activity', list: true, error: errors.activity, get: () => draft.activity, set: value => { draft.activity = value; },
+      options: () => D.activities.map(level => ({ value: level.key, name: level.name, text: level.text })) });
+    const activityNote = h('p', { class: 'note', text: 'Your workouts are already counted in this, so calories burned in training are not added back.' });
+    const lowFatNote = h('p', { class: 'note', 'data-low-fat': true, hidden: true, text: 'Losing weight isn\'t offered at this body fat. You can hold or gain.' });
+    const read = () => D.readSetup(draft, { unit, year: thisYear() });
+    const startPace = goal => T.startPace[goal];
+    const goal = choice({ label: 'Your goal', key: 'goal', error: errors.goal, get: () => (draft.goal === 'lose' && read().lowFat ? null : draft.goal),
+      set: value => { draft.goal = value; draft.pace = value === 'hold' ? null : startPace(value); delete errors.goal; delete errors.pace; },
+      options: () => D.goals.map(value => ({ value, name: goalNames[value], unavailable: value === 'lose' && read().lowFat })),
+      after: () => update() });
+    const paceBox = h('div', { 'data-pace-box': true });
+    const drawPace = () => {
+      if (!draft.goal || draft.goal === 'hold' || (draft.goal === 'lose' && read().lowFat)) { put(paceBox); return; }
+      const weightKg = read().values.weightKg;
+      const pace = choice({ label: `How fast to ${draft.goal}, as a share of your weight a week`, key: 'pace',
+        error: errors.pace, get: () => draft.pace, set: value => { draft.pace = value; delete errors.pace; }, after: () => drawPace(),
+        options: () => T.paces[draft.goal].map(value => ({ value, name: `${fmtPercent(value)} %` })) });
+      const chosen = draft.pace && weightKg ? `${fmtPercent(draft.pace)} % = ${D.paceText(draft.pace, weightKg, unit)}.` : 'The pace in your unit shows once your weight is in.';
+      put(paceBox, pace.node, h('p', { class: 'note', 'data-pace-text': true, text: chosen }));
+    };
+    // As you type: the under-14 note (D50), and Lose struck through under the body-fat line (D54). The pick and pace are
+    // kept, so a half-typed number ("3" on the way to "30") forgets nothing; Work it out refuses Lose under the line
+    // (M3, second review).
+    function update() {
+      const now = read();
+      underAgeNote.hidden = !now.underAge;
+      lowFatNote.hidden = !now.lowFat;
+      goal.draw();
+      drawPace();
+    }
+    const work = async () => {
+      const now = read();
+      if (now.underAge) { dirty = false; showTargetHand({ underAge: true, sex: now.values.sex, back: () => showTargetSetup(draft) }); return; }
+      if (!now.ok) {
+        showTargetSetup(draft, now.errors);
+        // Focus goes to the first thing to fix: a field, or the first button of a choice.
+        const first = body.querySelector('[aria-invalid="true"]');
+        (first?.matches('[data-choice]') ? first.querySelector('button') : first)?.focus();
+        return;
+      }
+      const calc = D.calculateTargets(now.values);
+      showTargetResult({ inputs: now.values, calc, draft });
+    };
+    show(top(state.todayTarget ? 'Change your targets' : 'Set your targets', null, 'From today'),
+      h('p', { class: 'note', text: 'A few questions, and the app works out a daily calorie target and a protein, carbs and fat split. You can change any number after.' }),
+      sex.node,
+      field('Birth year', born, errors.birthYear), underAgeNote,
+      heightPart, weightField, weightNote, fatField, fatNote,
+      activity.node, activityNote,
+      goal.node, lowFatNote, paceBox,
+      h('button', { class: 'button button-link', type: 'button', text: 'Type your own targets instead', 'data-hand-entry': true,
+        onclick: () => { dirty = false; showTargetHand({ sex: draft.sex, back: () => showTargetSetup(draft) }); } }),
+      actions(action('Work it out', 'data-work-out', work)));
+    update();
+  }
+
+  // The four numbers as editable fields. With calc (the worked-out result), editing calories rescales carbs and
+  // editing a macro changes calories to match (Targets note), applied when you leave a field; typed by hand (no calc)
+  // they are free, and must not add up to more than the calories when saved.
+  // M1 (reviews 2026-12-03): the caution under the floor, the carbs-below-0 line and the hold message sit in the sticky
+  // Save row above the button, which stays in sight above the keyboard, as live regions. Save holds for one tap when the
+  // linked rule changed a number during the tap, or did so (or the caution appeared) less than about half a second
+  // before it, so nothing is saved unseen. No pointer event is needed: a screen reader's click holds too.
+  function targetFields({ start, calc, reasons, sex, onChange }) {
+    let current = { ...start };
+    const inputs = {};
+    const notes = {};
+    const names = { kcal: 'Calories', protein: 'Protein g', carbs: 'Carbs g', fat: 'Fat g' };
+    // Live regions stay in the page and are empty when there is nothing to say (CSS hides them then), so a new
+    // message is announced once.
+    const status = data => h('p', { class: 'note is-warning target-status', [data]: true, role: 'status' });
+    const lowered = status('data-lowered');
+    const floorNote = status('data-below-floor');
+    const holdNote = h('p', { class: 'hold-note target-status', 'data-hold': true, role: 'status' });
+    const editedNote = h('p', { class: 'note', 'data-edited': true, hidden: true, text: 'Edited by you. The reasons for protein, carbs and fat are for the worked-out numbers.' });
+    const sumNote = h('p', { class: 'note', 'data-sum': true, hidden: Boolean(calc) });
+    const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+    const typed = () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
+    const floorOf = () => D.floorFor(sex);
+    // M3 (first review): a number the app worked out is an estimate under the floor, not "below what the app would set".
+    const floorText = kcal => (!(kcal > 0) || !D.belowFloor(kcal, sex) ? ''
+      : calc && kcal === calc.kcal ? `This estimate is under ${fmtInt(floorOf())} kcal a day. Please check it with a professional before following it.`
+        : 'This is below what the app would set. Please check it with a professional.');
+    // When the linked rule last changed another number, or the caution last appeared (ms), for the hold.
+    let changedAt = 0;
+    let recentChanged = [];
+    const fill = (values, low = []) => {
+      for (const key of ['kcal', 'protein', 'carbs', 'fat']) if (values[key] !== null && values[key] !== undefined) inputs[key].value = String(values[key]);
+      say(lowered, D.loweredText(low, values) ?? '');
+    };
+    const refresh = () => {
+      const read = D.readTargetNumbers(typed());
+      const caution = floorText(read.values.kcal);
+      if (caution && !floorNote.textContent) changedAt = Date.now();
+      say(floorNote, caution);
+      editedNote.hidden = !calc || ['kcal', 'protein', 'carbs', 'fat'].every(key => read.values[key] === calc[key]);
+      if (!calc) {
+        const fromMacros = D.kcalFromMacros(read.values.protein, read.values.carbs, read.values.fat);
+        sumNote.textContent = fromMacros ? `Protein, carbs and fat come to ${fmtInt(fromMacros)} kcal.` : 'Leave a macro blank for no target on it.';
+      }
+      onChange?.(read, notes);
+    };
+    // A field you left: the linked rule, once (never while typing, so a half-typed number never moves the others).
+    const apply = key => {
+      if (!calc) { refresh(); return; }
+      const read = D.readTargetNumbers(typed());
+      const value = read.values[key];
+      if (read.errors[key] && key !== 'kcal') { refresh(); return; }
+      if (value === null || value === undefined || (key === 'kcal' && !(value > 0))) { refresh(); return; }
+      if (value === current[key]) { refresh(); return; }
+      const next = D.editTargets({ ...current, [key]: value }, key, calc.fatFloor);
+      const others = ['kcal', 'protein', 'carbs', 'fat'].filter(other => other !== key && next[other] !== current[other]);
+      current = { kcal: next.kcal, protein: next.protein, carbs: next.carbs, fat: next.fat };
+      if (others.length) { changedAt = Date.now(); recentChanged = others; }
+      fill(current, next.lowered);
+      refresh();
+    };
+    const rows = ['kcal', 'protein', 'carbs', 'fat'].map(key => {
+      const input = numberInput(start[key] ?? '', 'numeric', { 'data-target': key, placeholder: key === 'kcal' ? '2000' : calc ? '0' : 'none' });
+      inputs[key] = input;
+      input.addEventListener('change', () => apply(key));
+      input.addEventListener('input', () => { clearError(input); say(holdNote, ''); refresh(); });
+      input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } });
+      notes[key] = reasons ? h('p', { class: 'note target-why', 'data-why': key, text: reasons[key] }) : null;
+      return h('div', { class: `target-row${key === 'kcal' ? ' target-row-kcal' : ''}`, 'data-target-row': key }, field(names[key], input), notes[key]);
+    });
+    // Before a save: a field still focused (its change not fired yet, as on an iPhone) is applied first.
+    const settle = () => { for (const key of Object.keys(inputs)) if (D.readTargetNumbers(typed()).values[key] !== current[key]) apply(key); };
+    const heldText = (changed, values) => {
+      const under = D.belowFloor(values.kcal, sex) ? ` ${fmtInt(values.kcal)} kcal is under the ${fmtInt(floorOf())} the app would set.` : '';
+      if (changed.includes('kcal')) return `Calories are now ${fmtInt(values.kcal)} to match.${under} Check them, then tap Save again.`;
+      const words = { protein: 'protein', carbs: 'carbs', fat: 'fat' };
+      const parts = changed.filter(key => key !== 'kcal').map(key => `${words[key]} ${fmtInt(values[key])} g`);
+      if (parts.length) return `Now ${parts.join(', ')}, to match the calories.${under} Check them, then tap Save again.`;
+      return `Check the calories, then tap Save again.${under}`;
+    };
+    const holdWindow = 600;
+    const read = () => {
+      const before = typed();
+      const recent = Date.now() - changedAt < holdWindow;
+      settle();
+      const result = D.readTargetNumbers(typed());
+      const now = typed();
+      const changed = ['kcal', 'protein', 'carbs', 'fat'].filter(key => now[key] !== before[key]);
+      if (result.ok && (changed.length || recent)) {
+        // What changed in this tap, or in the last moment before it (a blur's change event comes just before a click).
+        const shown = changed.length ? changed : recentChanged;
+        changedAt = 0;
+        recentChanged = [];
+        say(holdNote, heldText(shown, result.values));
+        return { ...result, ok: false, held: true };
+      }
+      say(holdNote, '');
+      return result;
+    };
+    const setErrors = errors => {
+      for (const [key, input] of Object.entries(inputs)) {
+        const label = input.closest('.field');
+        const error = label.querySelector('.field-error');
+        error.textContent = errors[key] ?? '';
+        error.hidden = !errors[key];
+        if (errors[key]) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', error.id); } else { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); }
+      }
+      body.querySelector('[data-target][aria-invalid="true"]')?.focus();
+    };
+    if (calc?.lowered?.length) fill(current, calc.lowered);
+    refresh();
+    changedAt = 0;
+    return { nodes: [rows, editedNote, sumNote], statusNodes: [floorNote, lowered, holdNote], notes, read, setErrors };
+  }
+  async function saveTargetRecord(record, profile = null) {
+    try {
+      await S.saveTargets(record, profile);
+    } catch (error) {
+      console.warn(error);
+      saveFailed();
+      return;
+    }
+    dirty = false;
+    sheet.close();
+    await load();
+    // The button that opened the sheet may be gone (Set your targets): focus goes to About your targets.
+    $('[data-about-targets]')?.focus();
+    toast('Targets saved. They count from today.');
+  }
+
+  // The Save row: the caution, the lowered line and the hold message above the button, all kept in sight in the
+  // sticky action row above the keyboard (M1).
+  function saveRow(fields, save) {
+    return actions(fields.statusNodes, action('Save targets', 'data-save-targets', save));
+  }
+
+  // The result: the note first (the Targets note puts it above the result), then each number with its reason.
+  // The pace line and the calories line follow the calories in the field (M2, review 2026-12-03).
+  function showTargetResult({ inputs, calc, draft }) {
+    const unit = draft.unit;
+    const reasons = D.targetReasons(inputs, calc, unit);
+    const paceLine = h('p', { class: 'target-pace', 'data-pace': true, text: reasons.pace });
+    const lowCarbs = h('p', { class: 'note is-warning', 'data-low-carbs': true, hidden: !reasons.lowCarbs, text: reasons.lowCarbs ?? '' });
+    const fields = targetFields({ start: calc, calc, reasons, sex: inputs.sex,
+      onChange: (read, notes) => {
+        // The note's words come from nutritionData (written once); the fat floor is the cause only while fat is on it.
+        const text = D.lowCarbsText(read.values.carbs, calc.fatFloorApplied && read.values.fat === calc.fat);
+        lowCarbs.hidden = !text;
+        if (text && lowCarbs.textContent !== text) lowCarbs.textContent = text;
+        const lines = D.resultLines(inputs, calc, read.values.kcal > 0 ? read.values.kcal : calc.kcal, unit);
+        if (paceLine.textContent !== lines.pace) paceLine.textContent = lines.pace;
+        if (notes.kcal && notes.kcal.textContent !== lines.kcal) notes.kcal.textContent = lines.kcal;
+      } });
+    const save = async () => {
+      const read = fields.read();
+      if (read.held) return;
+      if (!read.ok) { fields.setErrors(read.errors); return; }
+      const record = D.targetRecord({ from: state.today, now: nowIso(), values: read.values, calc, inputs });
+      await saveTargetRecord(record, { sex: inputs.sex, birthYear: inputs.birthYear, heightCm: D.round1(inputs.heightCm), activity: inputs.activity, bodyFat: inputs.bodyFat ?? null });
+    };
+    show(top('Your targets', () => showTargetSetup(draft), 'From today'), advice(),
+      // Under 18 (D52, the owner's direction): one sentence above the numbers, nothing else.
+      reasons.underEighteen ? h('p', { class: 'target-message', 'data-under-18': true, text: reasons.underEighteen }) : null,
+      // Optional 2 (second review): your body fat echoed back, so a mistyped one shows.
+      reasons.bodyFat ? h('p', { class: 'note', 'data-body-fat-line': true, text: reasons.bodyFat }) : null,
+      paceLine,
+      fields.nodes, lowCarbs,
+      h('p', { class: 'note', text: 'Every number can be changed. Changing calories changes carbs; changing protein, carbs or fat changes calories to match.' }),
+      saveRow(fields, save));
+  }
+
+  // Typed by hand: under 14 by the strict count (D50), or by choice. A blank macro is no target on that line.
+  function showTargetHand({ underAge = false, sex = null, back = null } = {}) {
+    // Starts from today's targets when there are some, else blank.
+    const fields = targetFields({ start: state.todayTarget ?? { kcal: null, protein: null, carbs: null, fat: null }, calc: null, reasons: null, sex: sex ?? state.profile?.sex });
+    const save = async () => {
+      const read = fields.read();
+      if (read.held) return;
+      if (!read.ok) { fields.setErrors(read.errors); return; }
+      await saveTargetRecord(D.targetRecord({ from: state.today, now: nowIso(), values: read.values }));
+    };
+    show(top('Type your targets', back, 'From today'),
+      underAge ? h('p', { class: 'target-message', 'data-type-own': true, text: underAgeText }) : null,
+      advice(), fields.nodes,
+      saveRow(fields, save));
+  }
+
+  // About your targets: the note, today's targets and where they came from (as stored, M2 and optional 9), and the
+  // ways to change or stop them.
+  function showTargetsAbout() {
+    const target = state.todayTarget;
+    const unit = unitNow();
+    let detail;
+    if (target) {
+      const line = ['kcal', 'protein', 'carbs', 'fat'].map(key => (target[key] === null || target[key] === undefined ? null
+        : key === 'kcal' ? `${fmtInt(target.kcal)} kcal` : `${fmtGrams(target[key])} g ${key}`)).filter(Boolean).join(' · ');
+      const lines = D.aboutLines(target, unit, thisYear());
+      detail = h('div', { class: 'target-about', 'data-target-about': true },
+        lines?.underEighteen ? h('p', { class: 'target-message', 'data-under-18': true, text: lines.underEighteen }) : null,
+        h('p', { class: 'target-about-line', text: line }),
+        h('p', { class: 'note', text: `In force from ${D.dayDate(target.from, state.today)}. ${!target.inputs ? 'You typed these yourself.' : target.edited ? 'Worked out from your answers, then edited by you.' : 'Worked out from your answers.'}` }),
+        lines?.bodyFat ? h('p', { class: 'note', 'data-body-fat-line': true, text: lines.bodyFat }) : null,
+        lines ? [h('p', { class: 'note', 'data-about-kcal': true, text: lines.kcal }), h('p', { class: 'note', 'data-about-pace': true, text: lines.pace })] : null);
+    } else {
+      detail = h('p', { class: 'note', 'data-target-about': true, text: state.targetsOff ? 'Your targets are turned off. The day screen shows what you ate, with no bars.' : 'You have no targets today. The day screen shows what you ate, with no bars.' });
+    }
+    // M2 (second review): true to the record: from lean mass or from height, weight and age.
+    const how = h('p', { class: 'note', 'data-about-how': true, text: D.aboutLines(target, unit, thisYear())?.how ?? D.howText(null) });
+    const turnOff = async () => {
+      // The day is fixed now, so an Undo after midnight puts back the day it turned off.
+      const day = state.today;
+      let before;
+      try {
+        before = await S.targetFrom(day);
+        await S.putTarget(D.offTarget({ from: day, now: nowIso() }));
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      sheet.close();
+      await load();
+      $('[data-about-targets]')?.focus();
+      // Undo puts back exactly what that day had: its own record, or nothing (so earlier targets apply again).
+      toast('Targets turned off from today.', async () => {
+        if (before) await S.putTarget(before); else await S.deleteTarget(day);
+        await load();
+      });
+    };
+    show(top('About your targets'), advice(), detail, how,
+      actions(action(target ? 'Change targets' : 'Set your targets', 'data-change-targets', async () => showTargetSetup()),
+        target ? action('Turn targets off', 'data-targets-off', turnOff, 'button-danger') : null));
+  }
   menuButton.addEventListener('click', () => {
     put($('[data-menu-list]'), h('li', {}, h('button', { class: 'button', type: 'button', text: 'My foods', onclick: () => { menu.close(); begin(); showMyFoods(); } })),
-      h('li', {}, h('button', { class: 'button', type: 'button', text: 'Meals', onclick: () => { menu.close(); begin(); showMeals('manage'); } })));
+      h('li', {}, h('button', { class: 'button', type: 'button', text: 'Meals', onclick: () => { menu.close(); begin(); showMeals('manage'); } })),
+      h('li', {}, h('button', { class: 'button', type: 'button', text: state.todayTarget ? 'Change targets' : 'Set your targets', onclick: () => { menu.close(); begin(); showTargetSetup(); } })),
+      h('li', {}, h('button', { class: 'button', type: 'button', text: 'About your targets', onclick: () => { menu.close(); begin(); showTargetsAbout(); } })));
     clearTimeout(toastTimer);
     clearToast();
     menu.showModal();

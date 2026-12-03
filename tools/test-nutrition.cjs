@@ -511,6 +511,522 @@ test('review 2026-12-03: the food log feeds Home\'s backup reminder', () => {
   assert.equal(N.foodBackupDue({ lastExport: 'junk', part: part('2026-12-20T10:00:00Z'), now }).reason, 'never', 'an unreadable date is no backup');
 });
 
+// ---------- targets (2c): every worked example of the Targets note, to the number ----------
+const calc = (sex, age, heightCm, weightKg, activity, goal, pacePercent = 0, bodyFat = null) => N.calculateTargets({ sex, age, heightCm, weightKg, activity, goal, pacePercent, bodyFat });
+const fiveNumbers = c => [c.kcal, c.protein, c.fat, c.carbs];
+const near = (actual, wanted, places, label) => assert.equal(Number(actual.toFixed(places)), wanted, `${label}: ${actual}`);
+
+test('targets: the six worked examples (Targets note)', () => {
+  // # | BMR | TDEE | change | kcal P F C | real pace
+  const rows = [
+    ['1 male 30 180 85 moderate lose 0.5', calc('male', 30, 180, 85, 'moderate', 'lose', 0.5), 1830, 2836.5, -467.5, [2370, 170, 66, 274], 0.424],
+    ['2 female 40 165 70 light hold', calc('female', 40, 165, 70, 'light', 'hold'), 1370.25, 1884.09, 0, [1880, 112, 52, 241], 0],
+    ['3 female 55 155 60 sitting lose 1', calc('female', 55, 155, 60, 'sitting', 'lose', 1), 1132.75, 1359.3, -660, [1200, 105, 36, 114], 0.145], // D51: protein held at 35 %
+    ['4 male 25 175 70 very gain 0.25', calc('male', 25, 175, 70, 'very', 'gain', 0.25), 1673.75, 2887.22, 192.5, [3080, 112, 86, 464], -0.175],
+    ['5 male 45 175 120 sitting lose 0.5', calc('male', 45, 175, 120, 'sitting', 'lose', 0.5), 2073.75, 2488.5, -660, [1870, 163, 72, 142], 0.562], // D51, worked below
+    ['6 female 70 150 45 sitting lose 0.5', calc('female', 70, 150, 45, 'sitting', 'lose', 0.5), 876.5, 1051.8, -247.5, [1050, 90, 29, 107], 0.002],
+  ];
+  for (const [label, c, bmr, tdee, wanted, numbers, pace] of rows) {
+    near(c.bmr, bmr, 2, `${label} BMR`);
+    near(c.tdee, tdee, 2, `${label} TDEE`);
+    near(c.wanted, wanted, 1, `${label} change wanted`);
+    assert.deepEqual(fiveNumbers(c), numbers, `${label} kcal, protein, fat, carbs`);
+    assert.equal(c.realPaceKg, pace, `${label} real pace`);
+  }
+  const [one, two, three, four, five, six] = rows.map(row => row[1]);
+  assert.deepEqual([one.capApplied, one.floorApplied, one.noDeficit], [false, false, false], 'example 1: no cap, no floor');
+  near(one.change, -467.5, 1, 'example 1 change');
+  assert.equal(two.change, 0, 'hold: no change');
+  // Example 3: wanted −660, capped at −339.8, then held at the 1,200 floor.
+  assert.deepEqual([three.capApplied, three.floorApplied, three.noDeficit, three.floor], [true, true, false, 1200]);
+  near(1359.3 * 0.25, 339.8, 1, 'example 3 cap');
+  assert.equal(three.fatFloorApplied, true, 'example 3: fat on its floor, 0.6 × 60 = 36');
+  // Example 3 under D51: 2.0 × 60 = 120 g would be 480 of 1,200 kcal (40 %), so protein is held at floor(0.35 × 1,200 / 4) = 105;
+  // carbs (1,200 − 420 − 324) / 4 = 114.
+  assert.deepEqual([three.proteinCapped, three.proteinWanted], [true, 120]);
+  assert.equal(four.carbs, 464, '464.5 rounded down');
+  // Example 5 under D51 (no body fat given): capped at −622.1, so 1,866.4, rounded to 1,870. Protein 2.0 × 120 = 240 g
+  // would be 960 of 1,870 kcal (51 %): held at floor(0.35 × 1,870 / 4) = floor(163.6) = 163. Fat: a quarter is 51.9 g,
+  // the floor 0.6 × 120 = 72 g, so 72. Carbs (1,870 − 652 − 648) / 4 = 142.5, rounded down to 142.
+  assert.deepEqual([five.capApplied, five.floorApplied], [true, false]);
+  near(five.change, -622.1, 1, 'example 5 capped change');
+  assert.deepEqual([five.proteinCapped, five.proteinWanted, five.fatFloorApplied, five.fatFloor, five.method], [true, 240, true, 72, 'size']);
+  // Example 6: the floor is above TDEE, so no deficit: the target is TDEE, never raised.
+  assert.deepEqual([six.noDeficit, six.change], [true, 0]);
+  // The real paces, worked as the note does.
+  assert.equal(N.realPace(1359.3, 1200), 0.145);
+  assert.equal(N.realPace(2488.5, 1870), 0.562);
+});
+
+test('targets: the extra checks (hold never floored, lb input, prefer not to say, carbs below 0)', () => {
+  // Example 6 on Hold: the same 1,050 kcal (never floored upward), protein 1.6 × 45.
+  assert.deepEqual(fiveNumbers(calc('female', 70, 150, 45, 'sitting', 'hold')), [1050, 72, 29, 125]);
+  // 187.4 lb and 5 ft 11 in, not rounded before the formula.
+  const read = N.readSetup({ sex: 'male', birthYear: '1996', ft: '5', inch: '11', weight: '187.4', activity: 'moderate', goal: 'lose', pace: '0.5' }, { unit: 'lb', year: 2026 });
+  assert.equal(read.ok, true);
+  near(read.values.weightKg, 85.0033, 4, 'lb to kg');
+  near(read.values.heightCm, 180.34, 2, 'in to cm');
+  assert.equal(read.values.age, 30);
+  const lb = N.calculateTargets(read.values);
+  near(lb.bmr, 1832.16, 2, 'lb BMR');
+  near(lb.tdee, 2839.85, 2, 'lb TDEE');
+  assert.deepEqual(fiveNumbers(lb), [2370, 170, 66, 274]);
+  // Prefer not to say: s = −78, the 1,500 floor.
+  const unsaid = calc('unsaid', 40, 165, 70, 'light', 'hold');
+  near(unsaid.bmr, 1453.25, 2, 'prefer not to say BMR');
+  near(unsaid.tdee, 1998.2, 1, 'prefer not to say TDEE');
+  assert.deepEqual(fiveNumbers(unsaid), [2000, 112, 56, 262]);
+  assert.equal(calc('unsaid', 40, 165, 70, 'light', 'lose', 1).floor, 1500, 'prefer not to say uses the 1,500 floor on Lose');
+  assert.equal(calc('unsaid', 60, 150, 50, 'sitting', 'lose', 1).kcal, 1270, 'the 1,500 floor is above TDEE 1,271.4: TDEE is used, never raised');
+  assert.equal(calc('unsaid', 50, 160, 60, 'sitting', 'lose', 1).kcal, 1500, 'prefer not to say held at 1,500 (TDEE 1,526.4, capped 1,144.8)');
+  assert.equal(calc('female', 50, 160, 60, 'sitting', 'lose', 1).kcal, 1200, 'the same answers as female are held at 1,200 (TDEE 1,426.8, capped 1,070.1)');
+  // Carbs below 0 (a hand edit): calories edited to 1,000 with protein 220 and the fat floor 36.
+  const edit = N.editTargets({ kcal: 1000, protein: 220, carbs: 99, fat: 60 }, 'kcal', 36);
+  assert.deepEqual([edit.kcal, edit.protein, edit.carbs, edit.fat, edit.lowered], [1000, 169, 0, 36, ['fat', 'protein']]);
+  assert.equal(N.loweredText(edit.lowered, edit), 'Carbs would have gone below 0. Fat went down to its lowest, 36 g. Protein was lowered to 169 g. Carbs are 0 g.');
+  assert.deepEqual(N.fitMacros({ kcal: 1000, protein: 220, fat: 36, fatFloor: 36 }), { protein: 169, carbs: 0, fat: 36, lowered: ['protein'] }, 'fat already on its floor');
+  // D42: when dropping the fat leaves room, carbs are what is left (1,000 − 400 − 324 = 276 kcal, 69 g), not held at 0.
+  assert.deepEqual(N.fitMacros({ kcal: 1000, protein: 100, fat: 80, fatFloor: 36 }), { protein: 100, carbs: 69, fat: 36, lowered: ['fat'] }, 'lowering fat is enough');
+  assert.deepEqual(N.fitMacros({ kcal: 200, protein: 100, fat: 40, fatFloor: 36 }), { protein: 0, carbs: 0, fat: 22, lowered: ['fat', 'protein'] }, 'fat alone over the target');
+  assert.deepEqual(N.fitMacros({ kcal: 1000, protein: 100, fat: 50, fatFloor: 36 }), { protein: 100, carbs: 37, fat: 50, lowered: [] }, 'carbs not below 0: nothing lowered');
+});
+
+test('targets: the floor only limits a deficit, the 25 % cap, Hold and Gain never floored (D12, D13)', () => {
+  // A small woman whose TDEE is under 1,200: Gain still adds its surplus to TDEE, Hold is TDEE.
+  const gain = calc('female', 70, 150, 45, 'sitting', 'gain', 0.5);
+  near(gain.tdee, 1051.8, 1, 'TDEE');
+  assert.equal(gain.kcal, 1300, '1,051.8 + 247.5 = 1,299.3, rounded to 1,300');
+  assert.equal(gain.floorApplied, false);
+  assert.equal(calc('female', 70, 150, 45, 'sitting', 'hold').kcal, 1050, 'hold never raised to the floor');
+  // 80, 145 cm, 40 kg, Gain 0.25 %: TDEE 894.3 + 110 = 1,004.3, so 1,000, under the 1,200 floor and never raised.
+  assert.deepEqual(fiveNumbers(calc('female', 80, 145, 40, 'sitting', 'gain', 0.25)), [1000, 64, 28, 123], 'gain never raised to the floor');
+  assert.deepEqual(N.targetSettings.paces, { lose: [0.25, 0.5, 0.75, 1], gain: [0.25, 0.5] }, 'the paces offered');
+  // The cap: 1 % of 120 kg is 1,320 a day wanted, capped at a quarter of 2,488.5.
+  const capped = calc('male', 45, 175, 120, 'sitting', 'lose', 1);
+  assert.equal(capped.kcal, 1870, 'the cap gives the same target as 0.5 % here');
+  assert.equal(capped.capApplied, true);
+  const uncapped = calc('male', 30, 180, 85, 'very', 'lose', 0.25);
+  assert.equal(uncapped.capApplied, false);
+  assert.ok(uncapped.kcal < uncapped.tdee);
+  // A floor never above TDEE on Lose: a target never ends above maintenance.
+  for (const [sex, age, h, w, act] of [['female', 80, 145, 40, 'sitting'], ['male', 90, 150, 40, 'sitting'], ['unsaid', 85, 150, 42, 'sitting']]) {
+    for (const pace of N.targetSettings.paces.lose) {
+      const c = calc(sex, age, h, w, act, 'lose', pace);
+      assert.ok(c.kcal <= Math.round(c.tdee / 10) * 10, `${sex} lose ${pace}: ${c.kcal} is not above TDEE ${c.tdee}`);
+    }
+  }
+  // Activity multipliers, and nothing preset.
+  assert.deepEqual(N.activities.map(a => [a.key, a.factor]), [['sitting', 1.2], ['light', 1.375], ['moderate', 1.55], ['very', 1.725], ['extreme', 1.9]]);
+  assert.equal(N.calculateTargets({ sex: 'male', age: 30, heightCm: 180, weightKg: 85, activity: null, goal: 'hold', pacePercent: 0 }), null, 'no activity: no result');
+  // Protein by goal on body weight, the 35 % cap (D51), the fat rule on body weight, carbs rounded down, under 50 g flagged.
+  assert.equal(calc('male', 30, 180, 85, 'moderate', 'gain', 0.25).protein, 136, '1.6 × 85 when gaining');
+  // The cap at its edge: 1,200 kcal allows floor(105) = 105 g. 52.5 kg would want 105 g: not capped. 53 kg wants 106: held.
+  assert.deepEqual([calc('female', 51, 160, 52.5, 'sitting', 'lose', 1).protein, calc('female', 51, 160, 52.5, 'sitting', 'lose', 1).proteinCapped], [105, false]);
+  assert.deepEqual([calc('female', 51, 160, 53, 'sitting', 'lose', 1).protein, calc('female', 51, 160, 53, 'sitting', 'lose', 1).proteinCapped], [105, true]);
+  assert.equal(calc('male', 30, 180, 85, 'moderate', 'lose', 0.5).lowCarbs, false);
+  assert.deepEqual([calc('female', 80, 150, 70, 'sitting', 'lose', 1).protein, calc('female', 80, 150, 70, 'sitting', 'lose', 1).carbs], [105, 100], '140 g held at 105; fat 42 (0.6 × 70)');
+  // D59 and D60 (review 2026-12-03): female 30, 155 cm, 111 kg, 55 % body fat, Lose 1 %. Lean 49.95, BMR 1,448.92, TDEE
+  // 1,738.70, capped to 1,304.0, so 1,300. Protein 2.5 × 49.95 = 125 would be 38 % of 1,300: held at floor(113.75) = 113.
+  // Fat: a quarter is 36.1, the floor 0.75 × 49.95 = 37.5, so 37. Carbs (1,300 − 452 − 333) / 4 = 128.75, so 128.
+  // Before the two rulings: 125 P, 67 F, 49 C (the fat floor on body weight squeezed the carbs).
+  const heavy = calc('female', 30, 155, 111, 'sitting', 'lose', 1, 55);
+  assert.deepEqual([heavy.kcal, heavy.protein, heavy.fat, heavy.carbs, heavy.lowCarbs, heavy.proteinCapped, heavy.proteinWanted, heavy.fatFloorApplied], [1300, 113, 37, 128, false, true, 125, true]);
+  const heavyInputs = { sex: 'female', age: 30, heightCm: 155, weightKg: 111, activity: 'sitting', goal: 'lose', pacePercent: 1, bodyFat: 55 };
+  assert.deepEqual([N.targetReasons(heavyInputs, heavy, 'kg').protein, N.targetReasons(heavyInputs, heavy, 'kg').fat],
+    ['Held at 35 % of your calories (2.5 g per kg of lean mass would be 125 g).', 'At least 0.75 g per kg of lean mass.']);
+  assert.equal(N.targetReasons(heavyInputs, heavy, 'kg').bodyFat, 'Worked out from 55 % body fat: about 50 kg lean, 61 kg fat.', 'the result echoes the body fat');
+  // A woman of 120 kg at 50 %, 160 cm, mostly sitting, Lose 0.5 %: 1,500 / 131 P / 45 F / 142 C (the reviewer's figures).
+  assert.deepEqual(fiveNumbers(calc('female', 30, 160, 120, 'sitting', 'lose', 0.5, 50)), [1500, 131, 45, 142]);
+  // The cap now binds with body fat too: 85 kg at 12 %, mostly sitting, Lose 0.5 %: 2.5 × 74.8 = 187 is held at 168.
+  assert.deepEqual([calc('male', 30, 180, 85, 'sitting', 'lose', 0.5, 12).kcal, calc('male', 30, 180, 85, 'sitting', 'lose', 0.5, 12).protein], [1920, 168]);
+  // The cap is worked from the rounded calories: male 15, 120 cm, 60 kg, 8 %, mostly sitting, Lose 0.5 %: 1,544.78 rounds
+  // to 1,540, so floor(0.35 × 1,540 / 4) = 134 (from 1,544.78 it would be 135).
+  const rounded = calc('male', 15, 120, 60, 'sitting', 'lose', 0.5, 8);
+  assert.deepEqual([rounded.kcal, rounded.protein, rounded.proteinCapped], [1540, 134, true]);
+  // Low carbs: the note says why. Without body fat at extreme answers the fat floor can still squeeze them: female 120,
+  // 120 cm, 140 kg, mostly sitting, Lose 1 %: 1,250 / 109 P / 84 F / 14 C, with the fat floor the cause.
+  const short = calc('female', 120, 120, 140, 'sitting', 'lose', 1);
+  assert.deepEqual([short.kcal, short.protein, short.fat, short.carbs, short.lowCarbs, short.fatFloorApplied], [1250, 109, 84, 14, true, true]);
+  assert.equal(N.targetReasons({ sex: 'female', age: 120, heightCm: 120, weightKg: 140, activity: 'sitting', goal: 'lose', pacePercent: 1 }, short, 'kg').lowCarbs,
+    'This split is low in carbs, because fat is at its lowest for your size.');
+  assert.deepEqual([N.lowCarbsText(49), N.lowCarbsText(50), N.lowCarbsText(49, true), N.lowCarbsText(null)],
+    ['This split is low in carbs. You may want to lower the protein.', null, 'This split is low in carbs, because fat is at its lowest for your size.', null]);
+  // The largest result without body fat, at a count of 15, stays inside what a target record may hold.
+  const most = calc('male', 15, 230, 300, 'extreme', 'gain', 0.5);
+  assert.deepEqual([most.kcal, most.protein, most.fat, most.carbs, most.tooHigh], [9950, 480, 276, 1386, false]);
+  // Exactly 10,000 kcal is allowed (male 15, 120 cm, 215 kg, 8 %, extremely active, Gain 0.5 %: 10,003.2 rounds to 10,000).
+  assert.deepEqual([calc('male', 15, 120, 215, 'extreme', 'gain', 0.5, 8).kcal, calc('male', 15, 120, 215, 'extreme', 'gain', 0.5, 8).tooHigh], [10000, false]);  // With body fat, extreme answers can pass 10,000 kcal: flagged, and the setup refuses them (D55).
+  assert.equal(calc('male', 15, 230, 300, 'extreme', 'gain', 0.5, 3).tooHigh, true);
+  assert.ok(most.kcal <= N.targetSettings.most.kcal && [most.protein, most.carbs, most.fat].every(g => g <= N.targetSettings.most.grams));
+});
+
+test('targets: the worked examples with body fat, the 35 % cap, and under 18 (D51 to D54, the owner\'s direction 2026-12-03)', () => {
+  const rows = calcResult => [calcResult.bmr, calcResult.tdee, calcResult.kcal, calcResult.protein, calcResult.fat, calcResult.carbs, calcResult.realPaceKg];
+  // 7. A lean lifter: male, 30, 180 cm, 85 kg, 12 % body fat, moderately active. Lean mass 85 × 0.88 = 74.8 kg.
+  //    BMR 370 + 21.6 × 74.8 = 1,985.68; TDEE × 1.55 = 3,077.80.
+  //    Lose 0.5 %: less 467.5 (cap 769.5 not reached), 2,610.3, so 2,610; protein 2.5 × 74.8 = 187; fat 2,610 / 4 / 9 = 72.5,
+  //    so 73 (floor 51); carbs (2,610 − 748 − 657) / 4 = 301.25, so 301; real pace (3,077.80 − 2,610) × 7 / 7,700 = 0.425.
+  const leanLose = calc('male', 30, 180, 85, 'moderate', 'lose', 0.5, 12);
+  assert.deepEqual(rows(leanLose), [1985.68, 3077.8, 2610, 187, 73, 301, 0.425]);
+  assert.deepEqual([leanLose.method, leanLose.leanKg, leanLose.proteinCapped], ['lean', 74.8, false]);
+  //    Gain 0.25 %: plus 233.75, 3,311.6, so 3,310; protein 2.0 × 74.8 = 149.6, so 150; fat 91.9, so 92;
+  //    carbs (3,310 − 600 − 828) / 4 = 470.5, so 470; real pace −0.211.
+  assert.deepEqual(rows(calc('male', 30, 180, 85, 'moderate', 'gain', 0.25, 12)), [1985.68, 3077.8, 3310, 150, 92, 470, -0.211]);
+  // 8. High body fat: female, 45, 165 cm, 100 kg, 42 %, lightly active, Lose 0.5 %. Lean 58 kg. BMR 370 + 21.6 × 58 = 1,622.8;
+  //    TDEE × 1.375 = 2,231.35; less 550 (cap 557.8), 1,681.35, so 1,680; protein 2.5 × 58 = 145; fat: a quarter is 46.7, the
+  //    floor 0.75 × 58 = 43.5 (D59), so 46.7 rounds to 47; carbs (1,680 − 580 − 423) / 4 = 169.25, so 169; real pace 0.501.
+  //    Before (D59): fat 60 from 0.6 × 100 kg of body weight, carbs 140.
+  assert.deepEqual(rows(calc('female', 45, 165, 100, 'light', 'lose', 0.5, 42)), [1622.8, 2231.35, 1680, 145, 47, 169, 0.501]);
+  // 9. Under the Lose line: male, 25, 175 cm, 70 kg, 6 % (under 8 %): Lose is refused in the setup; Hold, very active:
+  //    lean 65.8, BMR 1,791.28, TDEE 3,089.96, 3,090; protein 2.0 × 65.8 = 131.6, so 132; fat 85.8, so 86; carbs 447.
+  assert.equal(N.lowBodyFat(6, 'male'), true);
+  assert.deepEqual(rows(calc('male', 25, 175, 70, 'very', 'hold', 0, 6)), [1791.28, 3089.96, 3090, 132, 86, 447, 0]);
+  // 10. The 35 % cap, no body fat: female, 51, 160 cm, 75 kg, mostly sitting, Lose 0.5 %. BMR 1,334, TDEE 1,600.8; the
+  //     deficit 412.5 is capped at 400.2, so 1,200.6, rounded to 1,200. Protein 2.0 × 75 = 150 g would be half the calories:
+  //     held at floor(0.35 × 1,200 / 4) = 105. Fat: the floor 0.6 × 75 = 45. Carbs (1,200 − 420 − 405) / 4 = 93.75, so 93.
+  const capped = calc('female', 51, 160, 75, 'sitting', 'lose', 0.5);
+  assert.deepEqual(rows(capped), [1334, 1600.8, 1200, 105, 45, 93, 0.364]);
+  assert.deepEqual([capped.proteinCapped, capped.proteinWanted, capped.capApplied, capped.floorApplied], [true, 150, true, false]);
+  assert.equal(N.targetReasons({ sex: 'female', age: 51, heightCm: 160, weightKg: 75, activity: 'sitting', goal: 'lose', pacePercent: 0.5 }, capped, 'kg').protein,
+    'Held at 35 % of your calories (2.0 g per kg of body weight would be 150 g).');
+  // The lines say where resting energy came from, and protein's base.
+  const lifter = { sex: 'male', age: 30, heightCm: 180, weightKg: 85, activity: 'moderate', goal: 'lose', pacePercent: 0.5, bodyFat: 12 };
+  const lines = N.targetReasons(lifter, leanLose, 'kg');
+  assert.deepEqual([lines.kcal, lines.protein, lines.underEighteen], ['Your body uses about 3,078 kcal a day: 1,986 at rest (from your lean mass), times 1.55 for moderately active. Less 468 a day for your pace.',
+    '2.5 g per kg of lean mass (74.8 kg), for losing.', null]);
+  assert.equal(N.targetReasons(lifter, leanLose, 'lb').protein, '2.5 g per kg of lean mass (164.9 lb), for losing.');
+  // Under 18 (the owner's direction, D52): exactly the adult maths for the same answers, and one sentence. 17 and 30 with the
+  // same body (Mifflin takes the age, so the age is held the same by giving body fat): the same numbers.
+  const teen = calc('male', 17, 180, 90, 'sitting', 'lose', 1, 20);
+  const adult = calc('male', 30, 180, 90, 'sitting', 'lose', 1, 20);
+  assert.deepEqual(rows(teen), rows(adult), 'the same numbers under 18');
+  assert.deepEqual([teen.floor, teen.capApplied, teen.minor, adult.minor], [1500, adult.capApplied, true, false]);
+  //    Without body fat, the only difference is the age term of the formula: 17, male, 180 cm, 90 kg, Lose 1 %: BMR 1,945,
+  //    TDEE 2,334, capped at a quarter (583.5), 1,750.5, so 1,750 (not held at any higher floor), every pace offered.
+  assert.equal(calc('male', 17, 180, 90, 'sitting', 'lose', 1).kcal, 1750);
+  const say = age => N.targetReasons({ sex: 'male', age, heightCm: 180, weightKg: 90, activity: 'sitting', goal: 'lose', pacePercent: 1 }, calc('male', age, 180, 90, 'sitting', 'lose', 1), 'kg');
+  assert.equal(say(17).underEighteen, 'You\'re under 18, so treat these numbers as a rough guide and check them with a parent or doctor.');
+  assert.equal(say(18).underEighteen, N.targetSettings.underEighteenText, '18 by the count may still be 17');
+  assert.equal(say(19).underEighteen, null, 'certainly 18: no sentence');
+  assert.equal(say(17).pace, 'Your deficit is capped at a quarter of your daily energy. At this target you would lose about 0.53 kg a week.', 'the adult cap and words');
+  assert.deepEqual([N.floorFor('male'), N.floorFor('female'), N.floorFor('unsaid'), N.floorFor(null)], [1500, 1200, 1500, 1500]);
+  // No other under-18 rule or text anywhere: the settings hold only the two ages and the sentence.
+  assert.deepEqual(Object.keys(N.targetSettings).filter(key => /minor|teen|eighteen|growing|young/i.test(key)), ['underEighteenText']);
+  const sources = ['nutrition-data.js', 'nutrition.js', 'home-nutrition.js'].map(name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8')).join('\n');
+  const shown = sources.split('\n').filter(line => !line.trim().startsWith('//') && /under 18/i.test(line));
+  assert.equal(shown.length, 1, 'on screen, "under 18" is only in the one sentence');
+  assert.ok(!/still growing|a tenth|slowest pace/i.test(sources), 'none of the removed limits is left');
+});
+test('targets: the setup\'s answers, the age gate, body fat and the ranges (D29, D50, D53)', () => {
+  const ok = { sex: 'female', birthYear: '1986', cm: '165', weight: '70', activity: 'light', goal: 'hold', pace: '' };
+  const r = (raw, unit = 'kg') => N.readSetup({ ...ok, ...raw }, { unit, year: 2026 });
+  assert.equal(r({}).ok, true);
+  assert.deepEqual(r({}).values, { sex: 'female', birthYear: 1986, age: 40, heightCm: 165, weightKg: 70, bodyFat: null, activity: 'light', goal: 'hold', pacePercent: 0 });
+  assert.equal(N.ageFrom(1986, 2026), 40, 'this year minus the birth year');
+  // Nothing preselected: sex, activity and goal must be picked.
+  assert.deepEqual(Object.keys(r({ sex: null, activity: null, goal: null }).errors), ['sex', 'activity', 'goal']);
+  // The age gate at 14 (the owner's direction, D50): the count is one year high before your birthday, so calculated
+  // targets need a count of 15 (certainly 14). Born 2012 (count 14, may be 13): typed by hand. 2011 (15): calculated.
+  const age = year => r({ birthYear: String(year) });
+  assert.deepEqual([2012, 2011, 2008, 2007].map(y => [age(y).values.age, age(y).underAge, age(y).minor]), [[14, true, true], [15, false, true], [18, false, true], [19, false, false]]);
+  // Under 18: every goal and pace, as for an adult.
+  assert.equal(r({ birthYear: '2011', goal: 'lose', pace: '1' }).ok, true);
+  // Body fat (D53): optional, 3 to 60 %, whole or one decimal.
+  assert.equal(r({ bodyFat: '' }).values.bodyFat, null, 'blank is allowed');
+  assert.equal(r({ bodyFat: '18,5' }).values.bodyFat, 18.5, 'a decimal comma');
+  assert.equal(r({ bodyFat: '3' }).ok, true);
+  assert.equal(r({ bodyFat: '60' }).ok, true);
+  assert.equal(r({ bodyFat: '2.9' }).errors.bodyFat, 'Use a body fat from 3 to 60 %, or leave it blank.');
+  assert.equal(r({ bodyFat: '60.1' }).errors.bodyFat, 'Use a body fat from 3 to 60 %, or leave it blank.');
+  assert.equal(r({ bodyFat: '18.25' }).errors.bodyFat, 'Use a whole number or one decimal, like 18.5.');
+  assert.equal(r({ bodyFat: 'lots' }).errors.bodyFat, 'Use a number, like 18.5, or leave it blank.');
+  // Optional 3: a lean mass under 20 kg cannot be right (30 kg at 60 % is 12 kg): refused, as at the high end.
+  assert.equal(r({ weight: '30', bodyFat: '60' }).errors.bodyFat, 'With this weight and body fat your lean mass would be under 20 kg, which cannot be right. Check both numbers.');
+  assert.equal(r({ weight: '50', bodyFat: '60' }).ok, true, '50 kg at 60 % is 20 kg lean: allowed');
+  assert.equal(r({ weight: '49.9', bodyFat: '60' }).errors.bodyFat !== undefined, true);
+  assert.equal(r({ cm: '', ft: '5', inch: '5', weight: '66', bodyFat: '60' }, 'lb').errors.bodyFat, 'With this weight and body fat your lean mass would be under 44 lb, which cannot be right. Check both numbers.');
+  // The Lose guard (D54): under 8 % (male), 16 % (female), 12 % (prefer not to say), Lose is not offered.
+  const guard = 'Losing weight isn\'t offered at this body fat. You can hold or gain.';
+  const lose = (sex, bodyFat) => r({ sex, bodyFat, goal: 'lose', pace: '0.5' });
+  assert.deepEqual([['male', '7.9'], ['male', '8'], ['female', '15.9'], ['female', '16'], ['unsaid', '11.9'], ['unsaid', '12']].map(([sex, bf]) => [lose(sex, bf).lowFat, lose(sex, bf).errors.goal ?? null]),
+    [[true, guard], [false, null], [true, guard], [false, null], [true, guard], [false, null]]);
+  assert.equal(r({ sex: 'male', bodyFat: '5', goal: 'gain', pace: '0.25' }).ok, true, 'Gain is still offered');
+  assert.equal(r({ sex: 'male', bodyFat: '5', goal: 'hold' }).ok, true, 'and Hold');
+  assert.equal(lose('male', '').ok, true, 'no body fat: no gate');
+  // Answers that would come to more than a record may hold are refused, with what to check (D55).
+  assert.equal(N.readSetup({ sex: 'male', birthYear: '2007', cm: '230', weight: '300', bodyFat: '3', activity: 'extreme', goal: 'gain', pace: '0.5' }, { unit: 'kg', year: 2026 }).errors.bodyFat,
+    'With this weight and body fat the estimate is over 10,000 kcal a day, more than the app can set. Check both numbers.');  // Whole-number fields: a decimal mark is a typo there (optional 6).
+  assert.equal(r({ birthYear: '1986.5' }).errors.birthYear, 'Use a whole number.');
+  assert.equal(r({ cm: '', ft: '5.11', inch: '', weight: '154' }, 'lb').errors.height, 'Use whole feet, then inches, like 5 ft 11 in.');
+  assert.equal(r({ birthYear: '2027' }).errors.birthYear, 'Use a year from 1906 to 2026.');
+  assert.equal(r({ birthYear: '1905' }).errors.birthYear, 'Use a year from 1906 to 2026.');
+
+  // Ranges: 120 to 230 cm, 30 to 300 kg; 3 ft 11 in to 7 ft 6 in, 66 to 661 lb.
+  assert.equal(r({ cm: '119.9' }).errors.height, 'Use a height from 120 to 230 cm.');
+  assert.equal(r({ cm: '230' }).ok, true);
+  assert.equal(r({ cm: '231' }).errors.height, 'Use a height from 120 to 230 cm.');
+  assert.equal(r({ weight: '29.9' }).errors.weight, 'Use a weight from 30 to 300 kg.');
+  assert.equal(r({ weight: '300' }).ok, true);
+  assert.equal(r({ weight: '300.1' }).errors.weight, 'Use a weight from 30 to 300 kg.');
+  const lb = raw => r({ cm: '', ft: '5', inch: '5', weight: '154', ...raw }, 'lb');
+  assert.equal(lb({}).ok, true);
+  assert.equal(lb({ ft: '3', inch: '10' }).errors.height, 'Use a height from 3 ft 11 in to 7 ft 6 in.');
+  assert.equal(lb({ ft: '3', inch: '11' }).ok, true);
+  assert.equal(lb({ ft: '7', inch: '6' }).ok, true);
+  assert.equal(lb({ ft: '7', inch: '7' }).errors.height, 'Use a height from 3 ft 11 in to 7 ft 6 in.');
+  assert.equal(lb({ ft: '5', inch: '12' }).errors.height, 'Inches go from 0 to 11.');
+  assert.equal(lb({ inch: '' }).values.heightCm, 60 * 2.54, 'blank inches are 0');
+  assert.equal(lb({ weight: '65.9' }).errors.weight, 'Use a weight from 66 to 661 lb.');
+  assert.equal(lb({ weight: '661' }).ok, true);
+  assert.equal(lb({ weight: '661.1' }).errors.weight, 'Use a weight from 66 to 661 lb.');
+  // A decimal comma, and paces per goal.
+  near(r({ weight: '72,5' }).values.weightKg, 72.5, 1, 'decimal comma');
+  assert.equal(r({ goal: 'lose', pace: '0.75' }).values.pacePercent, 0.75);
+  assert.equal(r({ goal: 'gain', pace: '0.75' }).errors.pace, 'Pick a pace.', 'Gain goes to 0.5 % only');
+  assert.equal(r({ goal: 'lose', pace: '' }).errors.pace, 'Pick a pace.');
+  assert.deepEqual([N.targetSettings.startPace.lose, N.targetSettings.startPace.gain], [0.5, 0.25]);
+  // The pace in your unit.
+  assert.equal(N.paceText(0.5, 85.0033, 'lb'), 'about 0.9 lb a week');
+  assert.equal(N.paceText(0.5, 85, 'kg'), 'about 0.43 kg a week');
+  assert.equal(N.weekly(0.145, 'lb'), '0.3 lb');
+  assert.equal(N.weekly(-0.175, 'kg'), '0.18 kg', 'a gain shows without its sign');
+});
+
+test('targets: the reasons and the messages, in the note\'s words', () => {
+  const inputs = (sex, goal, pace, extra = {}) => ({ sex, age: 30, heightCm: 180, weightKg: 85, activity: 'moderate', goal, pacePercent: pace, ...extra });
+  const say = (i, unit = 'kg') => N.targetReasons(i, N.calculateTargets(i), unit);
+  const one = say(inputs('male', 'lose', 0.5));
+  assert.equal(one.kcal, 'Your body uses about 2,837 kcal a day: 1,830 at rest (from your height, weight and age), times 1.55 for moderately active. Less 468 a day for your pace.');
+  assert.equal(one.pace, 'At this target you would lose about 0.42 kg a week.');
+  assert.equal(one.protein, '2.0 g per kg of body weight, for losing.');
+  assert.equal(one.fat, 'A quarter of your calories.');
+  assert.equal(one.lowCarbs, null);
+  const five = { sex: 'male', age: 45, heightCm: 175, weightKg: 120, activity: 'sitting', goal: 'lose', pacePercent: 0.5 };
+  assert.equal(say(five).pace, 'Your deficit is capped at a quarter of your daily energy. At this target you would lose about 0.56 kg a week.');
+  assert.equal(say(five).protein, 'Held at 35 % of your calories (2.0 g per kg of body weight would be 240 g).');
+  assert.equal(say(five).fat, 'At least 0.6 g per kg of body weight.');
+  const three = { sex: 'female', age: 55, heightCm: 155, weightKg: 60, activity: 'sitting', goal: 'lose', pacePercent: 1 };
+  assert.equal(say(three, 'lb').pace, 'Your target is held at 1,200 kcal, the lowest this app sets. At this target you would lose about 0.3 lb a week.');
+  assert.equal(say(three).fat, 'At least 0.6 g per kg of body weight.');
+  const six = { sex: 'female', age: 70, heightCm: 150, weightKg: 45, activity: 'sitting', goal: 'lose', pacePercent: 0.5 };
+  assert.equal(say(six).pace, 'Your estimated needs are already at or below the lowest target this app sets, so it has not set a deficit.');
+  assert.equal(say({ ...six, goal: 'hold', pacePercent: 0 }).pace, 'This is your estimated daily energy, so your weight should hold steady.');
+  assert.equal(say(inputs('male', 'gain', 0.25)).pace, 'At this target you would gain about 0.21 kg a week.', '(2,836.5 − 3,070) × 7 / 7,700 = −0.212');
+  const four = { sex: 'male', age: 25, heightCm: 175, weightKg: 70, activity: 'very', goal: 'gain', pacePercent: 0.25 };
+  assert.equal(say(four).pace, 'At this target you would gain about 0.18 kg a week.', 'example 4: −0.175');
+  assert.equal(say(inputs('male', 'gain', 0.25)).protein, '1.6 g per kg of body weight, for gaining.');
+});
+
+test('targets: hand edits, the floor caution, and what a record holds', () => {
+  // Calories edited: carbs only. A macro edited: calories follow.
+  const start = { kcal: 2370, protein: 170, carbs: 274, fat: 66 };
+  assert.deepEqual(N.editTargets({ ...start, kcal: 2000 }, 'kcal', 51), { kcal: 2000, protein: 170, carbs: 181, fat: 66, lowered: [] });
+  assert.deepEqual(N.editTargets({ ...start, protein: 200 }, 'protein', 51), { kcal: 2490, protein: 200, carbs: 274, fat: 66, lowered: [] });
+  assert.deepEqual(N.editTargets({ ...start, fat: 80 }, 'fat', 51), { kcal: 2496, protein: 170, carbs: 274, fat: 80, lowered: [] });
+  // The typed numbers: calories needed, nothing over the limits, macros never more than the calories.
+  const typed = (kcal, protein = '', carbs = '', fat = '') => N.readTargetNumbers({ kcal, protein, carbs, fat });
+  assert.deepEqual(typed('2370', '170', '274', '66'), { ok: true, errors: {}, values: start });
+  assert.deepEqual(typed('1800'), { ok: true, errors: {}, values: { kcal: 1800, protein: null, carbs: null, fat: null } }, 'a blank macro is no target');
+  assert.equal(typed('').errors.kcal, 'Type a calorie target.');
+  assert.equal(typed('0').errors.kcal, 'Use a number above 0.');
+  assert.equal(typed('10001').errors.kcal, 'That is more than 10,000.');
+  assert.equal(typed('10000', '2501').errors.protein, 'That is more than 2,500.');
+  assert.equal(typed('1,800').errors.kcal, 'Type it without a comma, like 1200.');
+  assert.equal(typed('2000', '150', '300', '70').errors.kcal, 'Protein, carbs and fat come to 2,430 kcal, more than 2,000. Lower one of them, or raise the calories.');
+  assert.equal(typed('2000', '150,4', '', '').values.protein, 150, 'whole grams');
+  // Under the floor: a caution, never a refusal.
+  assert.deepEqual([N.belowFloor(1199, 'female'), N.belowFloor(1200, 'female'), N.belowFloor(1499, 'male'), N.belowFloor(1499, 'unsaid'), N.belowFloor(1499, null), N.belowFloor(1500, 'male')], [true, false, true, true, true, false]);
+  assert.equal(typed('900').ok, true, 'a hand-typed target under the floor still saves');
+  // The record: calculated and unedited, edited, typed by hand, and off.
+  const i = { sex: 'male', birthYear: 1996, age: 30, heightCm: 180, weightKg: 85, activity: 'moderate', goal: 'lose', pacePercent: 0.5 };
+  const c = N.calculateTargets(i);
+  const rec = N.targetRecord({ from: '2026-12-03', now: NOW, values: start, calc: c, inputs: i });
+  assert.deepEqual(rec, { from: '2026-12-03', v: 1, kcal: 2370, protein: 170, carbs: 274, fat: 66, edited: false,
+    inputs: { sex: 'male', birthYear: 1996, age: 30, heightCm: 180, weightKg: 85, activity: 'moderate', goal: 'lose', pacePercent: 0.5, bodyFat: null },
+    worked: { bmr: 1830, tdee: 2836.5, change: -467.5, realPaceKg: 0.424, floorApplied: false, capApplied: false, noDeficit: false }, createdAt: NOW });
+  const edited = N.targetRecord({ from: '2026-12-03', now: NOW, values: { ...start, kcal: 2000, carbs: 181 }, calc: c, inputs: i });
+  assert.deepEqual([edited.edited, edited.worked.realPaceKg], [true, 0.76], 'the real pace follows the edited target: (2,836.5 − 2,000) × 7 / 7,700');
+  const hold = { ...i, goal: 'hold', pacePercent: 0 };
+  assert.equal(N.targetRecord({ from: '2026-12-03', now: NOW, values: N.calculateTargets(hold), calc: N.calculateTargets(hold), inputs: hold }).worked.realPaceKg, 0, 'hold shows 0');
+  const hand = N.targetRecord({ from: '2026-12-03', now: NOW, values: { kcal: 1800, protein: 120, carbs: null, fat: null } });
+  assert.deepEqual([hand.edited, hand.inputs, hand.worked, hand.carbs], [true, null, null, null]);
+  assert.deepEqual(N.offTarget({ from: '2026-12-04', now: NOW }), { from: '2026-12-04', v: 1, off: true, createdAt: NOW });
+});
+
+test('targets: records are checked on read and in a file, and round-trip a backup', () => {
+  const i = { sex: 'female', birthYear: 1986, age: 40, heightCm: 165, weightKg: 70, activity: 'light', goal: 'hold', pacePercent: 0 };
+  const c = N.calculateTargets(i);
+  const good = N.targetRecord({ from: '2026-12-01', now: NOW, values: c, calc: c, inputs: i });
+  const hand = N.targetRecord({ from: '2026-12-02', now: NOW, values: { kcal: 1800, protein: null, carbs: null, fat: null } });
+  const off = N.offTarget({ from: '2026-12-03', now: NOW });
+  const most = N.calculateTargets({ sex: 'male', age: 18, heightCm: 230, weightKg: 300, activity: 'extreme', goal: 'gain', pacePercent: 0.5 });
+  const largest = N.targetRecord({ from: '2026-12-04', now: NOW, values: most, calc: most, inputs: { sex: 'male', birthYear: 2008, age: 18, heightCm: 230, weightKg: 300, activity: 'extreme', goal: 'gain', pacePercent: 0.5 } });
+  for (const record of [good, hand, off, largest, { from: '2000-01-01', v: 1, kcal: 1500, protein: 170, carbs: 300, fat: 66 }]) assert.equal(N.checkTarget(record), true, JSON.stringify(record).slice(0, 80));
+  for (const [why, bad] of [['kcal 0', { ...good, kcal: 0 }], ['kcal over 10,000', { ...good, kcal: 10001 }], ['grams over 2,500', { ...good, carbs: 2501 }],
+    ['a macro as text', { ...good, protein: '170' }], ['kcal missing', { ...hand, kcal: null }], ['NaN', { ...good, fat: NaN }], ['bad day', { ...good, from: '2026-02-30' }],
+    ['v 2', { ...good, v: 2 }], ['off as text', { ...off, off: 'yes' }], ['inputs nested', { ...good, inputs: { sex: { a: 1 } } }], ['edited as text', { ...good, edited: 'no' }],
+    ['bad time', { ...good, createdAt: 'soon' }], ['a list', [good]], ['null', null]]) assert.equal(N.checkTarget(bad), false, why);
+  assert.equal(N.targetInForce(good), good);
+  assert.equal(N.targetInForce(off), null, 'off is no target');
+  assert.equal(N.targetInForce({ ...good, kcal: -1 }), null, 'a bad record is no target');
+  // A file: the same check, so what the setup writes always restores, and a bad one is skipped and counted.
+  const file = N.readNutrition({ targets: [good, hand, off, largest, { ...good, from: '2026-12-05', kcal: 10001 }] });
+  assert.deepEqual([file.data.targets.length, file.skipped.targets], [4, 1]);
+  assert.deepEqual(file.data.targets[0], good, 'a calculated record round-trips, inputs and worked included');
+  assert.notEqual(file.data.targets[0].inputs, good.inputs, 'as a copy');
+  const plan = N.mergePlan({ foods: [], meals: [], entries: [], targets: ['2026-12-01'], measurements: [], deleted: [], settings: {} }, file.data);
+  assert.deepEqual(plan.targets.map(t => t.from), ['2026-12-02', '2026-12-03', '2026-12-04'], 'a day already here keeps its own targets');
+  // Optional 6: a body fat in your answers from a file is held to the setup's range.
+  const profileFile = bodyFat => N.readNutrition({ settings: { profile: { sex: 'male', birthYear: 1996, heightCm: 180, activity: 'moderate', bodyFat } } });
+  assert.deepEqual([2, 61, '12', 3, 60, null].map(bf => [profileFile(bf).data.settings.profile?.bodyFat ?? 'none', profileFile(bf).skipped.settings]), [['none', 1], ['none', 1], ['none', 1], [3, 0], [60, 0], ['none', 0]]);
+  // Settings: your answers as the setup writes them pass the file check.
+  assert.deepEqual(N.readNutrition({ settings: { profile: { sex: 'male', birthYear: 1996, heightCm: 180.3, activity: 'moderate' } } }).data.settings.profile, { sex: 'male', birthYear: 1996, heightCm: 180.3, activity: 'moderate' });
+});
+
+test('targets: the 2 kg prompt compares the latest weigh-in since the targets were set', () => {
+  const record = { from: '2026-12-01', v: 1, kcal: 2370, protein: 170, carbs: 274, fat: 66, inputs: { weightKg: 85 } };
+  const w = (date, weight, unit = 'kg') => ({ date, weight, unit });
+  assert.equal(N.weightMoved(record, []), null, 'no weigh-ins');
+  assert.equal(N.weightMoved(record, [w('2026-12-02', 87)]), null, 'exactly 2 kg is not more than 2');
+  assert.deepEqual(N.weightMoved(record, [w('2026-12-02', 87.1)]), { kg: 2.1, date: '2026-12-02' });
+  assert.deepEqual(N.weightMoved(record, [w('2026-12-02', 87.1), w('2026-12-05', 84)]), null, 'the latest one counts');
+  assert.deepEqual(N.weightMoved(record, [w('2026-12-05', 82.5)]), { kg: -2.5, date: '2026-12-05' }, 'down too');
+  assert.equal(N.weightMoved(record, [w('2026-11-20', 80)]), null, 'a weigh-in from before the targets is not compared');
+  assert.deepEqual(N.weightMoved(record, [w('2026-12-03', 192.3, 'lb')]), { kg: 2.23, date: '2026-12-03' }, 'lb weigh-ins in kg');
+  assert.equal(N.weightMoved(record, [w('2026-12-03', 191.7, 'lb')]), null, '191.7 lb is 86.95 kg, under 2 kg (4.4 lb) up');
+  assert.equal(N.weightMoved({ ...record, inputs: null }, [w('2026-12-03', 120)]), null, 'targets typed by hand have no weight to compare');
+});
+
+test('review 2026-12-03: the pace and calories lines follow your own number (M2), and About reads the stored workings', () => {
+  const one = { sex: 'male', age: 30, heightCm: 180, weightKg: 85, activity: 'moderate', goal: 'lose', pacePercent: 0.5 };
+  const c1 = N.calculateTargets(one);
+  assert.deepEqual(N.resultLines(one, c1, 2370, 'kg'), { kcal: 'Your body uses about 2,837 kcal a day: 1,830 at rest (from your height, weight and age), times 1.55 for moderately active. Less 468 a day for your pace.',
+    pace: 'At this target you would lose about 0.42 kg a week.', edited: false }, 'the app\'s own number: the worked-out lines');
+  assert.deepEqual(N.resultLines(one, c1, 1500, 'kg'), { kcal: 'Your body uses about 2,837 kcal a day: 1,830 at rest (from your height, weight and age), times 1.55 for moderately active. Your own target is 1,337 under that.',
+    pace: 'At this target you would lose about 1.22 kg a week.', edited: true }, '(2,836.5 − 1,500) × 7 / 7,700 = 1.215');
+  assert.equal(N.resultLines(one, c1, 3000, 'lb').pace, 'At this target you would gain about 0.3 lb a week.');
+  assert.equal(N.resultLines(one, c1, 2840, 'kg').pace, 'At this target your weight should hold steady.', 'a pace that rounds to 0');
+  assert.match(N.resultLines(one, c1, 2900, 'kg').kcal, /Your own target is 64 over that\.$/);
+  // Example 3 edited to 1,000: the floor sentence is no longer true, so it goes.
+  const three = { sex: 'female', age: 55, heightCm: 155, weightKg: 60, activity: 'sitting', goal: 'lose', pacePercent: 1 };
+  assert.equal(N.resultLines(three, N.calculateTargets(three), 1000, 'kg').pace, 'At this target you would lose about 0.33 kg a week.');
+  // The Gain and Hold calories lines.
+  const four = { sex: 'male', age: 25, heightCm: 175, weightKg: 70, activity: 'very', goal: 'gain', pacePercent: 0.25 };
+  assert.equal(N.targetReasons(four, N.calculateTargets(four), 'kg').kcal, 'Your body uses about 2,887 kcal a day: 1,674 at rest (from your height, weight and age), times 1.725 for very active. Plus 193 a day for your pace.');
+  const two = { sex: 'female', age: 40, heightCm: 165, weightKg: 70, activity: 'light', goal: 'hold', pacePercent: 0 };
+  assert.equal(N.targetReasons(two, N.calculateTargets(two), 'kg').kcal, 'Your body uses about 1,884 kcal a day: 1,370 at rest (from your height, weight and age), times 1.375 for lightly active. Your target is that, to hold your weight.');
+  // About your targets: from the record's own workings.
+  // The setup always stores a birth year with the answers; these examples give the age only.
+  const record = (values, inputs, calc) => N.targetRecord({ from: '2026-12-03', now: NOW, values, calc, inputs: inputs && { birthYear: 2026 - inputs.age, ...inputs } });
+  assert.deepEqual(N.aboutLines(record(c1, one, c1), 'kg', 2026), { kcal: N.targetReasons(one, c1, 'kg').kcal, pace: N.targetReasons(one, c1, 'kg').pace, underEighteen: null, bodyFat: null, how: N.howText('size') }, 'unedited: the worked-out lines');
+  const edited = record({ ...c1, kcal: 1500, carbs: 0 }, one, c1);
+  assert.equal(edited.worked.realPaceKg, 1.215);
+  assert.deepEqual(N.aboutLines(edited, 'kg', 2026), { kcal: 'Your body uses about 2,837 kcal a day: 1,830 at rest (from your height, weight and age), times 1.55 for moderately active. Your own target is 1,337 under that.',
+    pace: 'At this target you would lose about 1.22 kg a week.', underEighteen: null, bodyFat: null, how: N.howText('size') }, 'edited: the stored real pace, no "Less 468"');
+  const hold = { ...one, goal: 'hold', pacePercent: 0 };
+  const cHold = N.calculateTargets(hold);
+  const holdEdited = record({ ...cHold, kcal: 2000, carbs: 0 }, hold, cHold);
+  assert.deepEqual([holdEdited.worked.realPaceKg, N.aboutLines(holdEdited, 'kg', 2026).pace], [0.76, 'At this target you would lose about 0.76 kg a week.'], 'an edited Hold has a real pace');
+  // A record from before noDeficit was stored (example 6, Lose): worked out from the floor and TDEE.
+  const six = { sex: 'female', age: 70, heightCm: 150, weightKg: 45, activity: 'sitting', goal: 'lose', pacePercent: 0.5 };
+  const old = record(N.calculateTargets(six), six, N.calculateTargets(six));
+  delete old.worked.noDeficit;
+  assert.equal(N.aboutLines(old, 'kg', 2026).pace, 'Your estimated needs are already at or below the lowest target this app sets, so it has not set a deficit.');
+  assert.equal(N.aboutLines(record({ kcal: 1800, protein: null, carbs: null, fat: null }), 'kg', 2026), null, 'typed by hand: no workings to show');
+  const teenInputs = { ...one, age: 16 };
+  // Optional 5: About follows the stored birth year and this year: made at 16 in 2026 (born 2010), still under 18 in
+  // 2028 (a count of 18), gone in 2029 (19).
+  const teenRecord = record(N.calculateTargets(teenInputs), teenInputs, N.calculateTargets(teenInputs));
+  assert.deepEqual([2026, 2028, 2029].map(y => N.aboutLines(teenRecord, 'kg', y).underEighteen), [N.targetSettings.underEighteenText, N.targetSettings.underEighteenText, null], 'About says the sentence under 18 too, by this year');
+  // M2: How they are worked out, true to the record.
+  assert.equal(N.aboutLines(teenRecord, 'kg', 2026).how, N.howText('size'));
+  assert.equal(N.howText('lean'), 'How they are worked out: the energy your body uses (from your lean mass, and your activity), less or plus calories for your goal and pace. Protein comes from your lean mass, held at 35 % of the calories. Fat is a quarter of the calories, with a lowest amount for your size, and carbs are the rest. It never cuts a target below 1,200 kcal (Female) or 1,500 kcal (everyone else). If your estimated needs are already lower, it sets no deficit.');
+  assert.equal(N.howText('size'), 'How they are worked out: the energy your body uses (from your height, weight and age, and your activity), less or plus calories for your goal and pace. Protein comes from your weight, held at 35 % of the calories. Fat is a quarter of the calories, with a lowest amount for your size, and carbs are the rest. It never cuts a target below 1,200 kcal (Female) or 1,500 kcal (everyone else). If your estimated needs are already lower, it sets no deficit.');
+  assert.equal(N.howText(null), 'How they are worked out: the energy your body uses (from your lean mass if you give your body fat, else from your height, weight and age, and your activity), less or plus calories for your goal and pace. Protein comes from your lean mass or your weight, held at 35 % of the calories. Fat is a quarter of the calories, with a lowest amount for your size, and carbs are the rest. It never cuts a target below 1,200 kcal (Female) or 1,500 kcal (everyone else). If your estimated needs are already lower, it sets no deficit.');
+  const leanRecord = record(N.calculateTargets({ ...one, bodyFat: 45 }), { ...one, bodyFat: 45 }, N.calculateTargets({ ...one, bodyFat: 45 }));
+  assert.deepEqual([N.aboutLines(leanRecord, 'kg', 2026).how, N.aboutLines(leanRecord, 'kg', 2026).bodyFat], [N.howText('lean'), 'Worked out from 45 % body fat: about 47 kg lean, 38 kg fat.']);
+  // Optional 2: the body fat echoed back, in your unit.
+  assert.deepEqual([N.bodyFatLine(85, 45, 'kg'), N.bodyFatLine(85, 45, 'lb'), N.bodyFatLine(85, null, 'kg'), N.bodyFatLine(85, 12.5, 'kg')],
+    ['Worked out from 45 % body fat: about 47 kg lean, 38 kg fat.', 'Worked out from 45 % body fat: about 103 lb lean, 84 lb fat.', null, 'Worked out from 12.5 % body fat: about 74 kg lean, 11 kg fat.']);
+  // Optional 9: the types inside inputs and worked are checked, so a damaged record never prints NaN.
+  const good = record(c1, one, c1);
+  for (const [why, bad] of [['weight as text', { ...good, inputs: { ...good.inputs, weightKg: '85' } }], ['an unknown activity', { ...good, inputs: { ...good.inputs, activity: 'couch' } }],
+    ['height out of range', { ...good, inputs: { ...good.inputs, heightCm: 20 } }], ['an unknown goal', { ...good, inputs: { ...good.inputs, goal: 'bulk' } }],
+    ['TDEE as text', { ...good, worked: { ...good.worked, tdee: '2836' } }], ['a flag as text', { ...good, worked: { ...good.worked, capApplied: 'no' } }],
+    ['a birth year with a fraction', { ...good, inputs: { ...good.inputs, birthYear: 1996.5 } }],
+    ['an extra nested object in worked', { ...good, worked: { ...good.worked, extra: { a: 1 } } }], ['body fat out of range', { ...good, inputs: { ...good.inputs, bodyFat: 70 } }],
+    ['body fat as text', { ...good, inputs: { ...good.inputs, bodyFat: '12' } }], ['an extra long text in inputs', { ...good, inputs: { ...good.inputs, note: 'x'.repeat(201) } }]]) {
+    assert.equal(N.checkTarget(bad), false, why);
+    assert.equal(N.aboutLines(bad, 'kg', 2026), null, why);
+  }
+  assert.equal(N.checkTarget({ ...good, inputs: { ...good.inputs, heightCm: 119.38 } }), true, '3 ft 11 in is 119.38 cm, which the setup allows');
+  assert.equal(N.checkTarget({ ...good, inputs: { ...good.inputs, bodyFat: 12.5 } }), true, 'a body fat the setup allows');
+  assert.equal(N.aboutLines({ ...good, inputs: { ...good.inputs, bodyFat: 12 } }, 'kg', 2026).kcal.includes('(from your lean mass)'), true, 'About says which estimate was used');
+});
+
+test('review 2026-12-03: ties, edges, a 0 g target, lowered on the worked-out result, whole numbers, the re-check card', () => {
+  // A rounding tie: the target is exactly 1,725 and rounds up to 1,730 (float noise gives 1,724.9999999999998).
+  assert.equal(calc('unsaid', 25, 180.34, 66.6, 'sitting', 'lose', 0.25).kcal, 1730);
+  // (Carbs at exactly 50 g and at 49 g: in the floor and cap test, with body fat.)
+  // Fat is a quarter of the rounded calories: 1,529.69 is 1,530, so 42.5 rounds to 43 (from 1,529.69 it would be 42).
+  assert.deepEqual(fiveNumbers(calc('male', 20, 150, 45, 'light', 'lose', 0.5)).slice(0, 3), [1530, 90, 43]);
+  // D59: no worked-out result reaches the carbs-below-0 rule any more. The reviewer's extreme case (male 19, 120 cm, 210 kg,
+  // 60 % body fat, Lose 1 %) is 1,970 / 172 P / 63 F / 178 C now, nothing lowered. A sweep over allowed answers checks it.
+  const extreme = { sex: 'male', age: 19, heightCm: 120, weightKg: 210, activity: 'sitting', goal: 'lose', pacePercent: 1, bodyFat: 60 };
+  const old = N.calculateTargets(extreme);
+  assert.deepEqual([old.kcal, old.protein, old.fat, old.carbs, old.lowered, N.targetReasons(extreme, old, 'kg').lowered], [1970, 172, 63, 178, [], null]);
+  let reached = 0;
+  for (const sex of N.sexes) for (const age of [15, 30, 120]) for (let h = 120; h <= 230; h += 22) for (let w = 30; w <= 300; w += 15) for (const act of ['sitting', 'extreme'])
+    for (const bodyFat of [null, 3, 12, 30, 45, 60]) for (const [goal, pace] of [['lose', 1], ['hold', 0], ['gain', 0.5]]) {
+      if ((goal === 'lose' && N.lowBodyFat(bodyFat, sex)) || (bodyFat !== null && N.leanKgOf(w, bodyFat) < 20)) continue;
+      const result = N.calculateTargets({ sex, age, heightCm: h, weightKg: w, activity: act, goal, pacePercent: pace, bodyFat });
+      if (!result.tooHigh && result.lowered.length) reached++;
+    }
+  assert.equal(reached, 0, 'no worked-out result reaches the carbs-below-0 rule');
+  assert.equal(calc('male', 30, 180, 85, 'moderate', 'lose', 0.5).lowered.length, 0);
+  // Optional 10: a 0 g macro target is a target: "0 / 0 g", then over once anything is eaten.
+  const target = { kcal: 1000, protein: 169, carbs: 0, fat: 36 };
+  let s = N.daySummary([], target);
+  assert.deepEqual([s.macros[1].unit, s.macros[1].rest, s.macros[1].progress, s.macros[1].label], ['/ 0 g', '0 g left', { fill: 0, left: 0, over: 0, isOver: false }, 'Carbs 0 of 0 grams, 0 left']);
+  s = N.daySummary([{ kcal: 40, protein: 0, carbs: 10, fat: 0 }], target);
+  assert.deepEqual([s.macros[1].rest, s.macros[1].progress.isOver, s.macros[1].progress.fill, s.macros[1].label], ['10 g over', true, 100, 'Carbs 10 of 0 grams, 10 over']);
+  assert.equal(N.daySummary([], { kcal: 1000, protein: null, carbs: null, fat: 0 }).macros[1].progress, null, 'a blank macro is still no target');
+  assert.equal(N.daySummary([], { kcal: 0, protein: 0, carbs: 0, fat: 0 }).hasTarget, false, 'calories of 0 are no target');
+  // Optional 6: a thousands point, and a decimal in calories, are refused in whole-number fields.
+  const typed = (kcal, protein = '', carbs = '', fat = '') => N.readTargetNumbers({ kcal, protein, carbs, fat });
+  assert.equal(typed('1.800').errors.kcal, 'Type it without a point, like 1200.');
+  assert.equal(typed('1,5').errors.kcal, 'Use a whole number.');
+  assert.equal(typed('1800', '150.500').errors.protein, 'Type it without a point, like 1200.');
+  assert.equal(typed('1800.0').ok, true, 'a whole number with a point and a zero is still that number');
+  // Optional 1: a weigh-in on the targets' own day is not compared (the setup may have corrected it).
+  const record = { from: '2026-12-01', v: 1, kcal: 2370, protein: 170, carbs: 274, fat: 66, inputs: { weightKg: 85, heightCm: 180, goal: 'lose' } };
+  const w = (date, weight, unit = 'kg') => ({ date, weight, unit });
+  assert.equal(N.weightMoved(record, [w('2026-12-01', 88)]), null, 'the same day');
+  assert.deepEqual(N.recheck(record, [w('2026-12-02', 88)]), { kind: 'moved', kg: 3, date: '2026-12-02' });
+  // D49 (the owner's direction: body fat, not a height-and-weight index): Lose in force and your saved body fat under
+  // the line for your sex. It wins over the weight prompt; Not now is keyed by the body fat value.
+  const lean = sex => ({ sex, bodyFat: 7.9 });
+  assert.deepEqual(N.recheck({ ...record, inputs: { ...record.inputs, sex: 'male' } }, [w('2026-12-02', 88)], lean('male')), { kind: 'lowFat', bodyFat: 7.9, line: 8, date: 'body-fat-7.9' });
+  assert.equal(N.recheck({ ...record, inputs: { ...record.inputs, sex: 'male' } }, [], { sex: 'male', bodyFat: 8 }), null, 'exactly 8 % (male): no card');
+  assert.deepEqual(N.recheck(record, [], { sex: 'female', bodyFat: 15.9 })?.line, 16);
+  assert.deepEqual(N.recheck(record, [], { sex: 'unsaid', bodyFat: 11.9 })?.line, 12);
+  assert.equal(N.recheck(record, [], { sex: 'unsaid', bodyFat: 12 }), null);
+  assert.equal(N.recheck(record, [], { sex: 'male', bodyFat: null }), null, 'no saved body fat: no card');
+  assert.deepEqual(N.recheck({ ...record, inputs: { ...record.inputs, goal: 'hold' } }, [w('2026-12-04', 59)], lean('male')), { kind: 'moved', kg: -26, date: '2026-12-04' }, 'Hold: no body-fat card');
+  assert.equal(N.recheck(record, [w('2026-11-30', 59)]), null, 'a weigh-in before the targets');
+  assert.equal(N.recheck({ ...record, inputs: null }, [w('2026-12-04', 40)]), null, 'typed by hand: nothing to compare');
+});
+
+test('review 2026-12-03: the medical note keeps the note\'s exact words, and the floor wording is true (M3)', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'nutrition.js'), 'utf8');
+  assert.ok(page.includes("'An estimate, not medical advice'"), 'the title');
+  assert.ok(page.includes("'These targets come from a standard formula and your answers. They are a starting point, not medical or dietary advice, and your real needs may differ. If you are pregnant or breastfeeding, have or have had an eating disorder, or have a medical condition such as diabetes or kidney disease, talk to a doctor or registered dietitian before following a calorie target.'"), 'the body, word for word ("under 18," left out at the owner\'s direction: one sentence only)');
+  assert.ok(page.includes("'This is below what the app would set. Please check it with a professional.'"), 'the caution for a number you typed');
+  assert.ok(page.includes('This estimate is under ${fmtInt(floorOf())} kcal a day. Please check it with a professional before following it.'), 'the caution for a worked-out number');
+  assert.ok(!page.includes('never sets a target under'), 'no untrue promise about the floor');
+  assert.ok(page.includes("D.aboutLines(target, unit, thisYear())?.how ?? D.howText(null)"), 'About words How they are worked out from the record (M2); the words are tested with howText');
+});
+
 test('tombstones and record checks', () => {
   assert.equal(N.settings.tombstones, 5000);
   assert.equal(N.tombstonesToDrop(5000), 0);
@@ -572,6 +1088,13 @@ test('the page builds text with textContent only, and the storage creates every 
   assert.ok(read('app-navigation.js').includes("['nutrition.html', 'Food', 'fork-knife']"), 'the Food tab');
   const html = read('nutrition.html');
   assert.ok(html.indexOf('nutrition-data.js') < html.indexOf('nutrition-storage.js') && html.indexOf('nutrition-storage.js') < html.indexOf('nutrition.js"'), 'script order');
+  // 2c: the chip, the unit and the weigh-ins are read through program.js and workout-storage.js, which load first,
+  // and the Food tab never writes workout data.
+  assert.ok(html.indexOf('program.js') > -1 && html.indexOf('program.js') < html.indexOf('workout-storage.js') && html.indexOf('workout-storage.js') < html.indexOf('nutrition.js"'), 'program.js, then workout-storage.js, then nutrition.js');
+  const page = read('nutrition.js');
+  assert.ok(!/localStorage|workoutStorage\.(save|remove|restore|delete|update|finish|commit|discard|clear|mark|set|log|decline|ask)/.test(page), 'the Food tab only reads workout data');
+  assert.deepEqual([...new Set(page.match(/workoutStorage\?*\.\w+/g))].sort(), ['workoutStorage?.readBodyweight', 'workoutStorage?.readUnit'], 'the unit and weigh-ins');
+  assert.ok(/WS\.readProgram\(\)/.test(page) && /WS\.readWorkouts\(\)/.test(page) && !/WS\.(?!read)/.test(page), 'the program and workouts, read only');
 });
 
 console.log(`PASS: nutrition, ${passed.length} tests.`);

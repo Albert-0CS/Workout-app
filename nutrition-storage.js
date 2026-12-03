@@ -198,7 +198,7 @@
 
   // Records that fail their check are not shown; how many were left out of the latest read is kept, so
   // the page can say so (D31).
-  const skipped = { entries: 0, foods: 0, meals: 0 };
+  const skipped = { entries: 0, foods: 0, meals: 0, targets: 0 };
   const upgraded = (store, list, check) => {
     const good = list.map(D.upgrade).filter(check);
     if (store) skipped[store] = list.length - good.length;
@@ -215,7 +215,7 @@
       forget(db);
       try { db?.close(); } catch { /* already closed */ }
     },
-    // How many records the latest read of entries, foods and meals left out because they failed their check.
+    // How many records the latest read of entries, foods, meals and targets left out because they failed their check.
     skipped: () => ({ ...skipped }),
     // The schema steps, for tools/test-nutrition.cjs (it runs them on a stand-in database).
     upgradeSchema: upgrade,
@@ -245,12 +245,34 @@
     deleteFood: id => remove('foods', id),
     restoreFood: record => restore('foods', record),
 
-    // The targets in force on a day: the record with the latest `from` on or before it (2c writes them).
-    targetFor: day => run(['targets'], 'readonly', tx => new Promise((resolve, reject) => {
+    // The targets in force on a day: the record with the latest `from` on or before it, checked first (2c). A record
+    // that fails its check is no target for that day (never an older one in its place) and is counted; an "off"
+    // record is no target too. count: false for a side read (today's targets while another day is shown).
+    targetFor: (day, { count = true } = {}) => run(['targets'], 'readonly', tx => new Promise((resolve, reject) => {
       const request = tx.objectStore('targets').openCursor(IDBKeyRange.upperBound(day), 'prev');
-      request.onsuccess = () => resolve(request.result ? request.result.value : null);
+      request.onsuccess = () => {
+        const record = request.result ? D.upgrade(request.result.value) : null;
+        if (count) skipped.targets = record && !D.checkTarget(record) ? 1 : 0;
+        resolve(D.targetInForce(record));
+      };
       request.onerror = () => reject(request.error);
     })),
+    // Whether the targets in force on a day were turned off (a good "off" record), so the day can say so.
+    targetsOffOn: day => run(['targets'], 'readonly', tx => new Promise((resolve, reject) => {
+      const request = tx.objectStore('targets').openCursor(IDBKeyRange.upperBound(day), 'prev');
+      request.onsuccess = () => { const record = request.result?.value; resolve(Boolean(record && D.checkTarget(record) && record.off === true)); };
+      request.onerror = () => reject(request.error);
+    })),
+    // The record saved for exactly that day, as stored (for Undo of Turn targets off), or null.
+    targetFrom: day => run(['targets'], 'readonly', tx => ask(tx.objectStore('targets').get(day))).then(record => record ?? null),
+    putTarget: record => run(['targets'], 'readwrite', tx => { tx.objectStore('targets').put(record); return record; }),
+    deleteTarget: day => run(['targets'], 'readwrite', tx => { tx.objectStore('targets').delete(day); return day; }),
+    // Saving targets from the setup: the record and your answers (settings.profile) in one transaction.
+    saveTargets: (record, profile = null) => run(profile ? ['targets', 'settings'] : ['targets'], 'readwrite', tx => {
+      tx.objectStore('targets').put(record);
+      if (profile) tx.objectStore('settings').put({ key: 'profile', value: profile });
+      return record;
+    }),
 
     // Logs several entries together (a meal, a copied slot); with a meal, its use is counted in the same transaction.
     addEntries: (entries, meal = null) => run(meal ? ['entries', 'meals'] : ['entries'], 'readwrite', tx => {

@@ -28,6 +28,15 @@
     if (note.textContent !== text) note.textContent = text;
   }
 
+  // A macro line too long for its third of the card (four-digit numbers, D43 allows them) gets smaller text, down to
+  // 10 px, never a second line: the line height is fixed in home.css, so the card keeps one height.
+  function fit(nums) {
+    nums.style.fontSize = '';
+    for (let size = 14; size >= 10 && nums.scrollWidth > nums.clientWidth + 0.5; size--) nums.style.fontSize = `${size}px`;
+  }
+  const fitAll = () => card.querySelectorAll('[data-food-macro] .home-food-macro-nums').forEach(fit);
+  window.addEventListener('resize', fitAll);
+
   function draw(summary, skipped) {
     const { kcal } = summary;
     $('[data-food-value]').textContent = kcal.text;
@@ -48,6 +57,7 @@
     const unread = skipped === 1 ? '1 saved record could not be read.' : skipped ? `${skipped} saved records could not be read.` : '';
     const note = summary.empty && !skipped ? 'Nothing logged yet today.' : unread;
     setNote(kcal.rest ? (unread ? ` · ${unread}` : '') : note);
+    fitAll();
     card.dataset.state = summary.hasTarget ? 'target' : 'plain';
   }
 
@@ -67,6 +77,7 @@
       block.querySelector('[data-food-macro-unit]').textContent = 'g';
       setBar(block.querySelector('[data-food-bar]'), null);
     }
+    fitAll();
     setNote('Food log is not available in this browser.');
     card.dataset.state = 'failed';
   }
@@ -88,7 +99,9 @@
       fail();
       return;
     }
-    draw(D.daySummary(entries.value, target.value), S.skipped().entries);
+    // targetFor checks the record first (2c): a bad one is no target, counted with the skipped entries.
+    const skipped = S.skipped();
+    draw(D.daySummary(entries.value, target.value), skipped.entries + (skipped.targets ?? 0));
   }
 
   if (!D || !S) {

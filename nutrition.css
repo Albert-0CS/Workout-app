@@ -159,6 +159,41 @@ dialog.sheet::backdrop { background: #000a; }
 .button-danger { border-color: var(--border); background: transparent; color: var(--error); }
 .button-danger:hover { border-color: var(--error); background: transparent; }
 
+/* Targets (2c): the links under the summary, the training-day chip, the 2 kg prompt, and the setup and result views. */
+.target-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: calc(var(--space-2) * -1) 0 calc(var(--space-2) * -1) calc(var(--space-2) * -1); }
+.target-links .button:not(.button-link) { margin-inline-start: var(--space-2); }
+.day-chip { justify-self: center; width: fit-content; max-width: 100%; margin: var(--space-2) auto 0; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); color: var(--muted); font-size: .8125rem; text-align: center; overflow-wrap: anywhere; }
+.recheck { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); }
+.advice { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--amber) 7%, var(--surface)); font-size: .8125rem; text-wrap: pretty; }
+.advice-title { color: var(--amber); font-weight: 600; }
+.target-q { display: grid; gap: var(--space-2); min-width: 0; }
+.target-q-label { color: var(--muted); font-size: var(--font-label); }
+.choice-row { display: grid; grid-template-columns: repeat(var(--count, 3), minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+.choice-list { display: grid; gap: var(--space-2); }
+.choice-row .button, .choice-list .button { min-width: 0; border-color: transparent; background: transparent; color: var(--muted); line-height: 1.25; }
+.choice-row .button { padding: 6px 4px; text-align: center; }
+.choice-list .button { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; gap: 2px; width: 100%; padding: var(--space-2) var(--space-3); border-color: var(--border); background: var(--surface-raised); text-align: left; }
+.choice-list .button small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.choice-name { overflow-wrap: anywhere; }
+.choice-row .button[aria-pressed="true"], .choice-list .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.choice-list .button[aria-pressed="true"] .choice-name { color: var(--primary); }
+.choice-list .button .choice-name { color: var(--text); font-weight: 600; }
+.choice-row .button[aria-disabled="true"] { opacity: .4; cursor: default; text-decoration: line-through; }
+[data-choice][aria-invalid="true"] { outline: 1px solid var(--error); outline-offset: 1px; }
+.target-pace { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); font-weight: 500; text-wrap: pretty; }
+.target-row { display: grid; gap: var(--space-1); }
+.target-row-kcal input { font-size: 1.25rem; font-weight: 650; }
+.target-why { font-size: .75rem; }
+.target-message { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); font-weight: 500; }
+.target-about { display: grid; gap: var(--space-2); }
+/* The caution, the carbs-below-0 line and the Save hold message are live regions kept in the page; empty, they take
+   no room. */
+.target-status:empty { display: none; }
+.target-row .target-status { margin-top: var(--space-1); }
+.hold-note { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--amber) 12%, var(--surface)); color: var(--text); font-size: .8125rem; font-weight: 500; text-wrap: pretty; }
+.recheck-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.target-about-line { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* Page menu */
 dialog.menu { position: fixed; inset: 64px 16px auto auto; width: min(260px, calc(100% - 32px)); margin: 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text); box-shadow: 0 8px 24px #0008; }
 dialog.menu::backdrop { background: #0006; }
@@ -188,4 +223,7 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
   .summary { padding: var(--space-4); }
   .macros { gap: var(--space-2); }
   .slot-choice .button { font-size: .75rem; }
+  /* Each macro on two lines (the number, then its unit or "/ target g"), so the three bars sit level whatever the
+     numbers, as on Home below 360 px. */
+  .macro-nums small { display: block; }
 }

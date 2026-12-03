@@ -1,5 +1,5 @@
 // Nutrition: the arithmetic and the checks behind the Food tab.
-// Spec: the Nutrition notes in the vault one level up (Vision Board/2 Roadmap/Nutrition), decisions D1 to D39.
+// Spec: the Nutrition notes in the vault one level up (Vision Board/2 Roadmap/Nutrition), decisions D1 to D58.
 // Plain data and arithmetic. It reads no storage, touches no page and changes nothing it is given.
 // Tests: node tools/test-nutrition.cjs
 (function (root) {
@@ -250,12 +250,16 @@
   const tidy = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 
   // One typed number: blank is null; a bad or too large number is an error message.
-  function readNumber(text, most, whole) {
-    // "1,200" in a whole-number field is a thousands comma, not 1.2: refused rather than read as 1.
+  // integer: a field where a decimal can only be a typo (calories as a target, feet, a year): refused, not rounded.
+  function readNumber(text, most, whole, integer = false) {
+    // "1,200" in a whole-number field is a thousands comma, not 1.2: refused rather than read as 1. "1.800" is the
+    // same number written with a thousands point (much of Europe): refused rather than read as 2 (review 2026-12-03).
     if (whole && /^\s*\d{1,3},\d{3}\s*$/.test(String(text ?? ''))) return { error: 'Type it without a comma, like 1200.' };
+    if (whole && /^\s*\d{1,3}\.\d{3}\s*$/.test(String(text ?? ''))) return { error: 'Type it without a point, like 1200.' };
     const value = parseNumber(text);
     if (value === null) return { value: null };
     if (Number.isNaN(value)) return { error: 'Use a number, like 12.5.' };
+    if (integer && !Number.isInteger(value)) return { error: 'Use a whole number.' };
     if (value > most) return { error: `That is more than ${fmtInt(most)}.` };
     return { value: whole ? round0(value) : round1(value) };
   }
@@ -418,21 +422,24 @@
 
   // ---------- targets on screen (2c fills them; the bars are ready) ----------
   // How much of a target is eaten. Going over is shown full and in a neutral colour (D25).
-  function progress(eaten, goal, whole) {
-    if (!(goal > 0)) return null;
+  // A macro target of 0 g is a real target (review 2026-12-03): empty until something is eaten, then full and over.
+  function progress(eaten, goal, whole, zeroIsTarget = false) {
+    if (!(goal > 0) && !(zeroIsTarget && goal === 0)) return null;
     const rest = whole ? round0(goal - eaten) : round1(goal - eaten);
-    return { fill: Math.min(100, round1(eaten / goal * 100)), left: Math.max(0, rest), over: Math.max(0, -rest), isOver: rest < 0 };
+    const fill = goal === 0 ? (eaten > 0 ? 100 : 0) : Math.min(100, round1(eaten / goal * 100));
+    return { fill, left: Math.max(0, rest), over: Math.max(0, -rest), isOver: rest < 0 };
   }
 
   // Everything a summary of a day shows, as numbers and words, so the Food tab and Home say the same thing.
-  // target: { kcal, protein, carbs, fat } or null. A target number that is missing or not above 0 is no
-  // target for that line, so it shows plain grams with no bar and no "left".
+  // target: { kcal, protein, carbs, fat } or null. Calories that are missing or not above 0 are no target; a macro
+  // that is missing (null) is no target for that line, so it shows plain grams with no bar and no "left". A macro
+  // target of 0 g is a target (the carbs-below-0 rule can set one): "0 / 0 g", and over once anything is eaten.
   // Gives { totals, empty, hasTarget, kcal: { eaten, text, of, rest, progress, label }, macros: [{ key, name, eaten,
   // text, unit, rest, progress, label }] }. rest is "1,264 left", "120 over", or null with no target.
   const macroNames = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
   function daySummary(entries, target = null) {
     const totals = sumTotals(entries);
-    const goal = key => (target && isAmount(target[key]) && target[key] > 0 ? target[key] : null);
+    const goal = key => (target && isAmount(target[key]) && (target[key] > 0 || (key !== 'kcal' && target[key] === 0)) ? target[key] : null);
     const kcalGoal = goal('kcal');
     const kcalProgress = progress(totals.kcal, kcalGoal, true);
     const kcalRest = kcalProgress ? (kcalProgress.isOver ? `${fmtInt(kcalProgress.over)} over` : `${fmtInt(kcalProgress.left)} left`) : null;
@@ -447,7 +454,7 @@
     const macroLines = macros.map(key => {
       const eaten = totals[key];
       const aim = goal(key);
-      const line = progress(eaten, aim, false);
+      const line = progress(eaten, aim, false, true);
       const rest = line ? (line.isOver ? `${fmtGrams(line.over)} g over` : `${fmtGrams(line.left)} g left`) : null;
       return {
         key, name: macroNames[key], eaten, text: fmtGrams(eaten),
@@ -461,6 +468,449 @@
     return { totals, empty: entries.length === 0, hasTarget: Boolean(kcalProgress), kcal, macros: macroLines };
   }
 
+  // ---------- targets (2c) ----------
+  // Spec: "Nutrition - Targets" (D12 to D14, D29, D49 to D58). Every function takes the age, never the clock, so the
+  // tests never depend on today's date. All maths in kg and cm; the page converts what you type.
+  // Body fat, not a height-and-weight index, guides Lose and protein (the owner's direction, 2026-12-03). Numbers marked "provisional" are the lead's
+  // rulings on that direction, waiting for a senior reviewer: each is one edit here.
+  const targetSettings = {
+    lbPerKg: 2.20462,          // the factor workout-storage.js already uses
+    cmPerInch: 2.54,
+    kcalPerKg: 7700,           // the usual estimate for 1 kg of body weight
+    capShare: 0.25,            // a deficit is at most a quarter of your daily energy
+    floors: { male: 1500, female: 1200, unsaid: 1500 }, // only ever limits a deficit (D13)
+    sexOffset: { male: 5, female: -161, unsaid: -78 },  // Mifflin-St Jeor; prefer not to say is the midpoint (D14)
+    // Katch-McArdle when you give your body fat: resting energy = 370 + 21.6 x lean mass in kg (D51).
+    leanBase: 370,
+    leanPerKg: 21.6,
+    bodyFat: [3, 60],          // the field's range in percent; blank is allowed
+    proteinPerKg: { lose: 2.0, hold: 1.6, gain: 1.6 },          // per kg of body weight, with no body fat
+    proteinPerLeanKg: { lose: 2.5, hold: 2.0, gain: 2.0 },      // per kg of lean mass, with body fat (provisional)
+    proteinShare: 0.35,        // protein is never more than this share of the calories, with or without body fat (D60)
+    fatShare: 0.25,
+    fatFloorPerKg: 0.6,        // per kg of body weight, with no body fat
+    fatFloorPerLeanKg: 0.75,   // per kg of lean mass, with body fat (D59)
+    leanMinKg: 20,             // a lean mass under this is refused as a typing error (D61)
+    lowCarbs: 50,              // under this, a note says the split is low in carbs
+    lowBodyFat: { male: 8, female: 16, unsaid: 12 }, // with body fat under this, Lose is not offered (provisional)
+    // The age as counted is this year minus the birth year, one year high before your birthday, so each gate asks for
+    // the age you are certainly: 15 by the count is certainly 14, 19 is certainly 18 (the owner's direction, D50, D52).
+    calculatedFromAge: 15,     // under this, no calculated targets: typing your own only
+    adultFromAge: 19,          // under this, one sentence above the numbers; the maths is the same as for an adult
+    underEighteenText: 'You\'re under 18, so treat these numbers as a rough guide and check them with a parent or doctor.',
+    oldestAge: 120,
+    heightCm: [120, 230], heightIn: [47, 90], weightKg: [30, 300], weightLb: [66, 661],
+    paces: { lose: [0.25, 0.5, 0.75, 1], gain: [0.25, 0.5] },
+    startPace: { lose: 0.5, gain: 0.25 },
+    // The largest target a record may hold. 2,500 g is all of 10,000 kcal as protein or carbs. Without body fat the
+    // setup's largest result is 9,950 kcal (a count of 15, 230 cm, 300 kg, extremely active, Gain 0.5 %); with body fat
+    // a result over 10,000 kcal is refused in the setup (D55).
+    most: { kcal: 10000, grams: 2500 },
+    recheckKg: 2,              // the "work it out again" prompt, when your weight has moved more than this
+  };
+  const activities = [
+    { key: 'sitting', name: 'Mostly sitting', text: 'Desk job, little walking. Lifting counts here if it is under 3 hours a week.', factor: 1.2 },
+    { key: 'light', name: 'Lightly active', text: 'On your feet some of the day, or lifting 3 to 4 times a week.', factor: 1.375 },
+    { key: 'moderate', name: 'Moderately active', text: 'Lifting 4 to 5 times a week, or a job on your feet.', factor: 1.55 },
+    { key: 'very', name: 'Very active', text: 'Hard training most days, or a physical job.', factor: 1.725 },
+    { key: 'extreme', name: 'Extremely active', text: 'A physical job and hard training, or two sessions a day.', factor: 1.9 },
+  ];
+  const sexes = ['male', 'female', 'unsaid'];
+  const goals = ['lose', 'hold', 'gain'];
+  const round2 = n => Math.round(clean(n * 100)) / 100;
+  const round3 = n => Math.round(clean(n * 1000)) / 1000;
+  const round10 = n => Math.round(clean(n / 10)) * 10;
+  const kgFrom = (weight, unit) => (unit === 'lb' ? weight / targetSettings.lbPerKg : weight);
+  const weightIn = (kg, unit) => (unit === 'lb' ? kg * targetSettings.lbPerKg : kg);
+  const hasBodyFat = bodyFat => typeof bodyFat === 'number' && Number.isFinite(bodyFat);
+  const leanKgOf = (weightKg, bodyFat) => weightKg * (1 - bodyFat / 100);
+  // Under 18: not certainly 18 by the count. Only the one sentence changes (D52).
+  const isMinor = age => typeof age === 'number' && age < targetSettings.adultFromAge;
+  const floorFor = sex => targetSettings.floors[sexes.includes(sex) ? sex : 'unsaid'];
+  // Body fat under the line for your sex (Prefer not to say: the middle one): Lose is not offered.
+  const lowBodyFat = (bodyFat, sex) => hasBodyFat(bodyFat) && bodyFat < targetSettings.lowBodyFat[sexes.includes(sex) ? sex : 'unsaid'];
+  // Real pace, everywhere a pace is shown after the cap and the floor: kg a week, negative for a gain.
+  const realPace = (tdee, kcal) => round3((tdee - kcal) * 7 / targetSettings.kcalPerKg);
+  // The rounded age the formula takes: this year minus the birth year (one year high before your birthday).
+  const ageFrom = (birthYear, year) => year - birthYear;
+
+  // Protein, carbs and fat for a calorie target. Carbs are what is left, rounded down, so the three never add up to
+  // more than the target. When carbs would be below 0 (only hand edits reach this: no worked-out result does since the
+  // fat floor follows lean mass, D59): fat drops to its floor, and if protein and fat still come to more than the
+  // target, protein is lowered; carbs are what is then left, which is 0 unless dropping the fat alone made room (D42).
+  // lowered names what went down, in order.
+  function fitMacros({ kcal, protein, fat, fatFloor }) {
+    const rest = (p, f) => Math.floor(clean((kcal - 4 * p - 9 * f) / 4));
+    if (rest(protein, fat) >= 0) return { protein, carbs: rest(protein, fat), fat, lowered: [] };
+    const lowered = [];
+    const lowest = round0(fatFloor || 0);
+    if (fat > lowest) { fat = lowest; lowered.push('fat'); }
+    // A fat floor bigger than the whole target (a tiny hand-typed number): fat takes it all.
+    if (9 * fat > kcal) { fat = Math.floor(kcal / 9); if (!lowered.includes('fat')) lowered.push('fat'); }
+    if (4 * protein + 9 * fat > kcal) { protein = Math.max(0, Math.floor(clean((kcal - 9 * fat) / 4))); lowered.push('protein'); }
+    return { protein, carbs: Math.max(0, rest(protein, fat)), fat, lowered };
+  }
+
+  // The targets from your answers. inputs: { sex, age, heightCm, weightKg, activity, goal, pacePercent, bodyFat }, with
+  // bodyFat a percent or null. Gives the worked numbers and the final, rounded targets.
+  function calculateTargets({ sex, age, heightCm, weightKg, activity, goal, pacePercent, bodyFat = null }) {
+    const t = targetSettings;
+    const level = activities.find(a => a.key === activity);
+    if (!sexes.includes(sex) || !level || !goals.includes(goal)) return null;
+    // Resting energy: from your lean mass when you give your body fat (Katch-McArdle), else from your height, weight
+    // and age (Mifflin-St Jeor).
+    const lean = hasBodyFat(bodyFat) ? leanKgOf(weightKg, bodyFat) : null;
+    const bmr = lean !== null ? t.leanBase + t.leanPerKg * lean : 10 * weightKg + 6.25 * heightCm - 5 * age + t.sexOffset[sex];
+    const tdee = bmr * level.factor;
+    // Under 18 (D52): the same maths as for an adult; only the sentence above the numbers differs.
+    const minor = isMinor(age);
+    const pace = goal === 'hold' ? 0 : pacePercent;
+    const wanted = pace / 100 * weightKg * t.kcalPerKg / 7;   // a day, before the cap and the floor
+    const floor = floorFor(sex);
+    let raw = tdee;
+    let capApplied = false;
+    let floorApplied = false;
+    let noDeficit = false;
+    if (goal === 'lose') {
+      const cap = t.capShare * tdee;
+      capApplied = wanted > cap;
+      const lowest = Math.min(floor, tdee);
+      const cut = tdee - Math.min(wanted, cap);
+      raw = Math.max(cut, lowest);
+      floorApplied = cut < lowest;
+      noDeficit = floor >= tdee;
+    } else if (goal === 'gain') raw = tdee + wanted;
+    const kcal = round10(raw);
+    // The fat floor follows lean mass when you give your body fat, else body weight (D59, review 2026-12-03).
+    const fatFloor = lean !== null ? t.fatFloorPerLeanKg * lean : t.fatFloorPerKg * weightKg;
+    // Protein: per kg of lean mass with body fat, else per kg of body weight; in both, never more than 35 % of the
+    // rounded calories (D60, review 2026-12-03).
+    const proteinWanted = lean !== null ? round0(t.proteinPerLeanKg[goal] * lean) : round0(t.proteinPerKg[goal] * weightKg);
+    const proteinMost = Math.floor(clean(t.proteinShare * kcal / 4));
+    const protein = Math.min(proteinWanted, proteinMost);
+    const fat = round0(Math.max(kcal * t.fatShare / 9, fatFloor));
+    const fit = fitMacros({ kcal, protein, fat, fatFloor });
+    const fatFloorApplied = fatFloor > kcal * t.fatShare / 9;
+    return {
+      method: lean !== null ? 'lean' : 'size', leanKg: lean === null ? null : round3(lean), minor,
+      bmr: round2(bmr), tdee: round2(tdee), factor: level.factor, wanted: round2(goal === 'lose' ? -wanted : wanted), change: round2(raw - tdee),
+      floor, capApplied, floorApplied, noDeficit, kcal, protein: fit.protein, carbs: fit.carbs, fat: fit.fat,
+      // Hold is not a pace: it shows 0 however the rounding falls.
+      realPaceKg: goal === 'hold' ? 0 : realPace(tdee, kcal),
+      proteinCapped: proteinWanted > proteinMost, proteinWanted, fatFloor: round3(fatFloor),
+      fatFloorApplied, lowCarbs: fit.carbs < t.lowCarbs,
+      // What the carbs-below-0 rule lowered: kept for safety; no worked-out result reaches it (D59).
+      lowered: fit.lowered,
+      // More than a record may hold (only with body fat at extreme answers): the setup refuses it (D55).
+      tooHigh: kcal > t.most.kcal,
+    };
+  }
+
+  // The low-carbs note, written once (the page uses this). Lowering protein is only suggested when the fat floor is
+  // not what squeezed the carbs.
+  function lowCarbsText(carbs, fatAtFloor = false) {
+    if (carbs === null || carbs === undefined || !(carbs < targetSettings.lowCarbs)) return null;
+    return fatAtFloor ? 'This split is low in carbs, because fat is at its lowest for your size.' : 'This split is low in carbs. You may want to lower the protein.';
+  }
+
+  // "Worked out from 45 % body fat: about 47 kg lean, 38 kg fat." in your unit, so a mistyped body fat shows.
+  function bodyFatLine(weightKg, bodyFat, unit) {
+    if (!hasBodyFat(bodyFat) || !(weightKg > 0)) return null;
+    const lean = leanKgOf(weightKg, bodyFat);
+    const amount = kg => `${fmtInt(weightIn(kg, unit))} ${unit}`;
+    return `Worked out from ${bodyFat.toLocaleString('en-US', { maximumFractionDigits: 1 })} % body fat: about ${amount(lean)} lean, ${amount(weightKg - lean)} fat.`;
+  }
+
+  // "How they are worked out" in About, true to the record: from lean mass or from height, weight and age.
+  // method: 'lean', 'size' or null (no worked-out targets).
+  function howText(method) {
+    const floors = `It never cuts a target below ${fmtInt(targetSettings.floors.female)} kcal (Female) or ${fmtInt(targetSettings.floors.male)} kcal (everyone else). If your estimated needs are already lower, it sets no deficit.`;
+    const share = `${round0(targetSettings.proteinShare * 100)} %`;
+    if (method === 'lean') return `How they are worked out: the energy your body uses (from your lean mass, and your activity), less or plus calories for your goal and pace. Protein comes from your lean mass, held at ${share} of the calories. Fat is a quarter of the calories, with a lowest amount for your size, and carbs are the rest. ${floors}`;
+    if (method === 'size') return `How they are worked out: the energy your body uses (from your height, weight and age, and your activity), less or plus calories for your goal and pace. Protein comes from your weight, held at ${share} of the calories. Fat is a quarter of the calories, with a lowest amount for your size, and carbs are the rest. ${floors}`;
+    return `How they are worked out: the energy your body uses (from your lean mass if you give your body fat, else from your height, weight and age, and your activity), less or plus calories for your goal and pace. Protein comes from your lean mass or your weight, held at ${share} of the calories. Fat is a quarter of the calories, with a lowest amount for your size, and carbs are the rest. ${floors}`;
+  }
+  // A hand edit of the result. values: { kcal, protein, carbs, fat } as whole numbers, with key the one just typed.
+  // Editing calories rescales carbs only (with the carbs-below-0 rule); editing a macro changes calories to match.
+  function editTargets(values, key, fatFloor = 0) {
+    if (key === 'kcal') {
+      const fit = fitMacros({ kcal: values.kcal, protein: values.protein, fat: values.fat, fatFloor });
+      return { kcal: values.kcal, protein: fit.protein, carbs: fit.carbs, fat: fit.fat, lowered: fit.lowered };
+    }
+    return { ...values, kcal: kcalFromMacros(values.protein, values.carbs, values.fat), lowered: [] };
+  }
+
+  // The four target numbers as typed. Calories are needed; a blank macro is no target for that line (hand entry).
+  // Protein, carbs and fat must not come to more than the calories. Gives { ok, errors, values }.
+  function readTargetNumbers(raw) {
+    const errors = {};
+    const values = {};
+    const most = targetSettings.most;
+    for (const key of ['kcal', ...macros]) {
+      const read = readNumber(raw[key], key === 'kcal' ? most.kcal : most.grams, true, key === 'kcal');
+      if (read.error) errors[key] = read.error;
+      values[key] = read.value ?? null;
+    }
+    if (!errors.kcal && values.kcal === null) errors.kcal = 'Type a calorie target.';
+    else if (!errors.kcal && values.kcal <= 0) errors.kcal = 'Use a number above 0.';
+    if (!Object.keys(errors).length) {
+      const fromMacros = kcalFromMacros(values.protein, values.carbs, values.fat);
+      if (fromMacros > values.kcal) errors.kcal = `Protein, carbs and fat come to ${fmtInt(fromMacros)} kcal, more than ${fmtInt(values.kcal)}. Lower one of them, or raise the calories.`;
+    }
+    return { ok: !Object.keys(errors).length, errors, values };
+  }
+
+  // A calorie target under the floor is allowed when typed by hand, with a caution, never blocked.
+  const belowFloor = (kcal, sex) => kcal > 0 && kcal < floorFor(sex);
+
+  // The setup's answers as typed. raw: { sex, birthYear, cm, ft, inch, weight, bodyFat, activity, goal, pace }; unit
+  // 'kg' or 'lb' (height in cm with kg, ft + in with lb); year: this year.
+  // Gives { ok, errors, values, underAge, minor, lowFat }. values: { sex, birthYear, age, heightCm, weightKg, bodyFat,
+  // activity, goal, pacePercent }, unrounded (the lb example); bodyFat is null when left blank.
+  function readSetup(raw, { unit, year }) {
+    const t = targetSettings;
+    const errors = {};
+    const values = { sex: null, birthYear: null, age: null, heightCm: null, weightKg: null, bodyFat: null, activity: null, goal: null, pacePercent: null };
+    if (sexes.includes(raw.sex)) values.sex = raw.sex; else errors.sex = 'Pick one. Prefer not to say is fine.';
+    const born = readNumber(raw.birthYear, 99999, true, true);
+    if (born.error) errors.birthYear = born.error;
+    else if (born.value === null) errors.birthYear = 'Type the year you were born.';
+    else if (born.value > year || year - born.value > t.oldestAge) errors.birthYear = `Use a year from ${year - t.oldestAge} to ${year}.`;
+    else { values.birthYear = born.value; values.age = ageFrom(born.value, year); }
+    if (unit === 'lb') {
+      const ft = readNumber(raw.ft, 99, true, true);
+      const inch = readNumber(raw.inch, 99, false);
+      const [low, high] = t.heightIn;
+      if (ft.error || inch.error) errors.height = 'Use whole feet, then inches, like 5 ft 11 in.';
+      else if (ft.value === null) errors.height = 'Type your height.';
+      else if ((inch.value ?? 0) >= 12) errors.height = 'Inches go from 0 to 11.';
+      else {
+        const inches = ft.value * 12 + (inch.value ?? 0);
+        if (inches < low || inches > high) errors.height = 'Use a height from 3 ft 11 in to 7 ft 6 in.';
+        else values.heightCm = inches * t.cmPerInch;
+      }
+    } else {
+      const cm = readNumber(raw.cm, 9999, false);
+      const [low, high] = t.heightCm;
+      if (cm.error) errors.height = cm.error;
+      else if (cm.value === null) errors.height = 'Type your height.';
+      else if (cm.value < low || cm.value > high) errors.height = `Use a height from ${low} to ${high} cm.`;
+      else values.heightCm = cm.value;
+    }
+    // The weight is not rounded before the formula: 187.4 lb is 85.0033 kg, not 85.
+    const typedWeight = parseNumber(raw.weight);
+    const [low, high] = unit === 'lb' ? t.weightLb : t.weightKg;
+    if (typedWeight === null) errors.weight = 'Type your weight.';
+    else if (Number.isNaN(typedWeight)) errors.weight = 'Use a number, like 72.5.';
+    else if (typedWeight < low || typedWeight > high) errors.weight = `Use a weight from ${low} to ${high} ${unit}.`;
+    else values.weightKg = kgFrom(round1(typedWeight), unit);
+    // Body fat: optional, whole or one decimal, 3 to 60 %.
+    const typedFat = parseNumber(raw.bodyFat);
+    const [fatLow, fatHigh] = t.bodyFat;
+    if (Number.isNaN(typedFat)) errors.bodyFat = 'Use a number, like 18.5, or leave it blank.';
+    else if (typedFat !== null && round1(typedFat) !== typedFat) errors.bodyFat = 'Use a whole number or one decimal, like 18.5.';
+    else if (typedFat !== null && (typedFat < fatLow || typedFat > fatHigh)) errors.bodyFat = `Use a body fat from ${fatLow} to ${fatHigh} %, or leave it blank.`;
+    else values.bodyFat = typedFat;
+    if (activities.some(a => a.key === raw.activity)) values.activity = raw.activity; else errors.activity = 'Pick how active you are.';
+    const lowFat = lowBodyFat(values.bodyFat, values.sex);
+    if (!goals.includes(raw.goal)) errors.goal = 'Pick a goal.';
+    else if (raw.goal === 'lose' && lowFat) errors.goal = 'Losing weight isn\'t offered at this body fat. You can hold or gain.';
+    else values.goal = raw.goal;
+    if (values.goal === 'hold') values.pacePercent = 0;
+    else if (values.goal) {
+      const pace = Number(raw.pace);
+      if (t.paces[values.goal].includes(pace)) values.pacePercent = pace; else errors.pace = 'Pick a pace.';
+    }
+    // The gates use the age you are certainly (the count is one year high before your birthday): calculated targets
+    // from certainly 14 (D50), the one sentence until certainly 18 (D52).
+    const underAge = values.age !== null && values.age < t.calculatedFromAge;
+    const minor = values.age !== null && isMinor(values.age);
+    // Extreme answers with body fat can come to more than a record may hold (D55).
+    if (!Object.keys(errors).length && !underAge && calculateTargets(values)?.tooHigh) {
+      errors.bodyFat = `With this weight and body fat the estimate is over ${fmtInt(t.most.kcal)} kcal a day, more than the app can set. Check both numbers.`;
+    }
+    // A lean mass too small to be real is a typing error, as at the high end (D61).
+    if (!errors.bodyFat && !errors.weight && values.bodyFat !== null && values.weightKg && leanKgOf(values.weightKg, values.bodyFat) < t.leanMinKg) {
+      errors.bodyFat = `With this weight and body fat your lean mass would be under ${fmtInt(weightIn(t.leanMinKg, unit))} ${unit}, which cannot be right. Check both numbers.`;
+    }
+    return { ok: !Object.keys(errors).length, errors, values, underAge, minor, lowFat };
+  }
+  // A pace in your unit: "0.56 kg" or "0.3 lb" (kg to 2 decimals, lb to 1).
+  function weekly(kg, unit) {
+    const value = Math.abs(weightIn(kg, unit));
+    return `${(unit === 'lb' ? round1(value) : round2(value)).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${unit}`;
+  }
+  // "0.5 % = about 0.9 lb a week", for the pace choices.
+  const paceText = (pacePercent, weightKg, unit) => `about ${weekly(pacePercent / 100 * weightKg, unit)} a week`;
+
+  // The pace sentence, from the real pace (kg a week, negative for a gain) of the calories as they stand. The cap,
+  // floor and no-deficit sentences are only true of the app's own number: once you change the calories (edited), only
+  // the plain sentence is said (M2, review 2026-12-03).
+  function paceSentence({ goal, realPaceKg, edited = false, noDeficit = false, floorApplied = false, capApplied = false, floor = 0 }, unit) {
+    const lose = `At this target you would lose about ${weekly(realPaceKg, unit)} a week.`;
+    const gain = `At this target you would gain about ${weekly(realPaceKg, unit)} a week.`;
+    if (!edited) {
+      if (goal === 'hold') return 'This is your estimated daily energy, so your weight should hold steady.';
+      if (goal === 'gain') return gain;
+      if (noDeficit) return 'Your estimated needs are already at or below the lowest target this app sets, so it has not set a deficit.';
+      if (floorApplied) return `Your target is held at ${fmtInt(floor)} kcal, the lowest this app sets. ${lose}`;
+      if (capApplied) return `Your deficit is capped at a quarter of your daily energy. ${lose}`;
+      return lose;
+    }
+    if (weekly(realPaceKg, unit) === `0 ${unit}`) return 'At this target your weight should hold steady.';
+    return realPaceKg > 0 ? lose : gain;
+  }
+
+  // The calories line: your daily energy and where its resting part came from (method 'lean': your lean mass; 'size':
+  // your height, weight and age), then what the app took off or added, or (edited) how far your own number is from
+  // that energy. level: an entry of activities.
+  function kcalSentence({ tdee, bmr, level, goal, change, method = 'size', noDeficit = false, edited = false, kcal = null }) {
+    const from = method === 'lean' ? 'from your lean mass' : 'from your height, weight and age';
+    const energy = `Your body uses about ${fmtInt(tdee)} kcal a day: ${fmtInt(bmr)} at rest (${from}), times ${level.factor} for ${level.name.toLowerCase()}.`;
+    if (edited) {
+      const gap = round0(Math.abs(tdee - kcal));
+      if (!gap) return `${energy} Your target is that.`;
+      return `${energy} Your own target is ${fmtInt(gap)} ${kcal < tdee ? 'under' : 'over'} that.`;
+    }
+    const day = round0(Math.abs(change));
+    if (goal === 'hold') return `${energy} Your target is that, to hold your weight.`;
+    if (goal === 'gain') return `${energy} Plus ${fmtInt(day)} a day for your pace.`;
+    return noDeficit ? energy : `${energy} Less ${fmtInt(day)} a day for your pace.`;
+  }
+
+  // The one sentence shown above the numbers under 18 (D52), on the result and in About.
+  const underEighteenText = targetSettings.underEighteenText;
+
+  // The one-line reasons under each number, in plain words (the Targets note). inputs as readSetup gives them.
+  function targetReasons(inputs, calc, unit) {
+    const t = targetSettings;
+    const level = activities.find(a => a.key === inputs.activity);
+    const goalWord = { lose: 'losing', hold: 'holding', gain: 'gaining' }[inputs.goal];
+    // The base protein would be: per kg of lean mass with body fat, else per kg of body weight.
+    const base = calc.method === 'lean' ? `${t.proteinPerLeanKg[inputs.goal].toFixed(1)} g per kg of lean mass` : `${t.proteinPerKg[inputs.goal].toFixed(1)} g per kg of body weight`;
+    const protein = calc.proteinCapped ? `Held at ${round0(t.proteinShare * 100)} % of your calories (${base} would be ${fmtInt(calc.proteinWanted)} g).`
+      : calc.method === 'lean' ? `${base} (${fmtGrams(weightIn(calc.leanKg, unit))} ${unit}), for ${goalWord}.` : `${base}, for ${goalWord}.`;
+    return {
+      kcal: kcalSentence({ tdee: calc.tdee, bmr: calc.bmr, level, goal: inputs.goal, change: calc.change, method: calc.method, noDeficit: calc.noDeficit }),
+      pace: paceSentence({ goal: inputs.goal, realPaceKg: calc.realPaceKg, noDeficit: calc.noDeficit, floorApplied: calc.floorApplied, capApplied: calc.capApplied, floor: calc.floor }, unit),
+      protein,
+      fat: !calc.fatFloorApplied ? 'A quarter of your calories.'
+        : calc.method === 'lean' ? `At least ${t.fatFloorPerLeanKg} g per kg of lean mass.` : `At least ${t.fatFloorPerKg} g per kg of body weight.`,
+      carbs: 'The rest of your calories.',
+      lowCarbs: lowCarbsText(calc.carbs, calc.fatFloorApplied),
+      bodyFat: bodyFatLine(inputs.weightKg, inputs.bodyFat, unit),
+      lowered: loweredText(calc.lowered, calc),
+      underEighteen: calc.minor ? underEighteenText : null,
+    };
+  }
+
+  // The calories and pace lines for the numbers in the fields as they stand: the worked-out lines while the calories
+  // are the app's own, the plain ones once you changed them. Gives { kcal, pace, edited }.
+  function resultLines(inputs, calc, kcal, unit) {
+    const level = activities.find(a => a.key === inputs.activity);
+    const edited = kcal !== calc.kcal;
+    if (!edited) { const reasons = targetReasons(inputs, calc, unit); return { kcal: reasons.kcal, pace: reasons.pace, edited }; }
+    return {
+      kcal: kcalSentence({ tdee: calc.tdee, bmr: calc.bmr, level, goal: inputs.goal, change: calc.change, method: calc.method, edited, kcal }),
+      pace: paceSentence({ goal: inputs.goal, realPaceKg: realPace(calc.tdee, kcal), edited }, unit),
+      edited,
+    };
+  }
+
+  // About your targets, from what the record stored (worked), so an old record keeps its reasons when the formula
+  // changes. Null for targets typed by hand or a record whose workings cannot be read. year: this year, for the
+  // sentence under 18 (from the stored birth year, so it goes once you are certainly 18).
+  function aboutLines(record, unit, year) {
+    if (!checkTarget(record) || record.off === true || !record.inputs || !record.worked) return null;
+    const { inputs, worked } = record;
+    const level = activities.find(a => a.key === inputs.activity);
+    const edited = record.edited === true;
+    const floor = floorFor(inputs.sex);
+    const noDeficit = typeof worked.noDeficit === 'boolean' ? worked.noDeficit : inputs.goal === 'lose' && floor >= worked.tdee;
+    return {
+      kcal: kcalSentence({ tdee: worked.tdee, bmr: worked.bmr, level, goal: inputs.goal, change: worked.change, method: hasBodyFat(inputs.bodyFat) ? 'lean' : 'size', noDeficit, edited, kcal: record.kcal }),
+      pace: paceSentence({ goal: inputs.goal, realPaceKg: worked.realPaceKg, edited, noDeficit, floorApplied: worked.floorApplied, capApplied: worked.capApplied, floor }, unit),
+      underEighteen: isMinor(ageFrom(inputs.birthYear, year)) ? underEighteenText : null,
+      bodyFat: bodyFatLine(inputs.weightKg, inputs.bodyFat, unit),
+      how: howText(hasBodyFat(inputs.bodyFat) ? 'lean' : 'size'),
+    };
+  }
+  // The words for what the carbs-below-0 rule lowered.
+  function loweredText(lowered, values) {
+    if (!lowered?.length) return null;
+    const parts = ['Carbs would have gone below 0.'];
+    if (lowered.includes('fat')) parts.push(`Fat went down to its lowest, ${fmtInt(values.fat)} g.`);
+    if (lowered.includes('protein')) parts.push(`Protein was lowered to ${fmtInt(values.protein)} g.`);
+    parts.push(`Carbs are ${fmtInt(values.carbs)} g.`);
+    return parts.join(' ');
+  }
+
+  // The targets record (Data and Storage note). calc and inputs are null for targets typed by hand.
+  function targetRecord({ from, now, values, calc = null, inputs = null }) {
+    const edited = !calc || ['kcal', ...macros].some(key => values[key] !== calc[key]);
+    return {
+      from, v: 1, kcal: values.kcal, protein: values.protein, carbs: values.carbs, fat: values.fat, edited,
+      inputs: calc && inputs ? { sex: inputs.sex, birthYear: inputs.birthYear, age: inputs.age, heightCm: round2(inputs.heightCm), weightKg: round3(inputs.weightKg),
+        activity: inputs.activity, goal: inputs.goal, pacePercent: inputs.pacePercent, bodyFat: hasBodyFat(inputs.bodyFat) ? inputs.bodyFat : null } : null,
+      worked: calc ? { bmr: calc.bmr, tdee: calc.tdee, change: calc.change, realPaceKg: inputs?.goal === 'hold' && !edited ? 0 : realPace(calc.tdee, values.kcal),
+        floorApplied: calc.floorApplied, capApplied: calc.capApplied, noDeficit: calc.noDeficit } : null,
+      createdAt: now,
+    };
+  }
+  // Targets turned off from a day: a record of its own, so earlier days keep the targets they had.
+  const offTarget = ({ from, now }) => ({ from, v: 1, off: true, createdAt: now });
+
+  // A targets record as stored or restored: checked before it is drawn (targetFor returns it raw). An "off" record
+  // is valid and means no targets from that day. Limits match what the setup and a hand edit can save.
+  function checkTarget(record) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) || record.v !== 1 || !isDay(record.from)) return false;
+    if (record.createdAt !== undefined && !isTime(record.createdAt)) return false;
+    if (record.off === true) return true;
+    if (record.off !== undefined && record.off !== false) return false;
+    const most = targetSettings.most;
+    if (!isAmount(record.kcal) || record.kcal <= 0 || record.kcal > most.kcal) return false;
+    if (!macros.every(key => record[key] === null || record[key] === undefined || (isAmount(record[key]) && record[key] <= most.grams))) return false;
+    if (record.edited !== undefined && typeof record.edited !== 'boolean') return false;
+    if (!['inputs', 'worked'].every(key => record[key] === null || record[key] === undefined || plainValues(record[key]))) return false;
+    // Inside them, the types the setup writes (review 2026-12-03): a damaged file never prints NaN in About.
+    const i = record.inputs;
+    const finite = (n, low, high) => typeof n === 'number' && Number.isFinite(n) && n >= low && n <= high;
+    if (i && !(sexes.includes(i.sex) && Number.isInteger(i.birthYear) && finite(i.age, 0, 200) && finite(i.heightCm, 119, 231) &&
+      finite(i.weightKg, 29.9, 300.1) && activities.some(a => a.key === i.activity) && goals.includes(i.goal) && finite(i.pacePercent, 0, 1) &&
+      (i.bodyFat === undefined || i.bodyFat === null || finite(i.bodyFat, targetSettings.bodyFat[0], targetSettings.bodyFat[1])))) return false;
+    const w = record.worked;
+    if (w && !(['bmr', 'tdee', 'change', 'realPaceKg'].every(key => finite(w[key], -1e5, 1e5)) && w.tdee > 0 &&
+      typeof w.floorApplied === 'boolean' && typeof w.capApplied === 'boolean' && (w.noDeficit === undefined || typeof w.noDeficit === 'boolean'))) return false;
+    return true;
+  }
+  // The targets a day is judged against: a good record that is not "off", or null.
+  const targetInForce = record => (checkTarget(record) && record.off !== true ? record : null);
+
+  // The 2 kg prompt: your latest weigh-in dated after the day the targets start from, against the weight they were
+  // worked out from. A weigh-in on that day itself is left out (D46, changed in review 2026-12-03): the setup may have
+  // corrected it. weighIns: oldest first, as workoutStorage.readBodyweight gives them. Gives { kg, date } (kg signed)
+  // or null. From 2d the trend replaces the latest weigh-in.
+  function weightMoved(record, weighIns) {
+    const was = record?.inputs?.weightKg;
+    if (!(typeof was === 'number' && was > 0) || !isDay(record.from)) return null;
+    const since = (weighIns ?? []).filter(entry => entry && typeof entry.date === 'string' && entry.date > record.from && entry.weight > 0);
+    const latest = since[since.length - 1];
+    if (!latest) return null;
+    const moved = kgFrom(latest.weight, latest.unit) - was;
+    return Math.abs(moved) > targetSettings.recheckKg ? { kg: round2(moved), date: latest.date } : null;
+  }
+
+  // The re-check card: Lose in force while your saved body fat (settings.profile, from the setup now and from 2d's log
+  // later) is under the line for your sex (D49); else the 2 kg prompt. It never changes the targets.
+  // Gives { kind: 'lowFat', bodyFat, line, date } (date: a key for Not now) or { kind: 'moved', kg, date } or null.
+  function recheck(record, weighIns, profile = null) {
+    if (record?.inputs?.goal === 'lose' && lowBodyFat(profile?.bodyFat, profile?.sex ?? record.inputs.sex)) {
+      const sex = sexes.includes(profile?.sex) ? profile.sex : sexes.includes(record.inputs.sex) ? record.inputs.sex : 'unsaid';
+      return { kind: 'lowFat', bodyFat: profile.bodyFat, line: targetSettings.lowBodyFat[sex], date: `body-fat-${profile.bodyFat}` };
+    }
+    const moved = weightMoved(record, weighIns);
+    return moved ? { kind: 'moved', ...moved } : null;
+  }
   // ---------- records ----------
   // Tombstones beyond the newest 5,000 are pruned on write (D9).
   const tombstonesToDrop = count => Math.max(0, count - settings.tombstones);
@@ -525,8 +975,8 @@
       meal.items.every(item => maybeId(item.foodId) && totalsWithin(item) && amountWithin(item.amount, item.unit) && perWithin(item.per)),
     entries: entry => entry?.v === 1 && isId(entry.id) && checkEntry(entry) && [entry.foodId, entry.mealId, entry.mealRun].every(maybeId) &&
       totalsWithin(entry) && amountWithin(entry.amount, entry.unit) && perWithin(entry.per) && (entry.createdAt === undefined || isTime(entry.createdAt)),
-    targets: target => target?.v === 1 && isDay(target.from) && ['kcal', ...macros].every(key => isAmount(target[key])) &&
-      target.kcal <= settings.quick.kcal && macros.every(key => target[key] <= settings.quick.grams),
+    // The same check as on read (2c): what the setup and a hand edit can save, and "off" records.
+    targets: checkTarget,
     measurements: m => m?.v === 1 && isDay(m.day) && isText(m.site, 40) && /^[a-z-]{1,40}$/.test(m.site) && m.id === `${m.day}:${m.site}` &&
       isAmount(m.value) && m.value > 0 && m.value <= 1000 && ['cm', 'in'].includes(m.unit),
   };
@@ -553,7 +1003,10 @@
     for (const key of ['profile', 'goal']) {
       const value = settingsPart[key];
       if (value === undefined || value === null) continue;
-      if (plainValues(value)) data.settings[key] = { ...value };
+      // A body fat in your answers is held to the setup's range (review 2026-12-03), so a file cannot show "2 %".
+      const fatOk = key !== 'profile' || value.bodyFat === undefined || value.bodyFat === null ||
+        (typeof value.bodyFat === 'number' && value.bodyFat >= targetSettings.bodyFat[0] && value.bodyFat <= targetSettings.bodyFat[1]);
+      if (plainValues(value) && fatOk) data.settings[key] = { ...value };
       else skipped.settings++;
     }
     if (Array.isArray(part.deleted)) {
@@ -631,6 +1084,9 @@
     tombstonesToDrop, checkFood, checkEntry, checkMeal, upgrade,
     mealItemFromEntry, mealItemFromFood, readMealName, makeMeal, usedMeal, mealEntries, mealTotals, mealLine, itemsText, copyEntries, slotGroups,
     readNutrition, mergePlan, readMeal, foodBackupDue,
+    targetSettings, activities, sexes, goals, ageFrom, kgFrom, weightIn, leanKgOf, isMinor, floorFor, lowBodyFat, underEighteenText, lowCarbsText, bodyFatLine, howText, realPace, fitMacros, calculateTargets, editTargets,
+    readTargetNumbers, belowFloor, readSetup, weekly, paceText, targetReasons, loweredText, targetRecord, offTarget, checkTarget,
+    targetInForce, weightMoved, recheck, paceSentence, kcalSentence, resultLines, aboutLines,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;
