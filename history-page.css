@@ -71,3 +71,13 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .week-muscle-sets { font-variant-numeric: tabular-nums; font-weight: 600; }
 .week-muscle-detail { grid-column: 2 / -1; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .week-note { margin-top: var(--space-3); color: var(--muted); font-size: .8125rem; }
+/* The week's figure: about 300 px tall on a phone, beside the list from 640 px. */
+.week-figure { display: grid; justify-items: center; gap: var(--space-2); }
+.week-figure .rotation-stage { width: min(150px, 42vw); }
+.week-legend { max-width: 32ch; color: var(--muted); font-size: .8125rem; text-align: center; }
+.week-legend-main { color: var(--amber); font-weight: 600; }
+.week-legend-helper { color: var(--cyan); font-weight: 600; }
+@media (min-width: 640px) {
+  .week-body { grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
+  .week-figure .rotation-stage { width: 170px; }
+}

@@ -114,6 +114,19 @@
     for (const listener of weekListeners) listener(result);
   }
 
+  // The week's muscles on the rotating figure: amber where a muscle was a main muscle this week, cyan where only a
+  // helper (weekly-sets.js figureMuscles). It is built once and repainted for each week; the view stays where you turned it.
+  const stage = $('[data-week-stage]');
+  const turntable = window.anatomyTurntable;
+  if (stage && turntable && W) {
+    weekListeners.push(result => {
+      const muscles = W.figureMuscles(result.muscles);
+      // The first week drawn picks the opening view (front or back), as a profile does.
+      if (!stage.querySelector('[data-rotation-frame]')) turntable.build(stage, muscles);
+      else turntable.paint(stage, muscles);
+    });
+  } else stage?.closest('.week-figure')?.remove();
+
   function stepWeek(step) {
     const start = W.addDays(week.start, step * 7);
     if (start < week.first || start > week.now) return;
@@ -174,6 +187,8 @@
   }
 
   render();
+  // anatomy-rotation.js, which runs next, turns a stage that has its views; with no workouts yet, it gets a bare figure.
+  if (stage && turntable && !stage.querySelector('[data-rotation-frame]')) turntable.build(stage, []);
   // History belongs with Home (it is reached from Home's Last workout card), so the tab bar marks Home, not the
   // Library tab app-navigation.js marks for a page it doesn't list. That script runs after this one, before this event.
   document.addEventListener('DOMContentLoaded', () => {

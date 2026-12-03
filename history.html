@@ -7,13 +7,16 @@
   <meta name="color-scheme" content="dark">
   <title>History · Workout Optimizer</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
   <link rel="stylesheet" href="history-page.css">
   <script src="exercise-catalog-data.js" defer></script>
   <script src="exercise-catalog.js" defer></script>
   <script src="workout-storage.js" defer></script>
   <script src="records.js" defer></script>
   <script src="weekly-sets.js" defer></script>
+  <script src="anatomy-turntable.js" defer></script>
   <script src="history-page.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
 <body class="history-page">
@@ -45,6 +48,12 @@
       </div>
       <p class="week-summary" data-week-summary></p>
       <div class="week-body">
+        <!-- The muscles trained this week on the rotating figure (anatomy-turntable.js, paint only). The list beside it
+             names the same muscles, for screen readers and for reading. -->
+        <div class="week-figure">
+          <div class="rotation-stage" data-rotation-stage data-week-stage tabindex="0" role="group" aria-label="Figure of the muscles you trained this week; the list names them" aria-keyshortcuts="ArrowLeft ArrowRight"></div>
+          <p class="week-legend"><span class="week-legend-main">Amber</span>: a main muscle this week. <span class="week-legend-helper">Cyan</span>: only a helper. Drag to turn.</p>
+        </div>
         <ul class="week-muscles" data-week-muscles aria-label="Working sets per muscle this week"></ul>
       </div>
       <p class="week-note">Each working set counts 1 for the exercise's main muscles and ½ for its helper muscles, rounded. Warm-ups are left out.</p>

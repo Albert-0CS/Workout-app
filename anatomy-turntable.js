@@ -145,32 +145,19 @@
     return button;
   }
 
-  function buildFrame([label, angle, source, mirrored = false], muscles) {
-    const frame = document.createElement('figure');
-    frame.className = 'profile-figure anatomy-art rotation-frame rotation-generated';
-    if (mirrored) frame.classList.add('rotation-mirrored');
-    frame.dataset.rotationFrame = label;
-    frame.hidden = true;
+  // A muscle's regions at one angle of the turntable.
+  const regionsAt = (angle, mirrored) => ([name, role]) => {
+    const entry = atlas[aliases[name] ?? name];
+    // An unknown name (a page newer than this script) paints nothing instead of stopping the figure.
+    if (!entry) return [];
+    const [description, views] = entry;
+    return (views[angle] ?? []).map(([cx, y, rx, ry], index) => ({
+      name, role, description, index, x: mirrored ? 100 - cx : cx, y, rx, ry,
+    }));
+  };
 
-    const image = document.createElement('img');
-    image.width = 887;
-    image.height = 1774;
-    image.alt = `${label} view of the anatomy model`;
-    image.draggable = false;
-    image.src = source;
-    frame.append(image);
-
-    const regionsOf = ([name, role]) => {
-      const entry = atlas[aliases[name] ?? name];
-      // An unknown name (a page newer than this script) paints nothing instead of stopping the figure.
-      if (!entry) return [];
-      const [description, views] = entry;
-      return (views[angle] ?? []).map(([cx, y, rx, ry], index) => ({
-        name, role, description, index, x: mirrored ? 100 - cx : cx, y, rx, ry,
-      }));
-    };
-
-    // Paint: secondaries first, so a primary's paint is never covered by a secondary's.
+  // Paint: secondaries first, so a primary's paint is never covered by a secondary's.
+  function paintFrame(frame, regionsOf, muscles) {
     const ordered = [...muscles].sort((a, b) => (a[1] === 'Primary') - (b[1] === 'Primary'));
     for (const { role, x, y, rx, ry } of ordered.flatMap(regionsOf)) {
       // The overlay tints; the lift brightens the same area where it lies on the dark shorts.
@@ -186,9 +173,10 @@
         frame.append(span);
       }
     }
+  }
 
-    // Hotspots in the page's own order (primary before secondary for keyboard and screen readers),
-    // with primaries raised so a click on a primary's paint always opens the primary.
+  // What the opening view is chosen by: how many primaries this view shows, and whether it shows the first-listed one.
+  function openingCounts(regionsOf, muscles) {
     let primaryCount = 0;
     let showsFirstPrimary = false;
     const firstPrimary = muscles.find(([, role]) => role === 'Primary')?.[0];
@@ -196,6 +184,34 @@
       const regions = regionsOf(muscle);
       if (muscle[1] === 'Primary' && regions.length) primaryCount++;
       if (muscle[0] === firstPrimary && regions.length) showsFirstPrimary = true;
+    }
+    return { primaryCount, showsFirstPrimary };
+  }
+
+  function buildFrame([label, angle, source, mirrored = false], muscles, hotspots = true) {
+    const frame = document.createElement('figure');
+    frame.className = 'profile-figure anatomy-art rotation-frame rotation-generated';
+    if (mirrored) frame.classList.add('rotation-mirrored');
+    frame.dataset.rotationFrame = label;
+    frame.hidden = true;
+
+    const image = document.createElement('img');
+    image.width = 887;
+    image.height = 1774;
+    image.alt = `${label} view of the anatomy model`;
+    image.draggable = false;
+    image.src = source;
+    frame.append(image);
+
+    const regionsOf = regionsAt(angle, mirrored);
+    paintFrame(frame, regionsOf, muscles);
+    if (!hotspots) return { frame, ...openingCounts(regionsOf, muscles) };
+
+    // Hotspots in the page's own order (primary before secondary for keyboard and screen readers),
+    // with primaries raised so a click on a primary's paint always opens the primary.
+    const { primaryCount, showsFirstPrimary } = openingCounts(regionsOf, muscles);
+    for (const muscle of muscles) {
+      const regions = regionsOf(muscle);
       for (const { name, role, description, index, x, y, rx, ry } of regions) {
         const button = createHotspot(name, role, description, x, y, rx, ry, index === 0);
         if (role === 'Primary') button.style.zIndex = 1;
@@ -214,16 +230,40 @@
     return { frame, primaryCount, showsFirstPrimary };
   }
 
+  // Start with a full front or back view that shows the most primary targets; on a tie, the one that
+  // shows the first-listed primary; otherwise the back.
+  function openingView(views) {
+    const [back, front] = [views[0], views[4]];
+    return front.primaryCount !== back.primaryCount
+      ? (front.primaryCount > back.primaryCount ? front : back)
+      : (front.showsFirstPrimary && !back.showsFirstPrimary ? front : back);
+  }
+
   for (const stage of document.querySelectorAll('[data-rotation-stage][data-anatomy-muscles]')) {
     const muscles = JSON.parse(stage.dataset.anatomyMuscles);
     const views = frames.map(frame => buildFrame(frame, muscles));
-    // Start with a full front or back view that shows the most primary targets; on a tie, the one that
-    // shows the first-listed primary; otherwise the back.
-    const [back, front] = [views[0], views[4]];
-    const initial = front.primaryCount !== back.primaryCount
-      ? (front.primaryCount > back.primaryCount ? front : back)
-      : (front.showsFirstPrimary && !back.showsFirstPrimary ? front : back);
-    initial.frame.hidden = false;
+    openingView(views).frame.hidden = false;
     stage.replaceChildren(...views.map(({ frame }) => frame));
   }
+
+  // For a page whose muscles change while it is open (the History page's trained muscles, added 2026-12-03).
+  // Paint only, with no hotspots: the page lists the same muscles in text. Profiles don't use this; they are built
+  // above from data-anatomy-muscles, exactly as before. muscles: [[name, 'Primary' | 'Secondary']].
+  window.anatomyTurntable = {
+    // Fills an empty stage with the eight views, opening on the front or back as a profile would.
+    build(stage, muscles) {
+      const views = frames.map(frame => buildFrame(frame, muscles, false));
+      openingView(views).frame.hidden = false;
+      stage.replaceChildren(...views.map(({ frame }) => frame));
+    },
+    // Repaints a stage made by build(). The view shown stays where you turned it.
+    paint(stage, muscles) {
+      for (const frame of stage.querySelectorAll('[data-rotation-frame]')) {
+        const [, angle, , mirrored = false] = frames.find(([label]) => label === frame.dataset.rotationFrame) ?? [];
+        if (!angle) continue;
+        for (const span of frame.querySelectorAll('.rotation-muscle-overlay, .rotation-muscle-lift')) span.remove();
+        paintFrame(frame, regionsAt(angle, mirrored), muscles);
+      }
+    },
+  };
 })();
