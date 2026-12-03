@@ -297,6 +297,9 @@
 }
 
 .history-sets strong span { color: var(--muted); font-size: .8rem; font-weight: 500; }
+/* A new personal best (records.js), in strength's own chart colour. */
+.history-sets li.history-set-best { border-color: var(--chart-strength); }
+.history-sets .history-set-best small { color: var(--chart-strength); font-size: .75rem; font-weight: 600; }
 
 .history-sr-only {
   position: absolute;

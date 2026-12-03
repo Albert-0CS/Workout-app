@@ -1,0 +1,93 @@
+/* History page (history.html, history-page.js). Shared tokens, header, buttons and type come from styles.css. */
+.workout-history h1 { margin-bottom: var(--space-2); }
+.history-page-lead { max-width: 60ch; color: var(--muted); overflow-wrap: anywhere; }
+.history-page-lead a { color: var(--primary); }
+.history-page-lead a:hover { color: var(--primary-hover); }
+.history-page-section { margin-top: 40px; }
+.history-page-section > h2 { margin-bottom: var(--space-3); }
+.history-page-section h3 { margin: 0; font-size: 1rem; font-weight: 500; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* All workouts, one month at a time. Off-screen months skip layout and paint until scrolled to, so a long
+   history stays quick to open. */
+.history-month { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+.history-month + .history-month { margin-top: var(--space-6); }
+.history-month-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
+.history-month-title span { color: var(--muted); font-size: var(--font-label); font-weight: 400; }
+.workout-rows { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.workout-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+a.workout-row:hover { border-color: var(--primary-border); background: var(--surface-raised); }
+a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
+.workout-row-date { display: grid; flex-shrink: 0; justify-items: center; width: 40px; line-height: 1.1; }
+.workout-row-date span { color: var(--muted); font-size: .75rem; }
+.workout-row-date strong { font-size: 1.25rem; font-weight: 650; }
+.workout-row-body { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.workout-row-name { font-weight: 500; overflow-wrap: anywhere; }
+.workout-row-meta { color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
+.workout-row-note {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: var(--font-label);
+  font-style: italic;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.workout-row-arrow { flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
+.workout-row-best { justify-self: start; padding: 1px var(--space-2); border: 1px solid var(--chart-strength); border-radius: var(--radius-full); color: var(--chart-strength); font-size: .75rem; font-weight: 600; }
+
+/* Sets per muscle, one week at a time. Amber: a main muscle this week; cyan: only a helper (as on the figure). */
+.week-nav { display: flex; align-items: center; gap: var(--space-2); }
+.week-step { flex-shrink: 0; width: 48px; min-height: 48px; padding: 0; font-size: 1.375rem; line-height: 1; }
+.week-step:disabled { opacity: .4; cursor: default; }
+.week-range { flex: 1; min-width: 0; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
+.week-summary { margin-top: var(--space-2); color: var(--muted); font-size: var(--font-label); text-align: center; overflow-wrap: anywhere; }
+.week-body { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.week-muscles { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.week-muscles li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.week-muscle-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); }
+.week-muscles li[data-role="primary"] .week-muscle-dot { background: var(--amber); }
+.week-muscle-name { font-weight: 500; overflow-wrap: anywhere; }
+.week-muscle-sets { font-variant-numeric: tabular-nums; font-weight: 600; }
+.week-muscle-detail { grid-column: 2 / -1; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.week-note { margin-top: var(--space-3); color: var(--muted); font-size: .8125rem; }
+/* The week's figure: about 300 px tall on a phone, beside the list from 640 px. */
+.week-figure { display: grid; justify-items: center; gap: var(--space-2); }
+.week-figure .rotation-stage { width: min(150px, 42vw); }
+.week-legend { max-width: 32ch; color: var(--muted); font-size: .8125rem; text-align: center; }
+.week-legend-main { color: var(--amber); font-weight: 600; }
+.week-legend-helper { color: var(--cyan); font-weight: 600; }
+@media (min-width: 640px) {
+  .week-body { grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
+  .week-figure .rotation-stage { width: 170px; }
+}
+/* Stats for one split: "Show" picks all workouts or one program; its numbers lead the page. */
+.history-scope { margin-top: var(--space-5); }
+.history-scope-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
+.history-scope-pick select { max-width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+.scope-stats { margin-top: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.scope-line { color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
+.scope-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
+.scope-stat dt { color: var(--muted); font-size: .8125rem; }
+.scope-stat dd { font-size: 1.375rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.scope-stat dd small { color: var(--muted); font-size: .8125rem; font-weight: 500; }

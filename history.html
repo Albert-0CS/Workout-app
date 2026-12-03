@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>History · Workout Optimizer</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="anatomy-rotation.css">
+  <link rel="stylesheet" href="history-page.css">
+  <script src="exercise-catalog-data.js" defer></script>
+  <script src="exercise-catalog.js" defer></script>
+  <script src="workout-storage.js" defer></script>
+  <script src="records.js" defer></script>
+  <script src="weekly-sets.js" defer></script>
+  <script src="anatomy-turntable.js" defer></script>
+  <script src="history-page.js" defer></script>
+  <script src="anatomy-rotation.js" defer></script>
+  <script src="app-navigation.js" defer blocking="render"></script>
+</head>
+<body class="history-page">
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="shell workout-history" tabindex="-1">
+    <h1>History</h1>
+    <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
+    <noscript><p class="history-page-lead">The history needs JavaScript.</p></noscript>
+
+    <!-- Stats for one split (Phase 4): pick a program and the whole page counts only its workouts. -->
+    <section class="history-scope" id="history-scope" aria-label="Stats for one program" data-scope hidden>
+      <label class="history-scope-pick"><span>Show</span><select data-history-scope></select></label>
+      <div class="scope-stats" data-scope-stats hidden></div>
+    </section>
+
+    <!-- Weekly sets per muscle (weekly-sets.js). The week buttons step one week at a time, Monday to Sunday. -->
+    <section class="history-page-section" aria-labelledby="week-title" data-week hidden>
+      <h2 id="week-title">Sets per muscle</h2>
+      <div class="week-nav">
+        <button class="button week-step" type="button" data-week-step="-1" aria-label="Previous week"><span aria-hidden="true">‹</span></button>
+        <p class="week-range" data-week-range aria-live="polite"></p>
+        <button class="button week-step" type="button" data-week-step="1" aria-label="Next week"><span aria-hidden="true">›</span></button>
+      </div>
+      <p class="week-summary" data-week-summary></p>
+      <div class="week-body">
+        <!-- The muscles trained this week on the rotating figure (anatomy-turntable.js, paint only). The list beside it
+             names the same muscles, for screen readers and for reading. -->
+        <div class="week-figure">
+          <div class="rotation-stage" data-rotation-stage data-week-stage tabindex="0" role="group" aria-label="Figure of the muscles you trained this week; the list names them" aria-keyshortcuts="ArrowLeft ArrowRight"></div>
+          <p class="week-legend"><span class="week-legend-main">Amber</span>: a main muscle <span data-week-legend-when>this week</span>. <span class="week-legend-helper">Cyan</span>: only a helper. Drag to turn.</p>
+        </div>
+        <ul class="week-muscles" data-week-muscles aria-label="Working sets per muscle this week"></ul>
+      </div>
+      <p class="week-note">A muscle's number is the working sets where it was a main muscle. Sets where it only helped are shown beside it, not added in. Warm-ups are left out.</p>
+    </section>
+
+    <section class="history-page-section" aria-labelledby="all-workouts-title" data-all-workouts hidden>
+      <h2 id="all-workouts-title">All workouts</h2>
+      <div data-workout-list></div>
+    </section>
+  </main>
+</body>
+</html>
