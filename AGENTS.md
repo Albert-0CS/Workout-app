@@ -20,6 +20,14 @@ Use the Upper Back tag for traps and rhomboids. Keep the individual muscle names
 
 Use Front Delts, Rear Delts, or Side Delts for shoulder tagging. Tag Lats and Upper Back by name for the upper torso.
 
+Tag Glutes as a primary muscle group, with Hip Extension as a joint action, in every squat, lunge, split squat, step-up and leg press. Keep it secondary in Leg Extension, Barbell Push Press, Cossack Squat and the lateral lunges, whose second primary is Adductors (decided 2026-12-03; see `planning/ANATOMY_REVIEW.md`, A15).
+
+## Anatomy figure
+
+The rotating figure is built by `anatomy-turntable.js` from the page's `data-anatomy-muscles` and one shared atlas of ellipses. Besides the tag names, the atlas has individual regions such as `Traps`, `Upper Traps`, `Rhomboids` and `Lower Traps` (the Upper Back tag, painted as `Lower Traps` where an exercise mainly works the lower traps, such as Cable Y Raise), and `Calves` and `Soleus`. Each region is two spans: `.rotation-muscle-overlay` (`mix-blend-mode: color`, which keeps the skin's shading) and `.rotation-muscle-lift` (`lighten` with a deep amber or cyan, so paint on the dark shorts reads clearly while paint on skin is unchanged). Paint is drawn secondaries first, so a primary is never covered; hotspots stay in the page's order (primary first for keyboard and screen readers), with primaries raised above secondaries. On a tie in primaries shown, a profile opens on the front or back view that shows its first-listed primary.
+
+A `.paint-cover` span in a movement figure (`anatomy-rotation.css`) greys out paint baked into an illustration that the tags no longer support, until the image is repainted. Remove the span when its master is replaced. The list is under "Artwork to regenerate" in `planning/ANATOMY_REVIEW.md`.
+
 # Images
 
 The PNGs at the project root are masters. They stay on this computer and are not published (`.gitignore`). Pages, scripts and CSS use WebP copies only: `<name>.webp` (up to 1200 px) on profiles and the anatomy figure, and `thumbs/<name>.webp` (up to 480 px) on library cards, the logger and the picker. After adding or replacing a PNG, run `node tools/make-images.cjs`. It converts only new or changed masters with headless Edge or Chrome, points the references at the copies and rewrites `thumbs/offline-images.json`, the list the offline worker saves at install. `verify-project.cjs` fails on any PNG reference outside `assets/` and on an out-of-date thumbnail list. The app icons in `assets/` stay PNG.

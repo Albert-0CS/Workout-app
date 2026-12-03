@@ -210,3 +210,23 @@
 }
 
 .rotation-layout + .muscle-hint { margin-block: var(--space-3) var(--space-4); }
+
+/* Cover for paint baked into a movement illustration that the tags no longer support (cyan glutes now tagged
+   primary, cyan "biceps" on the back of the arm), until the image is repainted (ANATOMY_REVIEW.md, artwork list).
+   A grey `color` blend takes the colour out of the paint and keeps its shading; the ellipse in --cover-area limits it
+   to that paint, and the illustration itself is the mask, so nothing outside the figure is touched. */
+.paint-cover { display: none; }
+
+@supports (mix-blend-mode: color) {
+  .paint-cover {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: #8a8a8a;
+    clip-path: var(--cover-area);
+    -webkit-mask: var(--cover-image) 0 0 / 100% 100% no-repeat;
+    mask: var(--cover-image) 0 0 / 100% 100% no-repeat;
+    mix-blend-mode: color;
+    pointer-events: none;
+  }
+}

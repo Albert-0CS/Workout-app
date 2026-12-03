@@ -66,7 +66,7 @@
       [rearQuarter]: [[48.2, 15.2, 9.5, 3]], [rear]: pair(43, 15.5, 5.8, 2.8),
     }],
     'Lower Traps': ['Draw the shoulder blades down and help lift the arm overhead.', {
-      [rearQuarter]: [[51.5, 28, 3.2, 3], [56, 28, 2, 2.8]], [rear]: pair(47, 27.5, 2.5, 3.2),
+      [rearQuarter]: [[51.5, 28, 3.2, 3], [56, 28, 2, 2.8]], [rear]: pair(46, 27, 3.5, 4),
     }],
     Rhomboids: ['Draw the shoulder blades toward the spine.', {
       [rearQuarter]: [[50.6, 23.6, 5.2, 3.2], [57, 23.7, 3.1, 3.1]], [rear]: pair(45.5, 24.3, 3.8, 3.2),
@@ -81,7 +81,7 @@
     }],
     Obliques: ['Help rotate the trunk and control the return.', {
       [front]: pair(37.4, 36.1, 3.5, 6.4), [frontQuarter]: [[54.8, 35.7, 4, 7.1]],
-      [side]: [[42, 35.5, 1.6, 5.5]],
+      [side]: [[42.3, 35.5, 2.2, 5.8]],
     }],
     Abductors: ['Move the thigh out to the side at the hip.', {
       [front]: pair(34.7, 43.2, 3, 3.1), [frontQuarter]: [[62.5, 44.8, 3.9, 3.7]], [side]: [[58.1, 42.6, 3.6, 3.1]],
@@ -160,27 +160,47 @@
     image.src = source;
     frame.append(image);
 
+    const regionsOf = ([name, role]) => {
+      const entry = atlas[aliases[name] ?? name];
+      // An unknown name (a page newer than this script) paints nothing instead of stopping the figure.
+      if (!entry) return [];
+      const [description, views] = entry;
+      return (views[angle] ?? []).map(([cx, y, rx, ry], index) => ({
+        name, role, description, index, x: mirrored ? 100 - cx : cx, y, rx, ry,
+      }));
+    };
+
+    // Paint: secondaries first, so a primary's paint is never covered by a secondary's.
+    const ordered = [...muscles].sort((a, b) => (a[1] === 'Primary') - (b[1] === 'Primary'));
+    for (const { role, x, y, rx, ry } of ordered.flatMap(regionsOf)) {
+      // The overlay tints; the lift brightens the same area where it lies on the dark shorts.
+      for (const className of ['rotation-muscle-overlay', 'rotation-muscle-lift']) {
+        const span = document.createElement('span');
+        span.className = className;
+        span.dataset.role = role;
+        span.setAttribute('aria-hidden', 'true');
+        span.style.left = `${x}%`;
+        span.style.top = `${y}%`;
+        span.style.width = `${rx * 2}%`;
+        span.style.height = `${ry * 2}%`;
+        frame.append(span);
+      }
+    }
+
+    // Hotspots in the page's own order (primary before secondary for keyboard and screen readers),
+    // with primaries raised so a click on a primary's paint always opens the primary.
     let primaryCount = 0;
-    for (const [name, role] of muscles) {
-      const [description, views] = atlas[aliases[name] ?? name];
-      const regions = views[angle] ?? [];
-      if (role === 'Primary' && regions.length) primaryCount++;
-      regions.forEach(([cx, y, rx, ry], index) => {
-        const x = mirrored ? 100 - cx : cx;
-        // The overlay tints; the lift brightens the same area where it lies on the dark shorts.
-        const [overlay, lift] = ['rotation-muscle-overlay', 'rotation-muscle-lift'].map(className => {
-          const span = document.createElement('span');
-          span.className = className;
-          span.dataset.role = role;
-          span.setAttribute('aria-hidden', 'true');
-          span.style.left = `${x}%`;
-          span.style.top = `${y}%`;
-          span.style.width = `${rx * 2}%`;
-          span.style.height = `${ry * 2}%`;
-          return span;
-        });
-        frame.append(overlay, lift, createHotspot(name, role, description, x, y, rx, ry, index === 0));
-      });
+    let showsFirstPrimary = false;
+    const firstPrimary = muscles.find(([, role]) => role === 'Primary')?.[0];
+    for (const muscle of muscles) {
+      const regions = regionsOf(muscle);
+      if (muscle[1] === 'Primary' && regions.length) primaryCount++;
+      if (muscle[0] === firstPrimary && regions.length) showsFirstPrimary = true;
+      for (const { name, role, description, index, x, y, rx, ry } of regions) {
+        const button = createHotspot(name, role, description, x, y, rx, ry, index === 0);
+        if (role === 'Primary') button.style.zIndex = 1;
+        frame.append(button);
+      }
     }
 
     const tooltip = document.createElement('div');
@@ -191,16 +211,18 @@
     description.className = 'muscle-tooltip-description';
     tooltip.append(document.createElement('strong'), document.createElement('span'), description);
     frame.append(tooltip);
-    return { frame, primaryCount };
+    return { frame, primaryCount, showsFirstPrimary };
   }
 
   for (const stage of document.querySelectorAll('[data-rotation-stage][data-anatomy-muscles]')) {
     const muscles = JSON.parse(stage.dataset.anatomyMuscles);
-    // Draw secondaries first, so a primary's paint and hotspot are never covered by a secondary's.
-    const ordered = [...muscles].sort((a, b) => (a[1] === 'Primary') - (b[1] === 'Primary'));
-    const views = frames.map(frame => buildFrame(frame, ordered));
-    // Start with a full front or back view that shows the most primary targets.
-    const initial = views[4].primaryCount > views[0].primaryCount ? views[4] : views[0];
+    const views = frames.map(frame => buildFrame(frame, muscles));
+    // Start with a full front or back view that shows the most primary targets; on a tie, the one that
+    // shows the first-listed primary; otherwise the back.
+    const [back, front] = [views[0], views[4]];
+    const initial = front.primaryCount !== back.primaryCount
+      ? (front.primaryCount > back.primaryCount ? front : back)
+      : (front.showsFirstPrimary && !back.showsFirstPrimary ? front : back);
     initial.frame.hidden = false;
     stage.replaceChildren(...views.map(({ frame }) => frame));
   }
