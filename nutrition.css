@@ -1,0 +1,179 @@
+/* The Food tab (nutrition.html). Tokens come from styles.css. Spec: "Nutrition - Day Log" and
+   "Nutrition - Food Entry" in the vault; look from planning/mockups/nutrition-day.html. */
+.nutrition-page {
+  /* --protein, --carbs and --fat are in styles.css (:root), shared with Home. */
+  --dock-height: 88px;
+  /* Phosphor (MIT, assets/phosphor/LICENSE.txt), used on this page only, so they live here and not in fill.css. */
+  --icon-lightning: url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M213.85%2C125.46l-112%2C120a8%2C8%2C0%2C0%2C1-13.69-7l14.66-73.33L45.19%2C143.49a8%2C8%2C0%2C0%2C1-3-13l112-120a8%2C8%2C0%2C0%2C1%2C13.69%2C7L153.18%2C90.9l57.63%2C21.61a8%2C8%2C0%2C0%2C1%2C3%2C12.95Z%22%2F%3E%3C%2Fsvg%3E');
+  --icon-plus: url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M228%2C128a12%2C12%2C0%2C0%2C1-12%2C12H140v76a12%2C12%2C0%2C0%2C1-24%2C0V140H40a12%2C12%2C0%2C0%2C1%2C0-24h76V40a12%2C12%2C0%2C0%2C1%2C24%2C0v76h76A12%2C12%2C0%2C0%2C1%2C228%2C128Z%22%2F%3E%3C%2Fsvg%3E');
+}
+.nutrition-page [data-icon="lightning"] { --icon: var(--icon-lightning); }
+.nutrition-page [data-icon="plus"] { --icon: var(--icon-plus); }
+.food { max-width: 560px; padding-bottom: calc(var(--dock-height) + var(--space-6)); }
+.food h1 { margin-inline-end: auto; font-size: 1.5rem; }
+.food-top { display: flex; align-items: center; gap: var(--space-2); }
+.food-menu-button { width: 44px; padding: 0; background: var(--surface); font-size: 1.25rem; line-height: 1; letter-spacing: .05em; }
+.food-message { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+
+/* .segmented is copied from home.css (its three rules), which this page does not load. */
+.segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
+.segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+
+.button-link { border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
+.button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+
+/* Date row */
+.date-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+.date-step { width: 44px; padding: 0; background: var(--surface); font-size: 1.375rem; line-height: 1; }
+.date-step:disabled { opacity: .35; cursor: default; }
+.date-step:disabled:hover { border-color: transparent; background: var(--surface); }
+.date-label { display: grid; justify-items: center; min-height: 52px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.date-label:hover { border-color: var(--primary-border); }
+.date-label strong { font-size: 1rem; font-weight: 600; }
+.date-label span { color: var(--muted); font-size: .8125rem; }
+.date-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.under-date { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+.under-date:not(:empty) { margin-top: var(--space-1); }
+
+/* Summary card */
+.summary { display: grid; gap: var(--space-4); margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--primary-border); border-radius: var(--radius-xl); background: var(--surface); }
+.kcal-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.kcal-value { font-size: 2.25rem; font-weight: 650; line-height: 1.05; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.kcal-of { color: var(--muted); font-size: var(--font-label); }
+.kcal-left { margin-top: var(--space-1); color: var(--primary); font-size: var(--font-label); font-weight: 600; }
+.kcal-left.is-over, .macro-left.is-over { color: var(--muted); }
+.bar { position: relative; height: 10px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-raised); }
+.bar i { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); border-radius: inherit; background: var(--bar-color, var(--primary)); }
+/* Over a target the bar stays full and striped, never red (D25). */
+.bar.is-over i { background: repeating-linear-gradient(135deg, var(--bar-color, var(--primary)) 0 6px, color-mix(in srgb, var(--bar-color, var(--primary)) 55%, var(--surface-raised)) 6px 12px); }
+.bar-kcal { height: 12px; margin-top: var(--space-3); }
+.macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.macro { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.macro-head { display: flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 500; }
+.macro-head::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--bar-color); }
+.macro-nums { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.macro-nums small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.macro-left { color: var(--muted); font-size: .75rem; }
+[data-macro="protein"] { --bar-color: var(--protein); }
+[data-macro="carbs"] { --bar-color: var(--carbs); }
+[data-macro="fat"] { --bar-color: var(--fat); }
+.summary-note { color: var(--muted); font-size: var(--font-label); text-wrap: pretty; }
+
+/* Meal slots */
+.slots { display: grid; gap: var(--space-3); margin-top: var(--space-5); }
+.slot { padding: var(--space-4) var(--space-4) var(--space-2); border-radius: var(--radius-lg); background: var(--surface); }
+.slot-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.slot-head h2 { font-size: 1rem; font-weight: 600; }
+.slot-kcal { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
+.entries { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--surface-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row:hover { border-color: var(--primary-border); }
+.row-main { min-width: 0; }
+.row-name { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.row-sub { display: block; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.row-nums { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.row-nums span { display: block; }
+.row-nums small { color: var(--muted); font-size: .75rem; }
+.row-go { flex: none; color: var(--primary); font-size: 1.25rem; line-height: 1; }
+.slot-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); margin-inline-start: calc(var(--space-2) * -1); }
+
+/* Add food: fixed above the tab bar, on the page colour fading out upward, so the list never shows
+   through between it and the tab bar. */
+/* z-index 5: under the tab bar (styles.css lifts the header that holds it to 6). */
+.add-dock { position: fixed; z-index: 5; inset-inline: 0; bottom: 0; padding: 20px 0 16px; background: linear-gradient(to top, var(--bg) 78%, color-mix(in srgb, var(--bg) 0%, transparent)); }
+.add-dock .shell { max-width: 560px; }
+.add-food { width: 100%; min-height: 52px; font-size: 1rem; }
+
+/* Bottom sheet: a <dialog> anchored to the bottom edge. No grabber: it closes with Done, the backdrop or Escape.
+   --keyboard and --view-height follow the on-screen keyboard (nutrition.js), so the Log button stays above it. */
+dialog.sheet {
+  position: fixed;
+  inset: auto 0 var(--keyboard, 0px) 0;
+  width: 100%;
+  max-width: 520px;
+  max-height: min(90dvh, calc(var(--view-height, 100dvh) - 24px));
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--surface);
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* A focused field scrolls in above the sticky action row, not behind it. */
+  scroll-padding-bottom: 120px;
+}
+dialog.sheet::backdrop { background: #000a; }
+.sheet-inner { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4) var(--space-4) 0; }
+/* The space under the last row; the sticky action row may cover it while it sticks. */
+.sheet-inner::after { content: ''; height: env(safe-area-inset-bottom, 0px); }
+.sheet-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.sheet-top > div { min-width: 0; }
+.sheet-top h2 { font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+.sheet-top p { color: var(--muted); font-size: .8125rem; }
+.sheet-top .button { flex: none; }
+.slot-choice { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+.slot-choice .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); font-size: .8125rem; }
+.slot-choice .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.choice-label { margin-bottom: calc(var(--space-2) * -1); color: var(--muted); font-size: .75rem; font-weight: 600; }
+.field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
+.field input, .search-input { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
+.field input[aria-invalid="true"] { border-color: var(--error); }
+.field-error { color: var(--error); font-size: .8125rem; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.way { gap: var(--space-2); min-width: 0; min-height: 52px; border-color: var(--border); background: var(--surface-raised); }
+.way .app-icon { --icon-size: 20px; color: var(--primary); }
+.pick-plus .app-icon { --icon-size: 16px; }
+.skipped-note { margin-top: var(--space-3); }
+.list-title { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.picks { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.pick-plus { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-tonal); color: var(--primary); font-size: 1.25rem; line-height: 1; }
+.note { color: var(--muted); font-size: .8125rem; text-wrap: pretty; }
+.note.is-warning { color: var(--amber); }
+.empty-state { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--muted); }
+.stepper { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; gap: var(--space-2); }
+.stepper .button { min-height: 52px; padding: 0; border-color: var(--border); background: var(--surface-raised); font-size: 1.375rem; }
+.stepper output { display: grid; justify-items: center; text-align: center; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stepper output small { color: var(--muted); font-size: .8125rem; font-weight: 400; overflow-wrap: anywhere; }
+.live { display: grid; gap: 2px; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); font-variant-numeric: tabular-nums; }
+.live strong { font-size: 1.125rem; }
+.big { min-height: 52px; font-size: 1rem; }
+.serving-rows { display: grid; gap: var(--space-2); }
+.serving-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 44px; align-items: end; gap: var(--space-2); }
+.serving-row .button { width: 44px; padding: 0; background: transparent; color: var(--muted); }
+/* The action row (Log, Save, Delete) stays at the bottom of the sheet, on a solid background, so it is
+   in sight above the on-screen keyboard however long the view is. */
+.sheet-actions { position: sticky; z-index: 1; bottom: 0; display: grid; gap: var(--space-2); margin-inline: calc(var(--space-4) * -1); padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); background: var(--surface); }
+.button-danger { border-color: var(--border); background: transparent; color: var(--error); }
+.button-danger:hover { border-color: var(--error); background: transparent; }
+
+/* Page menu */
+dialog.menu { position: fixed; inset: 64px 16px auto auto; width: min(260px, calc(100% - 32px)); margin: 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-raised); color: var(--text); box-shadow: 0 8px 24px #0008; }
+dialog.menu::backdrop { background: #0006; }
+.menu-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.menu-list .button { justify-content: flex-start; width: 100%; background: transparent; }
+
+/* Toast with Undo, above the Add food button. */
+.toast { position: fixed; z-index: 7; left: 50%; bottom: calc(var(--dock-height) + var(--space-2)); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100% - 32px); min-height: 44px; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border-radius: var(--radius-md); background: var(--text); color: var(--bg); font-weight: 500; box-shadow: 0 8px 24px #0008; }
+.toast span { overflow-wrap: anywhere; }
+.toast button { flex: none; min-height: 44px; padding-inline: var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: color-mix(in srgb, var(--primary) 45%, var(--bg)); font: inherit; font-weight: 700; cursor: pointer; }
+.toast:has(button[hidden]) { padding-inline-end: var(--space-4); }
+/* Empty, it stays rendered (a live region is only announced when its text changes while it is there). */
+.toast[data-empty] { opacity: 0; pointer-events: none; }
+/* Inside an open sheet or menu (nutrition.js moves it there): above the sheet's action row and the keyboard. */
+dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
+
+@media (max-width: 700px) {
+  .add-dock { bottom: var(--app-tabs-offset); padding-bottom: 4px; }
+  body > .toast { bottom: calc(var(--app-tabs-offset) + var(--dock-height) + var(--space-1)); }
+  /* The tab bar's own offset covers the space under the dock's backdrop. */
+  .add-dock::after { content: ''; position: absolute; inset: 100% 0 auto; height: var(--app-tabs-offset); background: var(--bg); }
+}
+@media (max-width: 360px) {
+  .summary { padding: var(--space-4); }
+  .macros { gap: var(--space-2); }
+  .slot-choice .button { font-size: .75rem; }
+}

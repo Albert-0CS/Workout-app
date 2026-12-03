@@ -105,5 +105,27 @@
     return { step: { value: jumpsFor(kind, program.unit)[kind === 'plate' ? 1 : 0], unit: program.unit }, guessed: true };
   }
 
-  root.workoutEquipment = { labels, of, hasStack, stackJumps, plateJumps, jumpsFor, jumpQuestion, startingStep };
+  // What the logger's − and + move the weight by when the exercise has no jump of its own in your program, as in a
+  // free workout (added 2026-12-02). A barbell, dumbbell or Smith machine exercise takes your setup answer when it is
+  // in the unit shown. A plate-loaded machine moves by a pair of the smallest usual plates (10 lb or 5 kg), as it
+  // starts in a program. Anything else, or an exercise the list doesn't know, moves by 5 lb or 2.5 kg, as before.
+  // program: the saved program, or null.
+  function freeJump(name, unit, program) {
+    const kind = of(name);
+    const own = program?.steps?.[kind];
+    if (['barbell', 'dumbbell', 'smith'].includes(kind) && own?.unit === unit && Number.isFinite(own.value) && own.value > 0) return own.value;
+    return kind === 'plate' ? plateJumps(unit)[1] : stackJumps(unit)[0];
+  }
+
+  // What the logger's − and + move the weight by. step: the exercise's own jump (from its plan or your program), or
+  // null/undefined. known: it has a plan, or your program has it. An exercise's own jump in the unit shown always
+  // wins. A known exercise shown in the other unit moves 5 lb or 2.5 kg, as it always has; only an exercise
+  // your program doesn't have (a free workout) takes freeJump.
+  function loggerJump({ step, known, name, unit, program }) {
+    if (step && step.unit === unit && Number.isFinite(step.value) && step.value > 0) return step.value;
+    const jump = known ? NaN : freeJump(name, unit, program);
+    return Number.isFinite(jump) && jump > 0 ? jump : unit === 'kg' ? 2.5 : 5;
+  }
+
+  root.workoutEquipment = { labels, of, hasStack, stackJumps, plateJumps, jumpsFor, jumpQuestion, startingStep, freeJump, loggerJump };
 })(window);

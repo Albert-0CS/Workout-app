@@ -30,6 +30,10 @@
   --chart-sets: #a78bfa;
   --chart-reps: #fbbf24;
   --chart-strength: #fb7185;
+  /* Macro colours, the chart colours they are taken from (the Food tab and Home's Food today card). */
+  --protein: var(--chart-workouts);
+  --carbs: var(--chart-reps);
+  --fat: var(--chart-sets);
   --amber: #ffb34d;
   --cyan: #4dc7f5;
   --radius-sm: 8px;
@@ -92,6 +96,7 @@ section[id] { scroll-margin-top: 18px; }
 [data-icon="barbell"] { --icon: var(--icon-barbell); }
 [data-icon="calendar"] { --icon: var(--icon-calendar); }
 [data-icon="books"] { --icon: var(--icon-books); }
+[data-icon="fork-knife"] { --icon: var(--icon-fork-knife); }
 [data-icon="chart"] { --icon: var(--icon-chart); }
 [data-icon="stack"] { --icon: var(--icon-stack); }
 [data-icon="repeat"] { --icon: var(--icon-repeat); }
@@ -110,10 +115,17 @@ section[id] { scroll-margin-top: 18px; }
 .app-tab { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding-inline: var(--space-3); border-radius: var(--radius-md); color: var(--muted); font-weight: 500; text-decoration: none; }
 .app-tab .app-icon { --icon-size: 20px; }
 .app-tab:hover, .app-tab[aria-current] { background: var(--surface-raised); color: var(--primary); }
+/* Five tabs beside the brand overflow the header row below 900 px, so the header layout drops their icons there. */
+@media (min-width: 701px) and (max-width: 899px) {
+  .app-tab .app-icon { display: none; }
+}
 
 @media (max-width: 700px) {
   :root { --app-tabs-offset: calc(78px + env(safe-area-inset-bottom, 0px)); }
   html:has(.app-tabs) { scroll-padding-bottom: var(--app-tabs-offset); }
+  /* The tab bar sits inside the header, whose view-transition-name makes it a stacking context, so the bar's
+     z-index only counts once the header itself is lifted (else positioned content, like library cards, covers it). */
+  .site-header:has(.app-tabs) { position: relative; z-index: 6; }
   body:has(.app-tabs) { padding-bottom: var(--app-tabs-offset); }
   .app-tabs {
     position: fixed;
@@ -121,7 +133,7 @@ section[id] { scroll-margin-top: 18px; }
     inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
     inset-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: var(--space-1);
     width: min(520px, 100% - 24px);
     margin-inline: auto;

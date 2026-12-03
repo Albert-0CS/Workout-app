@@ -41,6 +41,7 @@
   const destinations = [
     ['index.html', 'Home', 'house'],
     ['workout.html', 'Log', 'barbell'],
+    ['nutrition.html', 'Food', 'fork-knife'],
     ['program.html', 'Program', 'calendar'],
     ['library.html', 'Library', 'books'],
   ];
