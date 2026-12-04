@@ -91,3 +91,36 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .scope-stat dt { color: var(--muted); font-size: .8125rem; }
 .scope-stat dd { font-size: 1.375rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .scope-stat dd small { color: var(--muted); font-size: .8125rem; font-weight: 500; }
+
+/* Workouts | Nutrition (2026-12-04): a two-way switch under the title, as the Food tab's Day | Progress. */
+.history-views, .nh-frames, .nh-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface); }
+.history-views { max-width: 360px; margin: var(--space-3) 0 var(--space-4); }
+.history-views .button, .nh-frames .button, .nh-pick .button { min-width: 0; min-height: 44px; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); }
+.history-views .button[aria-pressed="true"], .nh-frames .button[aria-pressed="true"], .nh-pick .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.history-views .button:hover, .nh-frames .button:hover, .nh-pick .button:hover { border-color: var(--primary-border); }
+
+/* The Nutrition view: Calories with the weight trend, Protein, carbs and fat, Statistics. Charts are chart.js. */
+.nh-card { display: grid; gap: var(--space-3); min-width: 0; margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.nh-card[hidden] { display: none; }
+.nh-card > h2 { font-size: 1.125rem; }
+.nh-frames { grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface-raised); }
+.nh-frames .button { font-size: .8125rem; white-space: nowrap; }
+.nh-pick { grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface-raised); }
+@media (min-width: 560px) { .nh-frames { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.nh-headline { font-weight: 600; overflow-wrap: anywhere; }
+.nh-sub { margin-top: var(--space-2); font-size: 1rem; font-weight: 600; }
+.nh-note { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.nh-chart { min-width: 0; }
+.nh-chart-calories { --metric-color: var(--chart-weight); }
+.nh-values summary { display: flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); cursor: pointer; }
+.nh-values[hidden] { display: none; }
+.nh-values table { width: 100%; border-collapse: collapse; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.nh-values th, .nh-values td { padding: var(--space-1) var(--space-1); border-bottom: 1px solid var(--border); text-align: right; overflow-wrap: anywhere; }
+.nh-values th:first-child { text-align: left; }
+.nh-values thead th { color: var(--muted); font-weight: 600; }
+.nh-values tbody th { font-weight: 500; }
+.nh-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--space-3); }
+.nh-stat { min-width: 0; }
+.nh-stat dt { color: var(--muted); font-size: .8125rem; }
+.nh-stat dd { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.nh-stat dd small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }

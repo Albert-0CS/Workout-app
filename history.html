@@ -15,6 +15,9 @@
   <script src="records.js" defer></script>
   <script src="weekly-sets.js" defer></script>
   <script src="anatomy-turntable.js" defer></script>
+  <script src="chart.js" defer></script>
+  <script src="nutrition-data.js" defer></script>
+  <script src="nutrition-history.js" defer></script>
   <script src="history-page.js" defer></script>
   <script src="anatomy-rotation.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
@@ -35,8 +38,15 @@
 
   <main id="main-content" class="shell workout-history" tabindex="-1">
     <h1>History</h1>
-    <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
+    <!-- Workouts | Nutrition (2026-12-04). ?view=nutrition keeps the choice on reload and Back. -->
+    <div class="history-views" role="group" aria-label="History of" data-history-views>
+      <button class="button" type="button" data-history-view="workouts" aria-pressed="true">Workouts</button>
+      <button class="button" type="button" data-history-view="nutrition" aria-pressed="false">Nutrition</button>
+    </div>
     <noscript><p class="history-page-lead">The history needs JavaScript.</p></noscript>
+
+    <div data-view-panel="workouts">
+    <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
 
     <!-- Stats for one split (Phase 4): pick a program and the whole page counts only its workouts. -->
     <section class="history-scope" id="history-scope" aria-label="Stats for one program" data-scope hidden>
@@ -69,6 +79,40 @@
       <h2 id="all-workouts-title">All workouts</h2>
       <div data-workout-list></div>
     </section>
+    </div>
+
+    <!-- Nutrition (nutrition-history.js for the maths, history-page.js draws it). It only reads the food log. -->
+    <div data-view-panel="nutrition" hidden>
+      <p class="history-page-lead" data-nh-lead role="status">Reading your food log.</p>
+
+      <section class="nh-card" aria-labelledby="nh-calories-title" data-nh-calories hidden>
+        <h2 id="nh-calories-title">Calories</h2>
+        <div class="nh-frames" role="group" aria-label="Calories time frame" data-nh-frames="calories"></div>
+        <p class="nh-headline" data-nh-headline="calories"></p>
+        <div class="nh-chart nh-chart-calories" data-nh-chart="calories"></div>
+        <details class="nh-values"><summary>Calorie numbers</summary><table data-nh-table="calories"></table></details>
+        <h3 class="nh-sub">Weight trend</h3>
+        <p class="nh-note" data-nh-weight-note></p>
+        <div class="nh-chart" data-nh-chart="weight"></div>
+        <details class="nh-values" data-nh-weight-values><summary>Weight numbers</summary><table data-nh-table="weight"></table></details>
+      </section>
+
+      <section class="nh-card" aria-labelledby="nh-macros-title" data-nh-macros hidden>
+        <h2 id="nh-macros-title">Protein, carbs and fat</h2>
+        <div class="nh-frames" role="group" aria-label="Macros time frame" data-nh-frames="macros"></div>
+        <div class="nh-pick" role="group" aria-label="Graph of" data-nh-macro-pick></div>
+        <p class="nh-headline" data-nh-headline="macros"></p>
+        <div class="nh-chart" data-nh-chart="macros"></div>
+        <details class="nh-values"><summary>Protein, carbs and fat numbers</summary><table data-nh-table="macros"></table></details>
+      </section>
+
+      <section class="nh-card" aria-labelledby="nh-stats-title" data-nh-stats hidden>
+        <h2 id="nh-stats-title">Statistics</h2>
+        <p class="nh-note" data-nh-stats-when></p>
+        <dl class="nh-stats" data-nh-stats-list></dl>
+        <p class="nh-note" data-nh-how>Averages count only the days you logged food. A day with nothing logged is left out, never counted as 0 kcal. "Against your target" uses only the days that had a target that day, and "within target" means within 10 % of that day's calorie target.</p>
+      </section>
+    </div>
   </main>
 </body>
 </html>
