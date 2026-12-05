@@ -345,7 +345,7 @@
   async function read() {
     if (!ready) { failed('The food log could not load on this page. Reload to try again.'); return; }
     const ticket = ++state.read;
-    if (!state.log && !state.error) lead.textContent = 'Reading your food log.';
+    if (!state.log && !state.error) setLead('Reading your food log.');
     try {
       const log = await H.readFoodLog();
       if (ticket !== state.read) return;
@@ -359,9 +359,21 @@
     }
     draw();
   }
+  // The status line is written only when its words change, so a re-read that finds the same log is not spoken again.
+  function setLead(text, ...extra) {
+    const key = text + extra.map(node => node.textContent).join('');
+    if (lead.dataset.said === key) return;
+    lead.dataset.said = key;
+    lead.replaceChildren(text, ...extra);
+  }
   // Nothing is shown on a failed read: no chart, no 0. It must never look like a day of eating nothing.
-  function failed(text) {
-    lead.textContent = text;
+  function failed(text, retry = false) {
+    let button = null;
+    if (retry) {
+      button = el('button', { class: 'button nh-retry', type: 'button', 'data-nh-retry': '' }, 'Try again');
+      button.addEventListener('click', () => { read(); });
+    }
+    setLead(text, ...(button ? [' ', button] : []));
     for (const card of cards) card.hidden = true;
   }
 
@@ -371,29 +383,30 @@
     if (state.error) {
       failed(state.error.name === 'Unavailable'
         ? 'Your food log is not available in this browser, so nothing is shown here. This is not the same as eating nothing.'
-        : 'Your food log could not be read just now, so nothing is shown here. This is not the same as eating nothing. Try again in a moment.');
+        : 'Your food log could not be read just now, so nothing is shown here. This is not the same as eating nothing.', state.error.name !== 'Unavailable');
       return;
     }
     const today = D.dayKey();
     const picker = H.targetPicker(state.log.targets);
-    const all = H.dailyTotals(state.log.entries, picker);
-    const days = all.filter(day => day.day <= today);
-    const future = all.length - days.length;
+    const { days, future } = H.upTo(H.dailyTotals(state.log.entries, picker), today);
     if (!days.length) {
-      lead.replaceChildren(future ? `No food logged up to today. ${plural(future, 'day')} logged after today ${future === 1 ? 'is' : 'are'} not shown yet. ` : 'No food logged yet. Each day you log food shows up here, with your averages and graphs. ',
+      setLead(future ? `No food logged up to today. ${plural(future, 'day')} logged after today ${future === 1 ? 'is' : 'are'} not shown yet. ` : 'No food logged yet. Each day you log food shows up here, with your averages and graphs. ',
         el('a', { class: 'history-link', href: 'nutrition.html', 'aria-label': 'Log food' }, 'Log food →'));
       for (const card of cards) card.hidden = true;
       model = null;
       return;
     }
-    model = { today, days, first: days[0].day, picker, unit: unitNow(), weighIns: weighIns() };
+    const weights = weighIns();
+    // first: your first logged food day (days logged count from it); allFrom: where All time starts, the earliest of
+    // food, water and weigh-ins.
+    model = { today, days, first: days[0].day, allFrom: H.earliestDay({ days, water: state.log.water, weighIns: weights, today }), picker, unit: unitNow(), weighIns: weights };
     const notes = [];
     const bad = state.log.skipped.entries;
     if (bad) notes.push(bad === 1 ? '1 saved entry could not be read and is left out.' : `${D.fmtInt(bad)} saved entries could not be read and are left out.`);
     if (state.log.skipped.water) notes.push(`${plural(state.log.skipped.water, 'water record')} could not be read.`);
     if (picker.bad) notes.push(`${plural(picker.bad, 'saved target')} could not be read, so ${picker.bad === 1 ? 'its days have' : 'their days have'} no target here.`);
     if (future) notes.push(`${plural(future, 'day')} logged after today ${future === 1 ? 'is' : 'are'} not shown yet.`);
-    lead.textContent = [`${plural(days.length, 'day')} logged since ${H.longDay(model.first)}.`, ...notes].join(' ');
+    setLead([`${plural(days.length, 'day')} logged since ${H.longDay(model.first)}.`, ...notes].join(' '));
     for (const card of cards) card.hidden = false;
     $('[data-nh-how]').textContent = `Averages count only the days you logged food. A day with nothing logged is left out, never counted as 0 kcal. "Against your target" uses only the days that had a target that day, and "within target" means within ${Math.round(H.settings.withinShare * 100)} % of that day's calorie target.`;
     drawCalories();
@@ -423,9 +436,21 @@
     el('thead', {}, el('tr', {}, ...head.map(text => el('th', { scope: 'col' }, text)))),
     el('tbody', {}, ...rows.map(row => el('tr', {}, el('th', { scope: 'row' }, row[0]), ...row.slice(1).map(text => el('td', {}, text))))));
 
+  // A bar graph from nutritionHistory.chartBars, with its faded bars (fewer than half their days logged) set after
+  // drawing, so chart.js stays as every other graph uses it.
+  function barChart(box, bars, options) {
+    const faded = bars.some(bar => bar.faded);
+    Chart.render(box, { ...options, bars, ariaLabel: `${options.ariaLabel}${faded ? ' Faded bars have fewer than half their days logged.' : ''} The numbers are in the table below.` });
+    box.querySelectorAll('.wo-chart-bar').forEach((rect, i) => { if (bars[i]?.faded) { rect.style.opacity = '.35'; rect.dataset.faded = ''; } });
+  }
+  function fadedNote(which, bars) {
+    const note = $(`[data-nh-faded="${which}"]`);
+    note.hidden = !bars.some(bar => bar.faded);
+  }
+
   function drawCalories() {
     frameSwitch('calories', () => { drawCalories(); });
-    const span = H.frameWindow(state.calories, model.today, model.first);
+    const span = H.frameWindow(state.calories, model.today, model.allFrom);
     const buckets = H.bucketValues(model.days, span);
     const daily = span.unit === 'day';
     const weight = H.weightAlong(model.weighIns, span);
@@ -435,15 +460,13 @@
       ? `${kcalText(average.kcal)} a day on average, over ${plural(average.days, 'logged day')} (${frameName(state.calories).toLowerCase()}).`
       : `No food logged in this time frame (${frameName(state.calories).toLowerCase()}).`;
     const box = $('[data-nh-chart="calories"]');
-    box.nhDraw = () => Chart.render(box, {
-      bars: buckets.map(bucket => ({ label: bucket.label, long: bucket.long, value: bucket.values ? bucket.values.kcal : 0,
-        details: bucket.values
-          ? [{ label: daily ? 'Eaten' : 'Average a day', value: kcalText(bucket.values.kcal) }, ...(daily ? [] : [{ label: 'Days logged', value: `${bucket.logged} of ${bucket.days}` }])]
-          : [{ label: 'Nothing logged', value: '' }] })),
+    const bars = H.chartBars(buckets, 'kcal', daily);
+    box.nhDraw = () => barChart(box, bars, {
       unit: 'kcal', format: n => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }),
-      ariaLabel: `Calories, ${frameName(state.calories).toLowerCase()}, ${barLabel(span)}. Days with nothing logged are left out of the averages. The numbers are in the table below.`,
-      emptyText: 'Nothing logged in this time frame',
+      ariaLabel: `Calories, ${frameName(state.calories).toLowerCase()}, ${barLabel(span)}. Days with nothing logged are left out of the averages.`,
+      emptyText: H.emptyText(buckets, 'kcal'),
     });
+    fadedNote('calories', bars);
     table($('[data-nh-table="calories"]'), `Calories, ${barLabel(span)}`, [periodWord(span), 'Days logged', daily ? 'Calories' : 'Average a day', 'Weight trend'],
       buckets.map((bucket, i) => [bucket.long, daily ? (bucket.logged ? 'Yes' : 'No') : `${bucket.logged} of ${bucket.days}`,
         bucket.values ? kcalText(bucket.values.kcal) : 'Nothing logged', weight.perBucket[i] === null ? '–' : weightText(weight.perBucket[i])]));
@@ -452,7 +475,7 @@
     drawCharts();
   }
 
-  // The weight trend over the same dates as the calories graph (renderLine, as on the Food tab's Progress view).
+  // The weight trend over the same dates as the calories graph (renderLine, as on the Nutrition tab's Progress view).
   function drawWeight(span, weight) {
     const box = $('[data-nh-chart="weight"]');
     const note = $('[data-nh-weight-note]');
@@ -461,15 +484,15 @@
     const unit = model.unit;
     const inUnit = kg => D.round1(D.weightIn(kg, unit));
     if (!weight.total) {
-      note.textContent = 'Log your weight on Home or on the Food tab\'s Progress view to see your trend here.';
+      note.textContent = 'Log your weight on Home or on the Nutrition tab\'s Progress view to see your trend here.';
       box.hidden = true; values.hidden = true; box.nhDraw = null; box.replaceChildren();
       return;
     }
     box.hidden = false; values.hidden = false;
     const parts = [];
     if (weight.count && weight.changeKg !== null && weight.showTrend) {
-      const change = inUnit(Math.abs(weight.changeKg));
-      parts.push(change === 0 ? `Your trend held at ${weightText(weight.endKg)}.` : `Your trend went ${weight.changeKg < 0 ? 'down' : 'up'} ${D.fmtGrams(change)} ${unit}, from ${weightText(weight.startKg)} to ${weightText(weight.endKg)}.`);
+      const c = H.weightChange(weight.startKg, weight.endKg, unit);
+      parts.push(c.change === 0 ? `Your trend held at ${weightText(weight.endKg)}.` : `Your trend went ${c.change < 0 ? 'down' : 'up'} ${D.fmtGrams(Math.abs(c.change))} ${unit}, from ${weightText(weight.startKg)} to ${weightText(weight.endKg)}.`);
     } else if (!weight.count) parts.push('No weigh-ins in this time frame.');
     if (!weight.showTrend) parts.push(`The trend line starts at ${P.lineFrom} weigh-ins. You have ${weight.total}.`);
     note.textContent = parts.join(' ');
@@ -480,7 +503,7 @@
       unit, from: span.from, to: span.to, height: 180, breakDays: P.chartBreakDays,
       ...(weight.count ? {} : { min: inUnit(weight.endKg) - 1, max: inUnit(weight.endKg) + 1 }),
       format: n => n.toLocaleString('en-US', { maximumFractionDigits: 1 }),
-      ariaLabel: `Weight, ${frameName(state.calories).toLowerCase()}: ${plural(weight.count, 'weigh-in')}${weight.showTrend && weight.endKg !== null ? `, trend ${weightText(weight.endKg)}` : ''}. The numbers are in the table below.`,
+      ariaLabel: `Weight, ${frameName(state.calories).toLowerCase()}${state.calories === 'all' ? ' (since your first logged day)' : ''}: ${plural(weight.count, 'weigh-in')}${weight.showTrend && weight.endKg !== null ? `, trend ${weightText(weight.endKg)}` : ''}. The numbers are in the table below.`,
       emptyText: 'No weigh-ins in this time frame',
     });
     table($('[data-nh-table="weight"]'), 'Weigh-ins in this time frame', ['Day', 'Weigh-in', 'Trend'],
@@ -499,7 +522,7 @@
       }));
     }
     for (const button of pick.children) button.setAttribute('aria-pressed', String(button.dataset.macro === state.macro));
-    const span = H.frameWindow(state.macros, model.today, model.first);
+    const span = H.frameWindow(state.macros, model.today, model.allFrom);
     const buckets = H.bucketValues(model.days, span);
     const daily = span.unit === 'day';
     const average = H.averageOf(H.inWindow(model.days, span));
@@ -509,18 +532,17 @@
       : `No food logged in this time frame (${frameName(state.macros).toLowerCase()}).`;
     const box = $('[data-nh-chart="macros"]');
     box.style.setProperty('--metric-color', `var(--${state.macro})`);
-    box.nhDraw = () => Chart.render(box, {
-      bars: buckets.map(bucket => ({ label: bucket.label, long: bucket.long, value: bucket.values ? bucket.values[state.macro] : 0,
-        details: bucket.values
-          ? [...Object.entries(macroNames).map(([key, label]) => ({ label, value: gramText(bucket.values[key], daily) })), ...(daily ? [] : [{ label: 'Days logged', value: `${bucket.logged} of ${bucket.days}` }])]
-          : [{ label: 'Nothing logged', value: '' }] })),
+    const bars = H.chartBars(buckets, state.macro, daily);
+    box.nhDraw = () => barChart(box, bars, {
       unit: 'g', format: n => n.toLocaleString('en-US', { maximumFractionDigits: 1 }),
-      ariaLabel: `${name}, ${frameName(state.macros).toLowerCase()}, ${barLabel(span)}, in grams. Days with nothing logged are left out of the averages. The numbers are in the table below.`,
-      emptyText: 'Nothing logged in this time frame',
+      ariaLabel: `${name}, ${frameName(state.macros).toLowerCase()}, ${barLabel(span)}, in grams. Days with nothing logged are left out of the averages.`,
+      emptyText: H.emptyText(buckets, 'g'),
     });
-    table($('[data-nh-table="macros"]'), `Protein, carbs and fat, ${barLabel(span)}`, [periodWord(span), 'Days logged', 'Protein', 'Carbs', 'Fat'],
+    fadedNote('macros', bars);
+    // The unit is in the headers, so the cells are short numbers and the headers never break inside a word.
+    table($('[data-nh-table="macros"]'), `Protein, carbs and fat in grams, ${barLabel(span)}`, [periodWord(span), 'Days logged', 'Protein (g)', 'Carbs (g)', 'Fat (g)'],
       buckets.map(bucket => [bucket.long, daily ? (bucket.logged ? 'Yes' : 'No') : `${bucket.logged} of ${bucket.days}`,
-        ...['protein', 'carbs', 'fat'].map(key => (bucket.values ? gramText(bucket.values[key], daily) : '–'))]));
+        ...['protein', 'carbs', 'fat'].map(key => (bucket.values ? (daily ? D.fmtGrams(bucket.values[key]) : D.fmtInt(bucket.values[key])) : '–'))]));
     drawCharts();
   }
 
@@ -537,11 +559,16 @@
     row('streak', 'Logging streak', plural(s.streak.days, 'day'), s.streak.days ? `Up to ${s.streak.last === model.today ? 'today' : 'yesterday'}.` : 'Log food today to start one.');
     if (s.against.kcal) {
       const a = s.against.kcal;
-      const macrosLine = ['protein', 'carbs', 'fat'].filter(key => s.against[key]).map(key => `${macroNames[key]} ${s.against[key].diff === 0 ? 'on target' : H.diffText(s.against[key].diff, 'g')}`).join(' · ');
-      row('against', 'Against your target', H.diffText(a.diff, 'kcal'), `${kcalText(a.eaten)} eaten against ${kcalText(a.target)} on average, on ${plural(a.days, 'day')} with a target.${macrosLine ? ' ' + macrosLine + '.' : ''}`);
+      const macrosLine = ['protein', 'carbs', 'fat'].filter(key => s.against[key]).map(key => {
+        const m = s.against[key];
+        const said = H.diffText(m.diff, 'g', m.limit);
+        return `${macroNames[key]} ${m.diff === 0 ? said.toLowerCase() : said}`;
+      }).join(' · ');
+      const changed = ['kcal', 'protein', 'carbs', 'fat'].some(key => s.against[key]?.changed) ? ' Your target changed in this time frame.' : '';
+      row('against', 'Against your target', H.diffText(a.diff, 'kcal'), `${kcalText(a.eaten)} eaten against ${kcalText(a.target)} on average, on ${plural(a.days, 'day')} with a target.${changed}${macrosLine ? ' ' + macrosLine + '.' : ''}`);
       row('within', 'Days within target', `${D.fmtInt(s.within.within)} of ${D.fmtInt(s.within.of)}`, `Within ${Math.round(H.settings.withinShare * 100)} % of that day's calorie target.`);
     } else {
-      row('against', 'Against your target', 'No target', s.average ? (model.picker.any ? 'None of these days had a target.' : 'Set your targets on the Food tab to compare.') : 'No food logged in this time frame.');
+      row('against', 'Against your target', 'No target', s.average ? (model.picker.any ? 'None of these days had a target.' : 'Set your targets on the Nutrition tab to compare.') : 'No food logged in this time frame.');
     }
     if (s.extremes) {
       row('highest', 'Highest day', kcalText(s.extremes.highest.kcal), D.dayDate(s.extremes.highest.day, model.today));
@@ -550,8 +577,7 @@
     row('water', 'Water', s.water.days ? s.water.text : 'None logged', s.water.days ? `Average over the ${plural(s.water.days, 'day')} with water logged.` : 'No water logged in this time frame.');
     const w = s.weight;
     if (w.total && w.count && w.changeKg !== null && w.showTrend) {
-      const change = D.round1(D.weightIn(Math.abs(w.changeKg), model.unit));
-      row('weight', 'Weight trend', change === 0 ? 'Steady' : `${w.changeKg < 0 ? 'Down' : 'Up'} ${D.fmtGrams(change)} ${model.unit}`, `${weightText(w.startKg)} to ${weightText(w.endKg)}.`);
+      row('weight', 'Weight trend', H.weightChange(w.startKg, w.endKg, model.unit).text, `${weightText(w.startKg)} to ${weightText(w.endKg)}.`);
     } else row('weight', 'Weight trend', '–', w.total ? (w.count ? `The trend starts at ${D.progressSettings.lineFrom} weigh-ins.` : 'No weigh-ins in this time frame.') : 'No weigh-ins yet.');
     $('[data-nh-stats-list]').replaceChildren(...rows);
   }

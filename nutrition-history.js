@@ -72,8 +72,9 @@
       for (let i = 0; i < count; i++) {
         const month = addMonths(start, i);
         const from = monthStart(month);
-        // January and the first bar name their year; the others their month.
-        const label = i === 0 || month.endsWith('-01') ? month.slice(0, 4) : fmt(from, { month: 'short' });
+        // Up to 12 bars: the month's name, and January its year. Past 12 (All time over years), the chart keeps only
+        // some labels, so every bar names its month and year ("Feb ’24") and whichever labels are kept say the year.
+        const label = count > 12 ? `${fmt(from, { month: 'short' })} ’${month.slice(2, 4)}` : i > 0 && month.endsWith('-01') ? month.slice(0, 4) : fmt(from, { month: 'short' });
         buckets.push({ from, to: minDay(monthEnd(month), today), label, long: fmt(from, { month: 'long', year: 'numeric' }) });
       }
     }
@@ -98,11 +99,26 @@
       const summary = D.daySummary(list, target);
       const goal = { kcal: summary.kcal.progress ? target.kcal : null };
       for (const line of summary.macros) goal[line.key] = line.progress ? target[line.key] : null;
-      return { day, count: list.length, kcal: summary.totals.kcal, protein: summary.totals.protein, carbs: summary.totals.carbs, fat: summary.totals.fat, target: goal };
+      // Keto and Lower carb: carbs are a limit, not a goal (DS15), as daySummary says.
+      const carbsLimit = Boolean(summary.macros.find(line => line.key === 'carbs')?.limit);
+      return { day, count: list.length, kcal: summary.totals.kcal, protein: summary.totals.protein, carbs: summary.totals.carbs, fat: summary.totals.fat, target: goal, carbsLimit };
     });
   }
 
   const inWindow = (days, window) => days.filter(day => day.day >= window.from && day.day <= window.to);
+
+  // Days dated after today (a backup from another time zone, say) are not shown; how many there are is told (NH16).
+  function upTo(days, today) {
+    const shown = days.filter(day => day.day <= today);
+    return { days: shown, future: days.length - shown.length };
+  }
+
+  // Where All time starts: the earliest day of your food, water or weigh-ins, up to today (review, optional 8).
+  function earliestDay({ days = [], water = [], weighIns = [], today }) {
+    const found = [...days.map(day => day.day), ...water.filter(checkWater).map(record => record.day),
+      ...(Array.isArray(weighIns) ? weighIns : []).map(entry => entry?.date).filter(D.isDay)].filter(day => day <= today);
+    return found.length ? found.reduce(minDay) : null;
+  }
 
   // The average per logged day: the sum of the daily totals over the days logged, divided by how many. kcal and grams both
   // to whole numbers (NH6). null with no logged day.
@@ -121,15 +137,39 @@
       let values = null;
       if (list.length && window.unit === 'day') values = { days: 1, kcal: list[0].kcal, protein: list[0].protein, carbs: list[0].carbs, fat: list[0].fat };
       else if (list.length) values = averageOf(list);
-      return { ...bucket, logged: list.length, days: D.daysBetween(bucket.from, bucket.to) + 1, values };
+      const covered = D.daysBetween(bucket.from, bucket.to) + 1;
+      // A week or month averaged over fewer than half its days is drawn faded (review, optional 1).
+      return { ...bucket, logged: list.length, days: covered, values, faded: Boolean(values) && window.unit !== 'day' && list.length < covered / 2 };
     });
   }
 
+  // The bars a graph draws for one number (kcal, protein, carbs or fat), as WorkoutChart.render takes them, with the
+  // tip's details. A bar with nothing logged has the value 0 (the chart's empty stub) and a tip with no number at all:
+  // "Nothing logged". daily: day bars ("Eaten"), else averages ("Average a day", "Days logged 4 of 7").
+  function chartBars(buckets, key, daily) {
+    const kcal = n => `${D.fmtInt(n)} kcal`;
+    const grams = n => `${daily ? D.fmtGrams(n) : D.fmtInt(n)} g`;
+    return buckets.map(bucket => {
+      const v = bucket.values;
+      const details = !v ? [{ label: 'Nothing logged', value: '' }]
+        : [...(key === 'kcal' ? [{ label: daily ? 'Eaten' : 'Average a day', value: kcal(v.kcal) }]
+          : macros.map(macro => ({ label: macroNames[macro], value: grams(v[macro]) }))),
+        ...(daily ? [] : [{ label: 'Days logged', value: `${bucket.logged} of ${bucket.days}` }])];
+      return { label: bucket.label, long: bucket.long, value: v ? v[key] : 0, details, faded: Boolean(bucket.faded) };
+    });
+  }
+  const macroNames = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
+  // What an all-empty graph says: nothing logged, or, when the logged days were all 0, that (review, optional 6).
+  const emptyText = (buckets, unit) => (buckets.some(bucket => bucket.values) ? `Your logged days here are all 0 ${unit}` : 'Nothing logged in this time frame');
+
   // Days logged in the window, of the days it covers from your first logged day (days before you started are not missed).
+  // Today counts only once something is logged, as for the streak (NH8): at breakfast it is not a missed day.
   function loggedCount(days, window, firstDay) {
-    const logged = inWindow(days, window).length;
-    if (!firstDay || firstDay > window.to) return { logged, of: 0 };
-    return { logged, of: D.daysBetween(maxDay(window.from, firstDay), window.to) + 1 };
+    const shown = inWindow(days, window);
+    const logged = shown.length;
+    const end = shown.some(day => day.day === window.to) ? window.to : D.addDays(window.to, -1);
+    if (!firstDay || firstDay > end) return { logged, of: logged };
+    return { logged, of: D.daysBetween(maxDay(window.from, firstDay), end) + 1 };
   }
 
   // The current logging streak: days in a row with something logged, ending today, or yesterday while today has nothing
@@ -145,15 +185,18 @@
   }
 
   // Against target: for calories and each macro, only the logged days that had a target for that line (NH9). Gives, per
-  // key, { days, eaten, target, diff } (averages; diff = eaten - target, from the unrounded averages) or null.
+  // key, { days, eaten, target, diff, changed, limit } or null: eaten and target are the averages, whole; diff is worked
+  // from those two shown numbers, so the line always adds up (review, optional 4); changed: the counted days had more
+  // than one target; limit (carbs only): every counted day's carbs were a Keto or Lower carb limit.
   function againstTarget(days) {
     const out = {};
     for (const key of keys) {
       const list = days.filter(day => day.target[key] !== null && day.target[key] !== undefined);
       if (!list.length) { out[key] = null; continue; }
-      const eaten = list.reduce((sum, day) => sum + day[key], 0) / list.length;
-      const target = list.reduce((sum, day) => sum + day.target[key], 0) / list.length;
-      out[key] = { days: list.length, eaten: D.round0(eaten), target: D.round0(target), diff: D.round0(eaten - target) };
+      const eaten = D.round0(list.reduce((sum, day) => sum + day[key], 0) / list.length);
+      const target = D.round0(list.reduce((sum, day) => sum + day.target[key], 0) / list.length);
+      out[key] = { days: list.length, eaten, target, diff: eaten - target, changed: new Set(list.map(day => day.target[key])).size > 1,
+        limit: key === 'carbs' && list.every(day => day.carbsLimit === true) };
     }
     return out;
   }
@@ -184,17 +227,27 @@
     return Boolean(m) && typeof m === 'object' && !Array.isArray(m) && m.v === 1 && D.isDay(m.day) && m.site === settings.waterSite &&
       m.unit === 'ml' && m.id === `${m.day}:${settings.waterSite}` && typeof m.value === 'number' && Number.isFinite(m.value) && m.value > 0;
   }
-  // The average a day over the days in the window with water logged (a day with none is skipped, like food). In fluid
-  // ounces with lb, millilitres with kg, both whole. Gives { days, averageMl, amount, unit, text } or { days: 0 }.
+  // The average a day over the days in the window with water logged (a day with none is skipped, like food). In ounces
+  // to 0.1 with lb ("oz", as the day screen), whole millilitres with kg. Gives { days, averageMl, amount, unit, text } or
+  // { days: 0 }.
   function waterStats(records, window, unit) {
     const byDay = new Map();
     for (const record of records) if (checkWater(record) && record.day >= window.from && record.day <= window.to) byDay.set(record.day, record.value);
     if (!byDay.size) return { days: 0 };
     const averageMl = [...byDay.values()].reduce((sum, ml) => sum + ml, 0) / byDay.size;
     const inOunces = unit === 'lb';
-    const amount = D.round0(inOunces ? averageMl / settings.mlPerFlOz : averageMl);
-    const label = inOunces ? 'fl oz' : 'ml';
-    return { days: byDay.size, averageMl, amount, unit: label, text: `${D.fmtInt(amount)} ${label} a day` };
+    const amount = inOunces ? D.round1(averageMl / settings.mlPerFlOz) : D.round0(averageMl);
+    const label = inOunces ? 'oz' : 'ml';
+    return { days: byDay.size, averageMl, amount, unit: label, text: `${inOunces ? D.fmtGrams(amount) : D.fmtInt(amount)} ${label} a day` };
+  }
+
+  // A weight change as shown: the start and end in your unit to 0.1, and the change worked from those two shown numbers,
+  // so "Down 0.6 kg, 79.8 kg to 79.2 kg" adds up (review, optional 4).
+  function weightChange(startKg, endKg, unit) {
+    const start = D.round1(D.weightIn(startKg, unit));
+    const end = D.round1(D.weightIn(endKg, unit));
+    const change = D.round1(end - start);
+    return { start, end, change, text: change === 0 ? 'Steady' : `${change < 0 ? 'Down' : 'Up'} ${D.fmtGrams(Math.abs(change))} ${unit}` };
   }
 
   // ---------- weight alongside calories ----------
@@ -252,10 +305,10 @@
     };
   }
 
-  // "160 kcal under", "12 g over", "On target".
-  function diffText(diff, unit) {
-    if (diff === 0) return 'On target';
-    return `${D.fmtInt(Math.abs(diff))} ${unit} ${diff < 0 ? 'under' : 'over'}`;
+  // "160 kcal under", "12 g over", "On target"; for a carbs limit, "18 g under your limit", "At your limit".
+  function diffText(diff, unit, limit = false) {
+    if (diff === 0) return limit ? 'At your limit' : 'On target';
+    return `${D.fmtInt(Math.abs(diff))} ${unit} ${diff < 0 ? 'under' : 'over'}${limit ? ' your limit' : ''}`;
   }
 
   // ---------- the read (read-only, NH11) ----------
@@ -265,8 +318,18 @@
   // when another tab needs a new version. Entries are checked with nutritionData.checkEntry, water with checkWater; bad
   // ones are left out and counted. Gives { exists, entries, targets, water, skipped: { entries, water } }.
   const dbName = 'workout-optimizer-nutrition';
-  function readFoodLog({ idb = root.indexedDB, timeoutMs = settings.timeoutMs } = {}) {
+  // Where the browser can list its databases (indexedDB.databases), a food log that is not listed is never opened at all;
+  // the cancelled opening stays as the fallback where it cannot (review, optional 2).
+  async function readFoodLog({ idb = root.indexedDB, timeoutMs = settings.timeoutMs } = {}) {
     const empty = { exists: false, entries: [], targets: [], water: [], skipped: { entries: 0, water: 0 } };
+    if (idb && typeof idb.databases === 'function') {
+      let listed = null;
+      try { listed = await idb.databases(); } catch { /* fall back to opening */ }
+      if (Array.isArray(listed) && !listed.some(entry => entry && entry.name === dbName)) return empty;
+    }
+    return openAndRead({ idb, timeoutMs, empty });
+  }
+  function openAndRead({ idb, timeoutMs, empty }) {
     return new Promise((resolve, reject) => {
       const fail = (name, message) => { const error = new Error(message); error.name = name; return error; };
       if (!idb) { reject(fail('Unavailable', 'This browser has no IndexedDB.')); return; }
@@ -286,7 +349,6 @@
         fresh = true;
         try { request.transaction.abort(); } catch { /* already gone */ }
       };
-      request.onblocked = () => finish(reject, fail('Blocked', 'Another tab is holding the food log.'));
       request.onerror = event => {
         if (fresh) { event?.preventDefault?.(); finish(resolve, empty); return; }
         finish(reject, request.error || fail('Error', 'The food log could not be opened.'));
@@ -321,8 +383,8 @@
 
   const api = {
     settings, frames, weekStart, monthOf, addMonths, monthEnd, longDay, short,
-    frameWindow, dailyTotals, inWindow, averageOf, bucketValues, loggedCount, streak, againstTarget, withinTarget, extremes,
-    checkWater, waterStats, weightAlong, targetPicker, statistics, diffText, readFoodLog,
+    frameWindow, dailyTotals, inWindow, upTo, earliestDay, averageOf, bucketValues, chartBars, emptyText, loggedCount, streak, againstTarget, withinTarget, extremes,
+    checkWater, waterStats, weightChange, weightAlong, targetPicker, statistics, diffText, readFoodLog,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionHistory = api;

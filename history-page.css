@@ -115,7 +115,8 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .nh-values summary { display: flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); cursor: pointer; }
 .nh-values[hidden] { display: none; }
 .nh-values table { width: 100%; border-collapse: collapse; font-size: .8125rem; font-variant-numeric: tabular-nums; }
-.nh-values th, .nh-values td { padding: var(--space-1) var(--space-1); border-bottom: 1px solid var(--border); text-align: right; overflow-wrap: anywhere; }
+/* Words break only at spaces: never "Protei n" (review, optional 7). */
+.nh-values th, .nh-values td { padding: var(--space-1) var(--space-1); border-bottom: 1px solid var(--border); text-align: right; overflow-wrap: normal; word-break: normal; hyphens: none; }
 .nh-values th:first-child { text-align: left; }
 .nh-values thead th { color: var(--muted); font-weight: 600; }
 .nh-values tbody th { font-weight: 500; }
@@ -124,3 +125,4 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .nh-stat dt { color: var(--muted); font-size: .8125rem; }
 .nh-stat dd { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nh-stat dd small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 400; }
+.nh-retry { margin-top: var(--space-2); }

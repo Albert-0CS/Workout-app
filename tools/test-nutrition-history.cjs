@@ -71,12 +71,14 @@ test('the time frames: days, Monday weeks and calendar months, each ending today
   assert.deepEqual([quarter.from, quarter.buckets.length], ['2026-09-07', 13], '13 Monday weeks, from Sep 7');
   const year = H.frameWindow('year', today);
   assert.deepEqual([year.unit, year.from, year.buckets.length, year.buckets.at(-1).to], ['month', '2026-01-01', 12, today]);
-  assert.deepEqual(year.buckets.map(b => b.label), ['2026', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], 'the first bar names its year');
+  assert.deepEqual(year.buckets.map(b => b.label), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], 'the first bar names its month');
+  assert.deepEqual(H.frameWindow('year', '2027-03-10').buckets.map(b => b.label).slice(7, 11), ['Nov', 'Dec', '2027', 'Feb'], 'a January after the first bar names its year');
   assert.deepEqual([year.buckets[1].from, year.buckets[1].to, year.buckets[1].long], ['2026-02-01', '2026-02-28', 'February 2026']);
   const all = H.frameWindow('all', today, '2025-11-15');
   assert.deepEqual([all.from, all.buckets.length, all.buckets[0].from], ['2025-11-15', 14, '2025-11-01'], 'All time: from your first logged day, in months');
-  assert.deepEqual(all.buckets.slice(0, 4).map(b => b.label), ['2025', 'Dec', '2026', 'Feb'], 'January names its year');
-  assert.deepEqual(H.frameWindow('all', today).buckets.length, 1, 'nothing logged: this month');
+  assert.deepEqual(all.buckets.slice(0, 4).map(b => b.label), ['Nov ’25', 'Dec ’25', 'Jan ’26', 'Feb ’26'], 'past 12 bars every bar names its month and year, so the kept labels keep their years');
+  assert.deepEqual(H.frameWindow('all', today).buckets.map(b => b.label), ['Dec'], 'nothing logged, or one month: this month, by its name');
+  assert.deepEqual(H.frameWindow('all', today, '2026-01-20').buckets.map(b => b.label).slice(0, 2), ['Jan', 'Feb'], '12 bars: month names');
   // A week across the new year says its year.
   assert.equal(H.frameWindow('weeks8', '2027-01-06').buckets.at(-2).long, 'Dec 28, 2026 – Jan 3, 2027');
   assert.throws(() => H.frameWindow('decade', today));
@@ -148,9 +150,9 @@ test('against target: only the days with a target, each against its own target',
   // Nov 30 has no target (2,500 kcal, left out); Dec 1 1,800 of 2,000; Dec 2 2,300 of 2,000; Dec 3 2,450 of 2,400.
   const totals = H.dailyTotals([entry('2026-11-30', 2500, 90), entry('2026-12-01', 1800, 140, 210), entry('2026-12-02', 2300, 160, 190), entry('2026-12-03', 2450, 170, 300)], picker);
   const a = H.againstTarget(totals);
-  assert.deepEqual(a.kcal, { days: 3, eaten: 2183, target: 2133, diff: 50 }, '(1,800 + 2,300 + 2,450) / 3 = 2,183.3 against (2,000 + 2,000 + 2,400) / 3 = 2,133.3: 50 over');
-  assert.deepEqual(a.protein, { days: 3, eaten: 157, target: 160, diff: -3 }, '(140 + 160 + 170) / 3 = 156.7 against 160: 3.3 under');
-  assert.deepEqual(a.carbs, { days: 2, eaten: 200, target: 200, diff: 0 }, 'carbs: Dec 3 has no carbs target');
+  assert.deepEqual(a.kcal, { days: 3, eaten: 2183, target: 2133, diff: 50, changed: true, limit: false }, '(1,800 + 2,300 + 2,450) / 3 = 2,183.3 against (2,000 + 2,000 + 2,400) / 3 = 2,133.3: 50 over');
+  assert.deepEqual(a.protein, { days: 3, eaten: 157, target: 160, diff: -3, changed: true, limit: false }, '(140 + 160 + 170) / 3 = 156.7 against 160: 3.3 under');
+  assert.deepEqual(a.carbs, { days: 2, eaten: 200, target: 200, diff: 0, changed: false, limit: false }, 'carbs: Dec 3 has no carbs target');
   assert.equal(H.againstTarget(H.dailyTotals([entry('2026-12-01', 2000)])).kcal, null, 'no targets: nothing against them');
   assert.equal(H.diffText(50, 'kcal'), '50 kcal over');
   assert.equal(H.diffText(-1250, 'kcal'), '1,250 kcal under');
@@ -191,11 +193,14 @@ test('water averages skip days with none, in fl oz with lb and ml with kg', () =
   const window = H.frameWindow('week', today);
   const records = [water('2026-12-01', 2000), water('2026-12-03', 1500), water('2026-11-20', 9000), water('2026-12-02', 0), { ...water('2026-12-04', 3000), unit: 'oz' }];
   const lb = H.waterStats(records, window, 'lb');
-  assert.deepEqual([lb.days, lb.averageMl, lb.amount, lb.unit, lb.text], [2, 1750, 59, 'fl oz', '59 fl oz a day'], '(2,000 + 1,500) / 2 = 1,750 ml = 59.17 fl oz');
+  assert.deepEqual([lb.days, lb.averageMl, lb.amount, lb.unit, lb.text], [2, 1750, 59.2, 'oz', '59.2 oz a day'], '(2,000 + 1,500) / 2 = 1,750 ml = 59.17 oz, to 0.1 as the day screen');
   const kg = H.waterStats(records, window, 'kg');
   assert.deepEqual([kg.amount, kg.unit, kg.text], [1750, 'ml', '1,750 ml a day']);
   assert.deepEqual(H.waterStats([], window, 'kg'), { days: 0 });
-  assert.equal(H.waterStats([water('2026-12-01', 2366)], window, 'lb').amount, 80, '2,366 / 29.5735 = 80.0 fl oz');
+  assert.deepEqual([H.waterStats([water('2026-12-01', 2366)], window, 'lb').amount, H.waterStats([water('2026-12-01', 2366)], window, 'lb').text], [80, '80 oz a day'], '2,366 / 29.5735 = 80.004 oz');
+  assert.equal(H.waterStats([water('2026-12-01', 1000), water('2026-12-02', 1001)], window, 'kg').amount, 1001, 'a half rounds up: 1,000.5 ml is 1,001');
+  assert.equal(H.waterStats([water('2026-12-01', 14.7867)], window, 'lb').amount, 0.5, '14.7867 ml is 0.49999 oz, shown 0.5');
+  assert.deepEqual(H.waterStats([water('2026-12-05', 2000), water('2026-11-27', 2000)], window, 'kg'), { days: 0 }, 'after the end and before the start of the frame: none');
 });
 
 // ---------- weight alongside calories ----------
@@ -233,7 +238,7 @@ test('the statistics for one frame, hand-checked (Nov 28 to Dec 4)', () => {
   assert.deepEqual(s.average, { days: 4, kcal: 2075, protein: 150, carbs: 225, fat: 65 }, '(1,900 + 2,300 + 2,600 + 1,500) / 4 = 2,075; Nov 20 is outside the week');
   assert.deepEqual(s.logged, { logged: 4, of: 7 }, '4 of the 7 days Nov 28 to Dec 4');
   assert.deepEqual(s.streak, { days: 2, last: today }, 'Dec 3 and Dec 4; Dec 2 is empty');
-  assert.deepEqual(s.against.kcal, { days: 4, eaten: 2075, target: 2000, diff: 75 });
+  assert.deepEqual(s.against.kcal, { days: 4, eaten: 2075, target: 2000, diff: 75, changed: false, limit: false });
   assert.deepEqual(s.within, { within: 1, of: 4 }, 'only 1,900 is within 1,800 to 2,200');
   assert.deepEqual([s.extremes.highest.day, s.extremes.lowest.day], ['2026-12-03', today]);
   assert.deepEqual([s.water.days, s.water.amount, s.water.unit], [2, 2250, 'ml']);
@@ -243,15 +248,107 @@ test('the statistics for one frame, hand-checked (Nov 28 to Dec 4)', () => {
   assert.equal(s.weight.count, 2);
 });
 
+// ---------- the bars the graphs draw (review M1) ----------
+test('chartBars: each bar\'s value is its own number, its tip says the numbers, and an empty bar has no number at all', () => {
+  // This week (Mon Nov 30 to Fri Dec 4): Mon 2,000 kcal, Wed 2,500 (two entries); the week before: nothing.
+  const totals = H.dailyTotals([entry('2026-11-30', 2000, 100.5, 200, 60), entry('2026-12-02', 1200, 60, 100, 40), entry('2026-12-02', 1300, 60, 150, 30)]);
+  const weeks = H.bucketValues(totals, H.frameWindow('weeks8', today));
+  const kcal = H.chartBars(weeks, 'kcal', false);
+  assert.equal(kcal.length, 8);
+  assert.deepEqual(kcal.at(-1), { label: 'Nov 30', long: 'Nov 30 – Dec 4', value: 2250, faded: true,
+    details: [{ label: 'Average a day', value: '2,250 kcal' }, { label: 'Days logged', value: '2 of 5' }] });
+  assert.deepEqual(kcal[0], { label: 'Oct 12', long: 'Oct 12 – Oct 18', value: 0, faded: false, details: [{ label: 'Nothing logged', value: '' }] });
+  assert.ok(!/\d/.test(kcal[0].details.map(d => d.label + d.value).join('')), 'an empty bar\'s tip holds no digit');
+  for (const [key, value] of [['protein', 110], ['carbs', 225], ['fat', 65]]) {
+    const bar = H.chartBars(weeks, key, false).at(-1);
+    assert.equal(bar.value, value, key + ' bars draw ' + key);
+    assert.deepEqual(bar.details, [{ label: 'Protein', value: '110 g' }, { label: 'Carbs', value: '225 g' }, { label: 'Fat', value: '65 g' }, { label: 'Days logged', value: '2 of 5' }], 'the tip holds all three');
+  }
+  const days = H.bucketValues(totals, H.frameWindow('week', today));
+  const dayBar = H.chartBars(days, 'kcal', true)[2];
+  assert.deepEqual([dayBar.label, dayBar.value, dayBar.details, dayBar.faded], ['Mon', 2000, [{ label: 'Eaten', value: '2,000 kcal' }], false], 'a day bar: "Eaten", no days logged');
+  assert.deepEqual(H.chartBars(days, 'protein', true)[2].details[0], { label: 'Protein', value: '100.5 g' }, 'a day keeps its 0.1 g');
+  assert.deepEqual(H.chartBars(days, 'kcal', true)[3].details, [{ label: 'Nothing logged', value: '' }], 'an empty day');
+});
+
+test('faded bars: a week or month averaged over fewer than half its days; day bars never', () => {
+  const on = list => H.dailyTotals(list.map(day => entry(day, 2000)));
+  const weeks = H.bucketValues(on(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-12-01', '2026-12-02']), H.frameWindow('weeks8', today));
+  assert.deepEqual(weeks.slice(-3).map(b => [b.logged, b.days, b.faded]), [[4, 7, false], [3, 7, true], [2, 5, true]], '4 of 7 is half or more; 3 of 7 and 2 of 5 are not');
+  assert.equal(weeks[0].faded, false, 'an empty week is not faded: it has no bar');
+  assert.ok(H.bucketValues(on(['2026-12-01']), H.frameWindow('week', today)).every(b => !b.faded));
+  const months = H.bucketValues(on(['2026-11-01', '2026-11-02']), H.frameWindow('year', today));
+  assert.equal(months[10].faded, true, '2 of 30 days');
+  const half = H.bucketValues(on(Array.from({ length: 15 }, (_, i) => D.addDays('2026-11-01', 2 * i))), H.frameWindow('year', today));
+  assert.deepEqual([half[10].logged, half[10].days, half[10].faded], [15, 30, false], 'exactly half is not faded');
+});
+
+test('an all-empty graph says why: nothing logged, or logged days of 0', () => {
+  const window = H.frameWindow('week', today);
+  assert.equal(H.emptyText(H.bucketValues([], window), 'kcal'), 'Nothing logged in this time frame');
+  assert.equal(H.emptyText(H.bucketValues(H.dailyTotals([entry(today, 0)]), window), 'kcal'), 'Your logged days here are all 0 kcal');
+});
+
+test('days after today are not shown, and counted (NH16)', () => {
+  const totals = H.dailyTotals([entry('2026-12-03', 1000), entry(today, 1500), entry('2026-12-05', 9000), entry('2026-12-06', 9000)]);
+  const { days, future } = H.upTo(totals, today);
+  assert.deepEqual([days.map(d => d.day), future], [['2026-12-03', today], 2]);
+  assert.deepEqual(H.inWindow(totals, H.frameWindow('week', today)).map(d => d.day), ['2026-12-03', today], 'the window ends today too');
+});
+
+test('All time starts at the earliest of food, water and weigh-ins', () => {
+  const days = H.dailyTotals([entry('2026-11-10', 2000)]);
+  assert.equal(H.earliestDay({ days, water: [water('2026-10-05', 2000), water('2026-12-24', 1000), { ...water('2026-09-01', 0) }], weighIns: [{ date: '2026-10-20', weight: 80, unit: 'kg' }, { date: '2027-01-01', weight: 80, unit: 'kg' }], today }), '2026-10-05', 'water from Oct 5; bad and future records do not count');
+  assert.equal(H.earliestDay({ days, water: [], weighIns: [{ date: '2026-08-01', weight: 80, unit: 'kg' }, { date: 'nonsense' }], today }), '2026-08-01');
+  assert.equal(H.earliestDay({ days: [], today }), null);
+  assert.equal(H.earliestDay({ days: [], water: [water('2026-12-10', 2000)], weighIns: [{ date: '2026-12-09', weight: 80, unit: 'kg' }], today }), null, 'only records after today: none');
+  assert.equal(H.frameWindow('all', today, '2026-10-05').from, '2026-10-05');
+});
+
+test('days logged forgive today until something is logged, as the streak does', () => {
+  const on = list => H.dailyTotals(list.map(day => entry(day, 2000)));
+  const week = H.frameWindow('week', today);
+  assert.deepEqual(H.loggedCount(on(['2026-12-01', '2026-12-02', '2026-12-03']), week, '2026-11-01'), { logged: 3, of: 6 }, 'today not logged yet: 3 of 6, not 3 of 7');
+  assert.deepEqual(H.loggedCount(on(['2026-12-01', today]), week, '2026-11-01'), { logged: 2, of: 7 });
+  assert.deepEqual(H.loggedCount(on(['2026-12-03']), week, '2026-12-03'), { logged: 1, of: 1 }, 'started yesterday');
+});
+
+test('shown differences add up from the two numbers shown (review, optional 4)', () => {
+  // Calories: 3,157, 3,157, 3,158 eaten (average 3,157.3, shown 3,157) against 3,100, 3,100, 3,120 (3,106.7, shown 3,107):
+  // the line says 50 over, not the 51 the unrounded averages give.
+  const picker = H.targetPicker([target('2026-11-01', 3100), target('2026-11-03', 3120)]);
+  const a = H.againstTarget(H.dailyTotals([entry('2026-11-01', 3157), entry('2026-11-02', 3157), entry('2026-11-03', 3158)], picker)).kcal;
+  assert.deepEqual([a.eaten, a.target, a.diff, a.changed], [3157, 3107, 50, true]);
+  // Weight: trend 79.81 kg to 79.15947 kg is shown 79.8 to 79.2, so "Down 0.6 kg", not the 0.7 a rounded 0.65 gives.
+  assert.deepEqual(H.weightChange(79.81, 79.15947, 'kg'), { start: 79.8, end: 79.2, change: -0.6, text: 'Down 0.6 kg' });
+  assert.deepEqual(H.weightChange(80, 80.02, 'kg').text, 'Steady');
+  assert.deepEqual(H.weightChange(80, 79.15947, 'lb'), { start: 176.4, end: 174.5, change: -1.9, text: 'Down 1.9 lb' });
+  assert.equal(H.weightChange(79, 80, 'kg').text, 'Up 1 kg');
+});
+
+test('Keto and Lower carb: carbs are a limit, "under your limit"', () => {
+  const picker = H.targetPicker([target('2026-11-01', 2000, { protein: 150, carbs: 50, fat: 150, style: 'keto' })]);
+  const a = H.againstTarget(H.dailyTotals([entry('2026-11-02', 1900, 150, 32, 140)], picker));
+  assert.deepEqual([a.carbs.diff, a.carbs.limit, a.protein.limit], [-18, true, false]);
+  assert.equal(H.diffText(a.carbs.diff, 'g', a.carbs.limit), '18 g under your limit');
+  assert.equal(H.diffText(5, 'g', true), '5 g over your limit');
+  assert.equal(H.diffText(0, 'g', true), 'At your limit');
+  const mixed = H.targetPicker([target('2026-11-01', 2000), target('2026-11-03', 2000, { carbs: 50, style: 'keto' })]);
+  assert.equal(H.againstTarget(H.dailyTotals([entry('2026-11-02', 1900, 150, 200), entry('2026-11-04', 1900, 150, 40)], mixed)).carbs.limit, false, 'a limit only when every counted day had one');
+});
+
 // ---------- the read (a stand-in IndexedDB) ----------
-function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = false } = {}) {
-  const log = { aborted: false, closed: 0, modes: [], opened: [] };
+// exists: the database is there; listed: what indexedDB.databases() gives (undefined: no such method; an Error: it fails);
+// delayMs: the open lands this late; versionchange: another tab asks for a new version as the open lands; txThrows: the
+// transaction cannot start.
+function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = false, listed, delayMs = 0, versionchange = false, txThrows = false } = {}) {
+  const log = { aborted: false, closed: 0, modes: [], opened: [], closedOnVersionchange: null };
   const later = fn => setTimeout(fn, 0);
   const idb = {
     open(name, version) {
       log.opened.push([name, version]);
       const request = {};
-      later(() => {
+      setTimeout(() => {
         if (!exists) {
           request.transaction = { abort: () => { log.aborted = true; } };
           request.onupgradeneeded?.({ oldVersion: 0 });
@@ -261,6 +358,7 @@ function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = fa
           objectStoreNames: { contains: store => !(missingStore && store === 'targets') && ['entries', 'targets', 'measurements'].includes(store) },
           close: () => { log.closed++; },
           transaction(names, mode) {
+            if (txThrows) throw new DOMException('The connection is closing.', 'InvalidStateError');
             log.modes.push(mode);
             const tx = { objectStore: store => ({ getAll() { const r = {}; later(() => { r.result = stores[store] ?? []; r.onsuccess?.(); }); return r; } }) };
             later(() => later(() => (failTx ? (tx.error = new Error('read failed'), tx.onerror?.()) : tx.oncomplete?.())));
@@ -268,10 +366,12 @@ function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = fa
           },
         };
         request.onsuccess?.();
-      });
+        if (versionchange) { const before = log.closed; request.result.onversionchange?.(); log.closedOnVersionchange = log.closed - before; }
+      }, delayMs);
       return request;
     },
   };
+  if (listed !== undefined) idb.databases = () => (listed instanceof Error ? Promise.reject(listed) : Promise.resolve(listed));
   return { idb, log };
 }
 
@@ -307,6 +407,37 @@ atest('a failed read is an error, and the connection is closed', async () => {
   const { idb, log } = fakeIdb({ failTx: true });
   await assert.rejects(H.readFoodLog({ idb }), /read failed/);
   assert.equal(log.closed, 1);
+});
+atest('another tab asking for a new version closes the connection at once', async () => {
+  const { idb, log } = fakeIdb({ versionchange: true });
+  await H.readFoodLog({ idb });
+  assert.equal(log.closedOnVersionchange, 1, 'closed when asked, so the other tab is never blocked');
+});
+atest('an open that lands after the timeout is closed, and nothing is read', async () => {
+  const { idb, log } = fakeIdb({ delayMs: 60 });
+  await assert.rejects(H.readFoodLog({ idb, timeoutMs: 10 }), error => error.name === 'Timeout');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.deepEqual([log.closed, log.modes], [1, []]);
+});
+atest('a food log without its stores reads as empty, and is closed', async () => {
+  const { idb, log } = fakeIdb({ missingStore: true });
+  const read = await H.readFoodLog({ idb });
+  assert.deepEqual([read.exists, read.entries, log.closed, log.modes], [false, [], 1, []]);
+});
+atest('a transaction that cannot start is an error, and the connection is closed', async () => {
+  const { idb, log } = fakeIdb({ txThrows: true });
+  await assert.rejects(H.readFoodLog({ idb }), error => error.name === 'InvalidStateError');
+  assert.equal(log.closed, 1);
+});
+atest('where the browser lists its databases, a food log not listed is never opened', async () => {
+  const none = fakeIdb({ exists: false, listed: [{ name: 'other', version: 1 }] });
+  const read = await H.readFoodLog({ idb: none.idb });
+  assert.deepEqual([read.exists, none.log.opened.length], [false, 0], 'not opened at all');
+  const listed = fakeIdb({ listed: [{ name: 'workout-optimizer-nutrition', version: 1 }], stores: { entries: [entry('2026-12-01', 100)] } });
+  assert.equal((await H.readFoodLog({ idb: listed.idb })).entries.length, 1, 'listed: read');
+  const failing = fakeIdb({ exists: false, listed: new Error('no list') });
+  assert.equal((await H.readFoodLog({ idb: failing.idb })).exists, false);
+  assert.deepEqual([failing.log.opened.length, failing.log.aborted], [1, true], 'the list fails: the cancelled opening is the fallback');
 });
 atest('a read that never answers gives up with an error', async () => {
   const idb = { open: () => ({}) };

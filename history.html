@@ -88,9 +88,10 @@
       <section class="nh-card" aria-labelledby="nh-calories-title" data-nh-calories hidden>
         <h2 id="nh-calories-title">Calories</h2>
         <div class="nh-frames" role="group" aria-label="Calories time frame" data-nh-frames="calories"></div>
-        <p class="nh-headline" data-nh-headline="calories"></p>
+        <p class="nh-headline" data-nh-headline="calories" aria-live="polite"></p>
         <div class="nh-chart nh-chart-calories" data-nh-chart="calories"></div>
         <details class="nh-values"><summary>Calorie numbers</summary><table data-nh-table="calories"></table></details>
+        <p class="nh-note" data-nh-faded="calories" hidden>Faded bars: fewer than half their days logged.</p>
         <h3 class="nh-sub">Weight trend</h3>
         <p class="nh-note" data-nh-weight-note></p>
         <div class="nh-chart" data-nh-chart="weight"></div>
@@ -101,9 +102,10 @@
         <h2 id="nh-macros-title">Protein, carbs and fat</h2>
         <div class="nh-frames" role="group" aria-label="Macros time frame" data-nh-frames="macros"></div>
         <div class="nh-pick" role="group" aria-label="Graph of" data-nh-macro-pick></div>
-        <p class="nh-headline" data-nh-headline="macros"></p>
+        <p class="nh-headline" data-nh-headline="macros" aria-live="polite"></p>
         <div class="nh-chart" data-nh-chart="macros"></div>
         <details class="nh-values"><summary>Protein, carbs and fat numbers</summary><table data-nh-table="macros"></table></details>
+        <p class="nh-note" data-nh-faded="macros" hidden>Faded bars: fewer than half their days logged.</p>
       </section>
 
       <section class="nh-card" aria-labelledby="nh-stats-title" data-nh-stats hidden>
