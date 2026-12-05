@@ -88,6 +88,9 @@
   const unitNow = () => { try { return window.workoutStorage?.readUnit() === 'kg' ? 'kg' : 'lb'; } catch { return 'lb'; } };
   const extra = key => card.querySelector(`[data-food-extra="${key}"]`);
   const quickButton = card.querySelector('[data-food-water-quick]');
+  // Undo (D100, 2026-12-05, your direction): takes back today's most recent add; a second tap, the add before.
+  const undoButton = card.querySelector('[data-food-water-undo]');
+  let lastAdd = null;   // the add Undo would take back, in ml, from the last read
   const status = card.querySelector('[data-food-extra-status]');
   let adding = false;   // a quick add is being saved
   // The button's words follow the unit at once, before the read, so the row never changes width when it lands.
@@ -111,10 +114,18 @@
     nums.replaceChildren(text, rest ? small : '');
     fit(nums);
   }
-  function drawExtras(extras, waterGoal, stepGoal) {
+  function setUndo() {
+    if (!undoButton) return;   // an older index.html without the button (O5)
+    const shownIn = D.waterUnit(unitNow());
+    undoButton.disabled = adding || lastAdd === null;
+    undoButton.setAttribute('aria-label', lastAdd === null ? 'Undo the last water add: nothing to undo' : `Undo the last water add, ${D.waterSpoken(lastAdd, shownIn)}`);
+  }
+  // target: today's targets, for the default step goal (D101).
+  function drawExtras(extras, waterGoal, stepGoal, target) {
     const unit = unitNow();
     const water = D.waterSummary(extras.water, waterGoal, unit);
-    const steps = D.stepsSummary(extras.steps, stepGoal);
+    const steps = D.stepsSummary(extras.steps, stepGoal, target);
+    lastAdd = D.lastWaterAdd(extras.water);
     const waterRow = extra('water');
     const stepsRow = extra('steps');
     setRing(waterRow, water);
@@ -133,8 +144,11 @@
     stepsRow.querySelector('[data-food-extra-label]').setAttribute('aria-label', steps.label);
     setQuick();
     quickButton.disabled = adding;
+    setUndo();
   }
   function failExtras() {
+    lastAdd = null;
+    if (undoButton) undoButton.disabled = true;
     for (const [key, name] of [['water', 'Water'], ['steps', 'Steps']]) {
       const row = extra(key);
       setRing(row, null);
@@ -157,11 +171,20 @@
     status.textContent = '';
     setTimeout(() => { status.textContent = text; }, 50);
   }
+  // A button pressed with focus on it is turned off while it saves, and focus would fall to the page: after the read,
+  // focus goes back to it, or to the other one when it is off (review 2026-12-05, S6), so a second press starts there.
+  function refocus(focused, pressed, other) {
+    if (!focused) return;
+    if (pressed && !pressed.disabled) pressed.focus();
+    else if (other && !other.disabled) other.focus();
+  }
   // +500 ml: added to today in one transaction (nutritionStorage.addWater), then the card reads again. One at a time.
   quickButton.addEventListener('click', async () => {
     if (adding || !S) return;
     adding = true;
+    const focused = document.activeElement === quickButton;
     quickButton.disabled = true;
+    if (undoButton) undoButton.disabled = true;
     const unit = unitNow();
     const quick = D.waterQuick(unit);
     const day = D.dayKey();
@@ -181,6 +204,34 @@
     } finally {
       adding = false;
       await refresh();
+      refocus(focused, quickButton, undoButton);
+    }
+  });
+
+  // Undo: today's most recent add taken back in one transaction, said aloud and on the numbers line. One at a time, and
+  // never at the same time as an add.
+  undoButton?.addEventListener('click', async () => {
+    if (adding || !S || lastAdd === null) return;
+    const focused = document.activeElement === undoButton;
+    adding = true;
+    undoButton.disabled = true;
+    quickButton.disabled = true;
+    const shownIn = D.waterUnit(unitNow());
+    try {
+      const done = await S.undoLastWater(D.dayKey(), new Date().toISOString());
+      if (done.error) { say(done.error); show('Nothing to undo'); }
+      else {
+        say(`Took back ${D.waterText(done.ml, shownIn)}. ${D.waterText(done.record ? done.record.value : 0, shownIn)} today.`);
+        window.dispatchEvent(new Event('nutrition-data-changed'));
+      }
+    } catch (error) {
+      console.warn('Water could not be changed.', error);
+      say('That could not be saved. Try again.');
+      show('Not saved. Try again.');
+    } finally {
+      adding = false;
+      await refresh();
+      refocus(focused, undoButton, quickButton);
     }
   });
 
@@ -206,7 +257,7 @@
     // targetFor checks the record first (2c): a bad one is no target, counted with the skipped entries; so is a bad
     // water or steps record (2026-12-04).
     const extrasRead = [extras, waterGoal, stepGoal].every(read => read.status === 'fulfilled');
-    if (extrasRead) drawExtras(extras.value, waterGoal.value, stepGoal.value);
+    if (extrasRead) drawExtras(extras.value, waterGoal.value, stepGoal.value, target.value);
     else { console.warn('Water and steps could not be read.', extras.reason ?? waterGoal.reason ?? stepGoal.reason); failExtras(); }
     const skipped = S.skipped();
     draw(D.daySummary(entries.value, target.value), skipped.entries + (skipped.targets ?? 0) + (extrasRead ? skipped.extras ?? 0 : 0));

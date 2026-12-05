@@ -211,6 +211,13 @@ a.home-food-extra-main:hover .home-food-extra-name { text-decoration: underline;
 /* A refused or failed quick add, for a few seconds (M3): up to two lines in the same fixed row, so nothing moves. */
 .home-food-extra-nums.is-notice { color: var(--amber); font-size: .8125rem; font-weight: 600; line-height: 1rem; white-space: normal; }
 .home-food-extra-go { min-width: 108px; padding-inline: var(--space-3); white-space: nowrap; }
+/* Water's Undo (D100, 2026-12-05): always there beside the quick add, off when there is nothing to take back, so the
+   row never changes width. */
+.home-food-extra-buttons { display: flex; align-items: center; gap: var(--space-2); }
+.home-food-extra-undo { min-width: 44px; padding-inline: var(--space-2); white-space: nowrap; }
+/* Off (nothing to take back): drawn faint, so it never looks live (review 2026-12-05, M1). */
+.home-food-extra-undo:disabled { opacity: .4; cursor: default; }
+[data-food-extra="water"] .home-food-extra-go { min-width: 0; }
 .home-food-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .home-food-extras { position: relative; }
 /* Below 360 px "139.6 / 274 g" no longer fits a third of the card, so each macro is laid out on two lines in every

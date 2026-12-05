@@ -85,10 +85,13 @@
     undoButton.hidden = true;
     undoAction = null;
   }
-  function toast(text, undo = null) {
+  // label: the button's word; "Put back" after water's Undo button, so two buttons named Undo never do opposite things
+  // (review 2026-12-05, S3).
+  function toast(text, undo = null, label = 'Undo') {
     placeToast();
     undoAction = undo;
     undoButton.hidden = !undo;
+    undoButton.textContent = label;
     toastBox.removeAttribute('data-empty');
     toastText.textContent = text;
     clearTimeout(toastTimer);
@@ -382,7 +385,7 @@
 
   // Focus is kept where it was when the cards are drawn again (after a save), and comes back to the button that opened
   // a sheet when the sheet closes with focus nowhere, so it never falls to the page itself.
-  const extraKeys = ['data-water-quick', 'data-water-edit', 'data-steps-edit', 'data-last-weight'];
+  const extraKeys = ['data-water-quick', 'data-water-undo', 'data-water-edit', 'data-steps-edit', 'data-last-weight'];
   let extraOpener = null;
   const focusExtra = key => document.querySelector(`[${key}]`)?.focus({ preventScroll: true });
   sheet.addEventListener('close', () => {
@@ -396,19 +399,26 @@
     const had = extraKeys.find(key => document.activeElement?.hasAttribute?.(key) && box.contains(document.activeElement)) ?? null;
     const unit = unitNow();
     const water = D.waterSummary(state.extras.water, state.waterGoal, unit);
-    const steps = D.stepsSummary(state.extras.steps, state.stepGoal);
+    const steps = D.stepsSummary(state.extras.steps, state.stepGoal, state.todayTarget);
     const quick = D.waterQuick(unit);
+    const lastAdd = D.lastWaterAdd(state.extras.water);
     const weight = D.lastWeighIn(weighIns(), state.shown, unit);
-    const words = (name, text, rest) => h('span', { class: 'extra-words', 'aria-hidden': 'true' },
-      h('span', { class: 'extra-name', text: name }), h('span', { class: 'extra-nums' }, h('span', { text }), h('small', { text: rest })));
+    const words = (name, text, rest, go = false) => h('span', { class: 'extra-words', 'aria-hidden': 'true' },
+      h('span', { class: 'extra-name' }, name, go ? h('span', { class: 'extra-name-go', text: ' ›' }) : null), h('span', { class: 'extra-nums' }, h('span', { text }), h('small', { text: rest })));
     const weightLabel = weight ? `Last weigh-in: ${weight.text} on ${D.dayDate(weight.day, state.today)}. Open Progress` : 'Last weigh-in: no weigh-in yet. Open Progress';
     put(box,
       h('div', { class: 'extra-cards' },
         h('div', { class: 'extra', 'data-extra': 'water' },
-          h('div', { class: 'extra-top', role: 'img', 'aria-label': water.label, 'data-water-total': water.ml }, ring(water, 'water'), words('Water', water.text, ` / ${water.goalText} ${water.unit}`)),
+          // The circle and numbers open the Water sheet, as Home's row does, so the card keeps one row of buttons and its
+          // height (D91, changed 2026-12-05 with the Undo button; before: an Edit button beside the quick add).
+          h('button', { class: 'extra-open', type: 'button', 'aria-label': `${water.label}. Edit water`, 'data-water-edit': true, onclick: () => { extraOpener = 'data-water-edit'; begin(); showWater(); } },
+            h('span', { class: 'extra-top', role: 'img', 'aria-label': water.label, 'data-water-total': water.ml }, ring(water, 'water'), words('Water', water.text, ` / ${water.goalText} ${water.unit}`, true))),
           h('div', { class: 'extra-actions' },
             h('button', { class: 'button extra-quick', type: 'button', text: quick.text, 'aria-label': `${quick.text} of water`, 'data-water-quick': true, onclick: quickWater }),
-            h('button', { class: 'button button-link', type: 'button', text: 'Edit', 'aria-label': 'Edit water', 'data-water-edit': true, onclick: () => { extraOpener = 'data-water-edit'; begin(); showWater(); } }))),
+            // Undo (D100, 2026-12-05, your direction): takes back the day's most recent add; again, the one before. Always
+            // there, so the card never shifts; off (and drawn faint) when there is no add to take back.
+            h('button', { class: 'button button-link extra-undo', type: 'button', text: 'Undo', 'data-water-undo': lastAdd === null ? '' : String(lastAdd), disabled: lastAdd === null,
+              'aria-label': lastAdd === null ? 'Undo the last water add: nothing to undo' : `Undo the last water add, ${D.waterSpoken(lastAdd, water.unit)}`, onclick: undoLastWater }))),
         h('div', { class: 'extra', 'data-extra': 'steps' },
           h('div', { class: 'extra-top', role: 'img', 'aria-label': steps.label, 'data-steps-total': steps.steps }, ring(steps, 'steps'), words('Steps', steps.text, ` / ${steps.goalText}`)),
           h('div', { class: 'extra-actions' },
@@ -417,7 +427,8 @@
         h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: 'Last weigh-in' }),
           h('span', { class: 'row-sub', text: weight ? D.dayDate(weight.day, state.today) : 'No weigh-in yet' })),
         h('span', { class: 'row-nums' }, weight ? h('span', { text: weight.text }) : null, h('span', { class: 'extra-go', 'aria-hidden': 'true', text: '›' }))));
-    if (had) focusExtra(had);
+    // The Undo button turns off when nothing is left to take back: focus then goes to the quick add, not the page.
+    if (had) { focusExtra(had); if (!box.contains(document.activeElement)) focusExtra('data-water-quick'); }
   }
 
   const putBack = (before, id) => S.changeMeasurements(before ? { put: [before] } : { remove: [id] });
@@ -429,6 +440,27 @@
     if (done.error) toast(done.error);
     else if (done.changed) toast(`Took ${D.waterText(ml, shownIn)} off. Water added or changed since then is kept.`);
   };
+  // The Undo button (D100): the day shown's most recent add taken back, in one transaction; its message can put it back.
+  const undoLastWater = () => once(async () => {
+    if (state.loaded !== state.shown) return;
+    const day = state.loaded;
+    const shownIn = D.waterUnit(unitNow());
+    let done;
+    try {
+      done = await S.undoLastWater(day, nowIso());
+    } catch (error) {
+      console.warn(error);
+      saveFailed();
+      return;
+    }
+    await load();
+    if (done.error) { toast(done.error); return; }
+    toast(`Took back ${D.waterText(done.ml, shownIn)}. ${D.waterText(done.record ? done.record.value : 0, shownIn)} ${whenText(day)}.`, async () => {
+      const again = await S.addWater(day, done.ml, nowIso());
+      await load();
+      if (again.error) toast(again.error);
+    }, 'Put back');
+  });
   // +500 ml (or +16 oz): one tap adds to the day shown, in one transaction, with Undo.
   const quickWater = () => once(async () => {
     if (state.loaded !== state.shown) return;
@@ -547,9 +579,12 @@
   function showSteps(typed = {}, errors = {}) {
     const day = sheetDay;
     const record = day === state.loaded ? state.extras.steps : null;
-    const summary = D.stepsSummary(record, state.stepGoal);
+    const summary = D.stepsSummary(record, state.stepGoal, state.todayTarget);
     const count = numberInput(typed.count ?? (summary.steps ? String(summary.steps) : ''), 'numeric', { 'data-steps-field': true });
-    const goal = numberInput(typed.goal ?? String(summary.goal), 'numeric', { 'data-steps-goal': true });
+    // With no goal saved the field opens empty, the default as its placeholder, so Save goal with nothing typed never pins
+    // the default (review 2026-12-05, S5): the default keeps following your targets (D101). A saved goal opens in it.
+    const saved = D.checkStepGoal(state.stepGoal);
+    const goal = numberInput(typed.goal ?? (saved ? String(state.stepGoal.steps) : ''), 'numeric', { 'data-steps-goal': true, placeholder: String(D.stepGoalDefault(state.todayTarget)) });
     const now = () => ({ count: count.value, goal: goal.value });
     const again = problems => { showSteps(now(), problems); body.querySelector('[aria-invalid="true"]')?.focus(); };
     const save = async () => {
@@ -572,6 +607,8 @@
       toast(made ? `Steps ${whenText(day)}: ${fmtInt(made.value)}.` : `Cleared steps ${whenText(day)}.`, async () => { await putBack(done.before, id); await load(); });
     };
     const saveGoal = async () => {
+      // Nothing typed and no goal saved: nothing is written; the default stays yours.
+      if (!saved && !goal.value.trim()) { sheet.close(); toast('The goal was not changed.'); return; }
       const read = D.readStepGoal(goal.value);
       if (read.error) { again({ goal: read.error }); return; }
       const previous = state.stepGoal;
@@ -586,14 +623,30 @@
       await load();
       toast(`Step goal: ${fmtInt(read.goal.steps)} a day.`, async () => { await S.saveSetting('stepGoal', previous); await load(); });
     };
+    // Use the default (S5): clears the saved goal, with Undo, so the default (8,000, or 10,000 on a cut) applies again.
+    const useDefault = async () => {
+      const previous = state.stepGoal;
+      try {
+        await S.saveSetting('stepGoal', null);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      sheet.close();
+      await load();
+      toast(`Step goal: the default, ${fmtInt(D.stepGoalDefault(state.todayTarget))} a day.`, async () => { await S.saveSetting('stepGoal', previous); await load(); });
+    };
     show(top('Steps', null),
       field(`Steps ${whenText(day)}`, count, errors.count),
       h('p', { class: 'note', text: `Type the number from your phone or watch. A web app can't read Apple Health, so it can't fill this in for you. 0 clears the day. ${clearNote}` }),
       h('div', { class: 'extra-form' },
         h('h3', { text: 'Daily goal' }),
         field('Goal, in steps', goal, errors.goal),
-        h('p', { class: 'note', text: '7,000 unless you change it. Studies link about 7,000 steps a day to most of the benefit. It applies to every day.' }),
-        h('button', { class: 'button', type: 'button', text: 'Save goal', 'data-action': true, 'data-steps-save-goal': true, onclick: () => once(saveGoal) })),
+        h('p', { class: 'note', 'data-steps-goal-note': true, text: D.stepGoalNote(state.stepGoal, state.todayTarget) }),
+        h('div', { class: 'extra-goal-actions' },
+          h('button', { class: 'button', type: 'button', text: 'Save goal', 'data-action': true, 'data-steps-save-goal': true, onclick: () => once(saveGoal) }),
+          saved ? h('button', { class: 'button button-link', type: 'button', text: 'Use the default', 'data-action': true, 'data-steps-default': true, onclick: () => once(useDefault) }) : null)),
       actions(action('Save steps', 'data-steps-save', save)));
   }
 

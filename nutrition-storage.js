@@ -434,22 +434,40 @@
       if (stored && !D.checkMeasurement(D.upgrade(stored))) return { error: 'This day\'s water could not be read, so it was not changed.' };
       const made = D.addWater(stored, ml, { day, now });
       if (made.error) return made;
+      // Never a record this version would not write itself (review 2026-12-05, S2): the transaction ends with nothing written.
+      if (!D.checkWater(made.record)) throw new Error('The water record was not valid, so it was not saved.');
       store.put(made.record);
       return { before: stored, record: made.record };
     }),
     // Undo of an add (review 2026-12-04, optional 3): takes off what was added, in one transaction, so water added since
     // (another window, Home) is kept. wrote: the record the add left. Gives { changed } (true when the day changed since)
     // or { error } when the day's water is gone or can no longer be read.
+    // Since 2026-12-05 (D100) it takes that add out of the day's list too, and is refused when the list no longer has it
+    // (the total was set by hand since).
     undoWater: (day, ml, wrote) => run(['measurements'], 'readwrite', async tx => {
       const store = tx.objectStore('measurements');
       const id = `${day}:${D.waterSite}`;
       const stored = (await ask(store.get(id))) ?? null;
       if (!stored) return { error: 'The day\'s water was cleared since, so there is nothing to take off.' };
       if (!D.checkMeasurement(D.upgrade(stored))) return { error: 'This day\'s water could not be read, so it was not changed.' };
-      const left = D.round1(stored.value - ml);
-      const record = D.makeWater({ day, ml: Math.max(0, left), now: new Date().toISOString(), before: stored });
-      if (record) store.put(record); else store.delete(id);
+      const made = D.takeWaterAdd(stored, ml, { day, now: new Date().toISOString() });
+      if (made.error) return made;
+      if (made.record && !D.checkWater(made.record)) throw new Error('The water record was not valid, so it was not saved.');
+      if (made.record) store.put(made.record); else store.delete(id);
       return { changed: stored.updatedAt !== wrote?.updatedAt || stored.value !== wrote?.value };
+    }),
+    // The Undo button (D100): takes back the day's most recent add, in one transaction. Gives { ml, record } (record:
+    // what the day holds now, null at 0) or { error } (nothing to take back, or the day's water can't be read).
+    undoLastWater: (day, now) => run(['measurements'], 'readwrite', async tx => {
+      const store = tx.objectStore('measurements');
+      const id = `${day}:${D.waterSite}`;
+      const stored = (await ask(store.get(id))) ?? null;
+      if (stored && !D.checkMeasurement(D.upgrade(stored))) return { error: 'This day\'s water could not be read, so it was not changed.' };
+      const made = D.undoLastWater(stored, { day, now });
+      if (made.error) return made;
+      if (made.record && !D.checkWater(made.record)) throw new Error('The water record was not valid, so it was not saved.');
+      if (made.record) store.put(made.record); else store.delete(id);
+      return made;
     }),
     // Sets a day's water or steps (a total typed in a sheet), or clears it with null, in one transaction. A stored record
     // that fails its check is never written over (D89, review 2026-12-04, optional 4). Gives { before } or { error }.

@@ -90,7 +90,7 @@ test('units: water follows the app unit; 64 fl oz is 1,892.7 ml; the quick-add b
 
 test('adding water: the day total, rounded to 0.1 ml, never over 20,000 ml; 0 is no record', () => {
   const first = N.addWater(null, 500, { day: '2026-12-04', now: NOW });
-  assert.deepEqual(first.record, water('2026-12-04', 500));
+  assert.deepEqual(first.record, water('2026-12-04', 500, { adds: [500] }), 'the add is kept in the list (D100)');
   const second = N.addWater(first.record, 473.2, { day: '2026-12-04', now: '2026-12-04T09:00:00.000Z' });
   assert.equal(second.record.value, 973.2);
   assert.equal(second.record.createdAt, NOW, 'keeps when the day was first logged');
@@ -104,6 +104,108 @@ test('adding water: the day total, rounded to 0.1 ml, never over 20,000 ml; 0 is
   assert.equal(N.makeSteps({ day: '2026-12-04', steps: 0, now: NOW }), null);
   assert.deepEqual(N.makeSteps({ day: '2026-12-04', steps: 8500, now: NOW }), steps('2026-12-04', 8500));
   assert.ok(N.checkMeasurement(N.makeWater({ day: '2026-12-04', ml: N.mlFrom(12.5, 'oz'), now: NOW })), 'what the app makes always passes its check');
+});
+
+// ---------- D100 (2026-12-05, your direction): Undo takes back the most recent add ----------
+const add = (record, ml, at = NOW) => N.addWater(record, ml, { day: '2026-12-04', now: at }).record;
+const undo = (record, at = NOW) => N.undoLastWater(record, { day: '2026-12-04', now: at });
+
+test('D100: Undo takes back the most recent add, then the one before; never under 0; the list holds the last 10', () => {
+  let r = add(add(add(null, 500), 473.2), 250);
+  assert.deepEqual([r.value, r.adds, N.lastWaterAdd(r)], [1223.2, [500, 473.2, 250], 250]);
+  let u = undo(r, '2026-12-04T10:00:00.000Z');
+  assert.deepEqual([u.ml, u.record.value, u.record.adds, u.record.createdAt, u.record.updatedAt], [250, 973.2, [500, 473.2], NOW, '2026-12-04T10:00:00.000Z'], 'one tap, one add');
+  u = undo(u.record);
+  assert.deepEqual([u.ml, u.record.value, u.record.adds], [473.2, 500, [500]], 'a second tap: the add before');
+  u = undo(u.record);
+  assert.deepEqual([u.ml, u.record], [500, null], 'back to 0: no record, as a day with no water');
+  assert.match(undo(null).error, /no water to take back/);
+  // A record from before 2026-12-05 (no list): its first add starts the list; Undo never goes past it.
+  r = add(water('2026-12-04', 1000), 500);
+  assert.deepEqual([r.value, r.adds], [1500, [500]]);
+  u = undo(r);
+  assert.deepEqual([u.record.value, u.record.adds, 'adds' in u.record], [1000, undefined, false], 'the old total stays, with no list');
+  assert.match(undo(u.record).error, /no add to take back/);
+  // 12 adds: the last 10 are kept, so 10 Undos, then none.
+  r = null;
+  for (let i = 1; i <= 12; i++) r = add(r, 100 * i);
+  assert.deepEqual([r.value, r.adds.length, r.adds[0]], [7800, 10, 300]);
+  for (let i = 0; i < 10; i++) r = undo(r).record;
+  assert.deepEqual([r.value, 'adds' in r, N.lastWaterAdd(r)], [300, false, null], 'the two oldest adds stay in the total');
+  // What the app makes always passes its check.
+  assert.ok(N.checkMeasurement(add(add(null, 369.7), 473.2)));
+});
+
+test('D100: a total set by hand clears the list, so Undo never takes an earlier add off it', () => {
+  const r = add(add(null, 500), 500);
+  const hand = N.makeWater({ day: '2026-12-04', ml: 800, now: NOW, before: r });
+  assert.deepEqual([hand.value, 'adds' in hand, N.lastWaterAdd(hand)], [800, false, null]);
+  assert.match(undo(hand).error, /total was typed/);
+  // The message's Undo after one add (takeWaterAdd) is refused the same way.
+  assert.match(N.takeWaterAdd(hand, 500, { day: '2026-12-04', now: NOW }).error, /the day's total was typed/);
+  // An add after the hand total starts a new list: only that add can be taken back.
+  const after = add(hand, 250);
+  assert.deepEqual([after.value, after.adds, undo(after).record.value, undo(after).record.adds], [1050, [250], 800, undefined]);
+  // The message's Undo takes out its own add, wherever it is, so an add since (Home, another window) stays.
+  const two = add(add(null, 500), 250);
+  const took = N.takeWaterAdd(two, 500, { day: '2026-12-04', now: NOW }).record;
+  assert.deepEqual([took.value, took.adds], [250, [250]]);
+  assert.match(N.takeWaterAdd(null, 500, { day: '2026-12-04', now: NOW }).error, /cleared since/);
+});
+
+test('D100 (review S1): a list this version can\'t use never hides the day: the total shows, Undo is off, the next add writes a fresh list', () => {
+  assert.equal(N.checkMeasurement(water('2026-12-04', 1000)), true, 'no list: as before');
+  assert.deepEqual(N.waterAdds(water('2026-12-04', 1000, { adds: [500, 500] })), [500, 500], 'adds up to the total exactly');
+  const bad = [[], [0], [-5], [500.05], ['500'], [600, 500], Array(11).fill(10), 'many', { 0: 500 }, [NaN], [250, { ml: 250, at: NOW }]];
+  for (const adds of bad) {
+    const r = water('2026-12-04', 1000, { adds });
+    assert.equal(N.checkMeasurement(r), true, `still read: ${JSON.stringify(adds)}`);
+    assert.deepEqual([N.waterAdds(r), N.lastWaterAdd(r), N.waterSummary(r, null, 'kg').ml, N.checkWater(r)], [[], null, 1000, false], JSON.stringify(adds));
+    assert.match(undo(r).error, /no add to take back/);
+    assert.deepEqual(add(r, 250).adds, [250], 'the next add writes a fresh list over it');
+    assert.equal(add(r, 250).value, 1250);
+  }
+  // A file's water with a list this version can't use: the day is kept, the list dropped; a good one restores whole.
+  const read = N.readNutrition({ measurements: [water('2026-12-04', 1000, { adds: [500] }), water('2026-12-05', 1000, { adds: [1500] })] });
+  assert.deepEqual([read.data.measurements.map(m => [m.id, m.value, m.adds ?? null]), read.skipped.measurements], [[['2026-12-04:water', 1000, [500]], ['2026-12-05:water', 1000, null]], 0]);
+  // An older backup (no lists) restores unchanged.
+  const old = N.readNutrition({ measurements: [water('2026-12-04', 1000)] });
+  assert.deepEqual([old.data.measurements, old.skipped.measurements], [[water('2026-12-04', 1000)], 0]);
+  // Undo never goes under 0: a usable list never adds up to more than the total (amounts are in tenths of a ml).
+  assert.deepEqual(N.waterAdds(water('2026-12-04', 499.9, { adds: [500] })), []);
+  assert.equal(undo(water('2026-12-04', 500, { adds: [500] })).record, null);
+  // A record that fails its check gives no list either (review S7, 3).
+  assert.deepEqual([N.waterAdds(water('2026-12-04', 25000, { adds: [500] })), N.lastWaterAdd(water('2026-12-04', 25000, { adds: [500] }))], [[], null]);
+});
+
+test('D100 (review S2 and S7): an add of 0 or less is refused; the listed add is rounded; the message\'s Undo takes the last match only', () => {
+  for (const ml of [0, 0.04, -100, NaN]) assert.match(N.addWater(water('2026-12-04', 500, { adds: [500] }), ml, { day: '2026-12-04', now: NOW }).error, /above 0/, String(ml));
+  const r = add(null, 333.33);
+  assert.deepEqual([r.value, r.adds, N.checkWater(r)], [333.3, [333.3], true], 'the list holds the amount as added to the total');
+  // +500, +250, +500: the message's Undo of a 500 takes out the last 500 only, so the order left is right.
+  const three = add(add(add(null, 500), 250), 500);
+  const took = N.takeWaterAdd(three, 500, { day: '2026-12-04', now: NOW }).record;
+  assert.deepEqual([took.value, took.adds], [750, [500, 250]]);
+  const two = add(add(null, 500), 500);
+  assert.deepEqual(N.takeWaterAdd(two, 500, { day: '2026-12-04', now: NOW }).record.adds, [500], 'one of two equal adds, not both');
+  assert.match(N.takeWaterAdd(N.makeWater({ day: '2026-12-04', ml: 800, now: NOW }), 500, { day: '2026-12-04', now: NOW }).error, /no longer be taken off: the day's total was typed, or the add was already taken back/);
+  // checkWater: what storage refuses to put (S2).
+  assert.equal(N.checkWater(water('2026-12-04', 500, { adds: [500, 0] })), false);
+  assert.equal(N.checkWater(water('2026-12-04', 500)), true);
+});
+
+test('D100: main\'s code (2dcf8ed, frozen) reads a new water record and keeps it; its next add or total drops the list safely', () => {
+  // main's water rules: the check, makeWater and addWater, frozen here.
+  const round1 = n => Math.round(Number(Number(n * 10).toPrecision(12))) / 10;
+  const oldCheck = m => m.unit === 'ml' && m.value <= 20000 && round1(m.value) === m.value;
+  const oldMake = ({ day, ml, now, before = null }) => (round1(ml) > 0 ? { id: `${day}:water`, day, site: 'water', unit: 'ml', value: round1(ml), v: 1, createdAt: before?.createdAt ?? now, updatedAt: now } : null);
+  const oldAdd = (before, ml, { day, now }) => ({ record: oldMake({ day, ml: round1((before && oldCheck(before) ? before.value : 0) + ml), now, before }) });
+  const fresh = add(add(null, 500), 250);
+  assert.equal(oldCheck(fresh), true, 'main reads it (and its backup keeps it, list and all)');
+  const oldAdded = oldAdd(fresh, 500, { day: '2026-12-04', now: NOW }).record;
+  assert.deepEqual([oldAdded.value, 'adds' in oldAdded], [1250, false], 'main\'s add keeps the total right and drops the list');
+  assert.equal(N.checkMeasurement(oldAdded), true);
+  assert.match(undo(oldAdded).error, /no add to take back/, 'so this code never takes an add off a total main changed');
 });
 
 test('typing water: a decimal comma works; a thousands mark is refused; 0 only for a day\'s total', () => {
@@ -141,13 +243,13 @@ test('typing steps: whole numbers, a thousands mark read as thousands (D87), at 
   assert.match(N.readSteps('-3').error, /whole number/);
 });
 
-test('goals: defaults 64 fl oz and 7,000 steps; typed goals within their ranges; a bad saved goal is the default', () => {
+test('goals: defaults 64 fl oz and 8,000 steps (D101); typed goals within their ranges; a bad saved goal is the default', () => {
   assert.equal(N.waterGoalOf(null), 1892.7);
-  assert.equal(N.stepGoalOf(null), 7000);
+  assert.equal(N.stepGoalOf(null), 8000);
   assert.equal(N.waterGoalOf({ ml: 2500 }), 2500);
   assert.equal(N.stepGoalOf({ steps: 10000 }), 10000);
   for (const bad of [{ ml: 100 }, { ml: 10001 }, { ml: '2500' }, [2500], 2500]) assert.equal(N.waterGoalOf(bad), 1892.7, JSON.stringify(bad));
-  for (const bad of [{ steps: 999 }, { steps: 100001 }, { steps: 7000.5 }, { steps: '7000' }]) assert.equal(N.stepGoalOf(bad), 7000, JSON.stringify(bad));
+  for (const bad of [{ steps: 999 }, { steps: 100001 }, { steps: 7000.5 }, { steps: '7000' }]) assert.equal(N.stepGoalOf(bad), 8000, JSON.stringify(bad));
   assert.deepEqual(N.readWaterGoal('80', 'oz'), { goal: { ml: 2365.9 } });
   assert.deepEqual(N.readWaterGoal('2000', 'ml'), { goal: { ml: 2000 } });
   assert.match(N.readWaterGoal('100', 'ml').error, /between 250 ml and 10,000 ml/);
@@ -155,8 +257,22 @@ test('goals: defaults 64 fl oz and 7,000 steps; typed goals within their ranges;
   assert.deepEqual(N.readStepGoal('10,000'), { goal: { steps: 10000 } });
   assert.match(N.readStepGoal('500').error, /at least 1,000/);
   assert.match(N.readStepGoal('100001').error, /more than 100,000/);
-  assert.match(N.readStepGoal('').error, /like 7000/);
+  assert.match(N.readStepGoal('').error, /like 8000/);
   assert.ok(N.checkWaterGoal(N.readWaterGoal('64', 'oz').goal) && N.checkStepGoal(N.readStepGoal('7000').goal), 'what the sheet saves passes the file check');
+});
+
+test('D101: the default step goal is 8,000, and 10,000 while today\'s targets are to lose weight; a saved goal always wins', () => {
+  const target = goal => ({ from: '2026-12-01', v: 1, kcal: 2000, protein: 150, carbs: 200, fat: 60, inputs: { goal } });
+  assert.deepEqual(['lose', 'hold', 'gain'].map(g => N.stepGoalOf(null, target(g))), [10000, 8000, 8000]);
+  assert.equal(N.stepGoalOf(null, null), 8000, 'no targets');
+  assert.equal(N.stepGoalOf(null, { ...target('lose'), inputs: null }), 8000, 'targets typed by hand say no goal');
+  assert.equal(N.stepGoalOf(null, { from: '2026-12-01', v: 1, off: true }), 8000, 'targets turned off');
+  assert.equal(N.stepGoalOf({ steps: 6000 }, target('lose')), 6000, 'a saved goal is never replaced, on a cut too');
+  assert.equal(N.stepGoalOf({ steps: 999 }, target('lose')), 10000, 'a bad saved goal is no goal');
+  assert.equal(N.stepsSummary(null, null, target('lose')).label, 'Steps 0 of 10,000, 0 %');
+  assert.equal(N.stepGoalNote(null, null), '8,000 unless you change it, or 10,000 while your targets were worked out with Lose. It applies to every day.');
+  assert.equal(N.stepGoalNote(null, target('lose')), '10,000 while your targets were worked out with Lose, unless you change it; 8,000 otherwise. It applies to every day.');
+  assert.equal(N.stepGoalNote({ steps: 9000 }, target('lose')), 'You set 9,000. It applies to every day.');
 });
 
 test('goal progress: the circle fills to the share, at most full; the percent can pass 100; done at the goal', () => {
@@ -182,10 +298,10 @@ test('the cards\' words and screen-reader text: in the app\'s unit, and never co
   assert.equal(N.waterSummary(null, { ml: 2000 }, 'kg').label, 'Water 0 of 2,000 ml, 0 %');
   assert.equal(N.waterSummary(water('2026-12-04', 25000), null, 'kg').ml, 0, 'a record that fails its check is no water');
   assert.equal(N.stepsSummary(steps('2026-12-04', 8500.5), null).steps, 0, 'a steps record that fails its check is no steps');
-  assert.equal(N.stepsSummary(steps('2026-12-04', 8500, { source: 'fitbit' }), null).label, 'Steps 0 of 7,000, 0 %');
+  assert.equal(N.stepsSummary(steps('2026-12-04', 8500, { source: 'fitbit' }), null).label, 'Steps 0 of 8,000, 0 %');
   const s = N.stepsSummary(steps('2026-12-04', 8200), { steps: 10000 });
   assert.deepEqual([s.text, s.goalText, s.label, s.source], ['8,200', '10,000', 'Steps 8,200 of 10,000, 82 %', 'manual']);
-  assert.equal(N.stepsSummary(null, null).label, 'Steps 0 of 7,000, 0 %');
+  assert.equal(N.stepsSummary(null, null).label, 'Steps 0 of 8,000, 0 %');
   // Water is not food: the day's totals ignore it whatever is passed.
   assert.deepEqual(N.daySummary([], null).kcal.text, '0');
 });

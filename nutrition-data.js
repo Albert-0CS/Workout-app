@@ -1448,6 +1448,9 @@
     // Water and steps (2026-12-04, the lead's data contract): one record per day, the day's total. Water in ml to one
     // decimal, at most 20,000; steps a whole number, at most 200,000, typed by hand ('manual') or, in a native version
     // later, read from Apple Health ('health').
+    // adds (D100, 2026-12-05) is not looked at here, as main's code does not (review 2026-12-05, S1): the total is the
+    // day's water, so a list this version cannot use (a later version's, say) never hides the day or locks it. waterAdds
+    // decides whether a list is usable; an unusable one only turns Undo off.
     if (m.site === waterSite) return m.unit === 'ml' && m.value <= extraSettings.waterMostMl && round1(m.value) === m.value;
     if (m.site === stepsSite) return m.unit === 'steps' && Number.isInteger(m.value) && m.value <= extraSettings.stepsMost && stepSources.includes(m.source);
     return ['cm', 'in'].includes(m.unit) && m.value <= 1000;
@@ -1745,7 +1748,9 @@
     waterQuickOz: 16,          // and with lb: 16 fl oz, saved as 473.2 ml (D84)
     waterMostMl: 20000,        // one day's total (the data contract)
     waterGoalRange: [250, 10000],
-    stepGoal: 7000,            // D86: most of the health benefit is reached by about 7,000 a day
+    stepGoal: 8000,            // D86, changed 2026-12-05 at your direction (D101): 8,000 a day by default (before: 7,000)
+    stepGoalLose: 10000,       // ... and 10,000 while today's targets are to lose weight (a cut)
+    waterUndoMost: 10,         // the last adds a day's water record keeps, so Undo can take them back one at a time (D100)
     stepsMost: 200000,         // one day (the data contract)
     stepGoalRange: [1000, 100000],
     leadInDays: 7,             // the strip's lead-in from the month before, in a month's first week
@@ -1774,15 +1779,44 @@
   }
 
   // A day's water record, or null when the total is 0 (a day with no water has no record). before: the record it
-  // replaces, which keeps its createdAt.
-  const makeWater = ({ day, ml, now, before = null }) => (round1(ml) > 0
-    ? { id: `${day}:${waterSite}`, day, site: waterSite, unit: 'ml', value: round1(ml), v: 1, createdAt: before?.createdAt ?? now, updatedAt: now }
+  // replaces, which keeps its createdAt. adds (D100, 2026-12-05): the day's last adds in ml, oldest first, at most 10,
+  // kept so Undo can take back the most recent one; a total set by hand has none, so an add from before it can never be
+  // taken off it. The total (value) is always the day's water: adds only say how the last of it came.
+  const makeWater = ({ day, ml, now, before = null, adds = [] }) => (round1(ml) > 0
+    ? { id: `${day}:${waterSite}`, day, site: waterSite, unit: 'ml', value: round1(ml), v: 1, ...(adds.length ? { adds } : {}), createdAt: before?.createdAt ?? now, updatedAt: now }
     : null);
-  // Adding ml to a day: the new record, or an error when the day would go over 20,000 ml.
+  // The adds a stored record holds, when its list is one this version can use: 1 to 10 amounts above 0, each in tenths
+  // of a ml, adding up to no more than the total. Else none (no list, as every record before 2026-12-05, or one this
+  // version can't use), so Undo is off and the next add or typed total writes a fresh list (S1).
+  const usableAdds = (adds, value) => Array.isArray(adds) && adds.length >= 1 && adds.length <= extraSettings.waterUndoMost &&
+    adds.every(ml => isAmount(ml) && ml > 0 && round1(ml) === ml) && round1(adds.reduce((sum, ml) => sum + ml, 0)) <= value;
+  const waterAdds = record => (record && checkMeasurement(record) && record.site === waterSite && usableAdds(record.adds, record.value) ? record.adds : []);
+  // A water record as this version writes it: readable, with a usable list or none (storage never puts anything else, S2).
+  const checkWater = record => Boolean(record) && checkMeasurement(record) && record.site === waterSite && (record.adds === undefined || waterAdds(record).length > 0);
+  // Adding ml to a day: the new record (the add joins its list), or an error when the amount is not above 0 or the day
+  // would go over 20,000 ml.
   function addWater(before, ml, { day, now }) {
+    if (!(round1(ml) > 0)) return { error: 'Type an amount above 0.' };
     const total = round1((before && checkMeasurement(before) ? before.value : 0) + ml);
     if (total > extraSettings.waterMostMl) return { error: `That would make more than ${fmtInt(extraSettings.waterMostMl)} ml in one day. Check the amount.` };
-    return { record: makeWater({ day, ml: total, now, before }) };
+    return { record: makeWater({ day, ml: total, now, before, adds: [...waterAdds(before), round1(ml)].slice(-extraSettings.waterUndoMost) }) };
+  }
+  // The most recent add Undo would take back, in ml, or null (no add since the day was set by hand, or none at all).
+  const lastWaterAdd = record => waterAdds(record).at(-1) ?? null;
+  // Undo of the most recent add (D100): the total less that add (never under 0), and the list without it, so a second
+  // Undo takes back the add before. Gives { record (null when the day is back to 0), ml } or { error }.
+  function undoLastWater(record, { day, now }) {
+    const ml = lastWaterAdd(record);
+    if (ml === null) return { error: record && checkMeasurement(record) ? 'There is no add to take back. The total was typed, or the adds are older than the last 10.' : 'There is no water to take back.' };
+    return { ml, record: makeWater({ day, ml: Math.max(0, round1(record.value - ml)), now, before: record, adds: waterAdds(record).slice(0, -1) }) };
+  }
+  // Undo from the message after one add (a toast): takes that amount off, with its place in the list, so water added
+  // since (Home, another window) stays. Refused when the list no longer has it (the total was set by hand since).
+  function takeWaterAdd(record, ml, { day, now }) {
+    const adds = waterAdds(record);
+    const at = adds.lastIndexOf(round1(ml));
+    if (at < 0) return { error: record && checkMeasurement(record) ? 'That add can no longer be taken off: the day\'s total was typed, or the add was already taken back.' : 'The day\'s water was cleared since, so there is nothing to take off.' };
+    return { record: makeWater({ day, ml: Math.max(0, round1(record.value - ml)), now, before: record, adds: adds.filter((_, i) => i !== at) }) };
   }
   const makeSteps = ({ day, steps, now, before = null, source = 'manual' }) => (steps > 0
     ? { id: `${day}:${stepsSite}`, day, site: stepsSite, unit: 'steps', value: steps, source, v: 1, createdAt: before?.createdAt ?? now, updatedAt: now }
@@ -1821,7 +1855,16 @@
   const checkStepGoal = goal => Boolean(goal) && typeof goal === 'object' && !Array.isArray(goal) && Number.isInteger(goal.steps) &&
     goal.steps >= extraSettings.stepGoalRange[0] && goal.steps <= extraSettings.stepGoalRange[1];
   const waterGoalOf = goal => (checkWaterGoal(goal) ? goal.ml : extraSettings.waterGoalMl);
-  const stepGoalOf = goal => (checkStepGoal(goal) ? goal.steps : extraSettings.stepGoal);
+  // The step goal (D101, 2026-12-05, your direction): a goal you saved always; else 8,000, or 10,000 while the targets
+  // in force today are to lose weight (worked out with Lose; targets typed by hand or turned off say no goal, so 8,000).
+  const onCut = target => Boolean(target) && target.off !== true && target.inputs?.goal === 'lose';
+  const stepGoalDefault = target => (onCut(target) ? extraSettings.stepGoalLose : extraSettings.stepGoal);
+  const stepGoalOf = (goal, target = null) => (checkStepGoal(goal) ? goal.steps : stepGoalDefault(target));
+  // The Steps sheet's line under the goal: whether yours is saved or the default, and which default.
+  const stepGoalNote = (goal, target = null) => (checkStepGoal(goal)
+    ? `You set ${fmtInt(goal.steps)}. It applies to every day.`
+    : onCut(target) ? `${fmtInt(extraSettings.stepGoalLose)} while your targets were worked out with Lose, unless you change it; ${fmtInt(extraSettings.stepGoal)} otherwise. It applies to every day.`
+      : `${fmtInt(extraSettings.stepGoal)} unless you change it, or ${fmtInt(extraSettings.stepGoalLose)} while your targets were worked out with Lose. It applies to every day.`);
   function readWaterGoal(text, shownIn) {
     const read = readWater(text, shownIn);
     if (read.error) return read;
@@ -1831,7 +1874,7 @@
   }
   function readStepGoal(text) {
     const [low, high] = extraSettings.stepGoalRange;
-    const read = readSteps(text, { most: high, least: low, blank: 'Type a goal, like 7000.' });
+    const read = readSteps(text, { most: high, least: low, blank: 'Type a goal, like 8000.' });
     return read.error ? read : { goal: { steps: read.steps } };
   }
 
@@ -1856,9 +1899,10 @@
     return { ml, goalMl, unit: shownIn, text: waterNumber(ml, shownIn), goalText: waterNumber(goalMl, shownIn), ...p,
       label: `Water ${waterNumber(ml, shownIn)} of ${waterSpoken(goalMl, shownIn)}, ${p.percent} %${p.done ? ', goal reached' : ''}` };
   }
-  function stepsSummary(record, goalSetting) {
+  // target: the targets in force today, for the default goal (D101).
+  function stepsSummary(record, goalSetting, target = null) {
     const steps = record && checkMeasurement(record) && record.site === stepsSite ? record.value : 0;
-    const goal = stepGoalOf(goalSetting);
+    const goal = stepGoalOf(goalSetting, target);
     const p = goalProgress(steps, goal);
     return { steps, goal, text: fmtInt(steps), goalText: fmtInt(goal), source: steps ? record.source : null, ...p,
       label: `Steps ${fmtInt(steps)} of ${fmtInt(goal)}, ${p.percent} %${p.done ? ', goal reached' : ''}` };
@@ -1987,7 +2031,11 @@
       const kept = new Map();
       for (const record of list) {
         if (!checks[store](record)) { skipped[store]++; continue; }
-        if (!kept.has(keyOf[store](record))) kept.set(keyOf[store](record), JSON.parse(JSON.stringify(record)));
+        if (kept.has(keyOf[store](record))) continue;
+        const copy = JSON.parse(JSON.stringify(record));
+        // A water day's list this version can't use is dropped and the day kept: the total is the water (D103, S1).
+        if (store === 'measurements' && copy.site === waterSite && copy.adds !== undefined && !waterAdds(copy).length) delete copy.adds;
+        kept.set(keyOf[store](record), copy);
       }
       data[store] = [...kept.values()];
     }
@@ -2104,6 +2152,7 @@
     measureIn, makeMeasurement, checkMeasurement, weightReport, bodyFatReadings, latestBodyFat, weightNear, leanAndFat, bodyFatReport, goalGuard,
     measureReport, rangeStart,
     extraSettings, waterSite, stepsSite, stepSources, waterUnit, mlFrom, waterIn, waterNumber, waterText, waterSpoken, waterQuick, makeWater, addWater, makeSteps,
+    waterAdds, checkWater, lastWaterAdd, undoLastWater, takeWaterAdd, onCut, stepGoalDefault, stepGoalNote,
     readWater, readSteps, checkWaterGoal, checkStepGoal, waterGoalOf, stepGoalOf, readWaterGoal, readStepGoal, goalProgress, waterSummary, stepsSummary,
     mergeSteps, stripRange, ringText, foodDots, lastWeighIn, backupSettings,
   };

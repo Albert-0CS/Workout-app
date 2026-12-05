@@ -297,12 +297,24 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 .extra-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .extra-actions .button:not(.button-link) { flex: 1 1 auto; min-width: 0; padding-inline: var(--space-2); }
 .extra-actions .button-link { padding-inline: var(--space-2); }
+/* Water's circle and numbers open its sheet (2026-12-05, D91 changed): a plain button the size of what it holds, so the
+   card keeps one row of buttons ([+500 ml] [Undo]) and its height. */
+.extra-open { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-md, 8px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.extra-open:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.extra-name-go { color: var(--primary); font-size: 1rem; line-height: 1; }
+/* Undo with nothing to take back is drawn faint, so it never looks live (review 2026-12-05, M1). */
+.extra-actions .button:disabled { opacity: .4; cursor: default; }
+/* Narrow, so [+500 ml] [Undo] stay on one row down to 320 px (the card's inner width there is about 124 px). */
+.extra-actions .extra-undo { flex: 0 0 auto; min-width: 44px; padding-inline: var(--space-1); }
+[data-extra="water"] .extra-actions { flex-wrap: nowrap; column-gap: var(--space-1); }
+[data-extra="water"] .extra-quick { padding-inline: var(--space-1); white-space: nowrap; }
 .extra-weight { background: var(--surface); border-radius: var(--radius-lg); }
 .extra-weight .row-nums { display: flex; align-items: center; gap: var(--space-2); }
 .extra-go { color: var(--primary); font-size: 1.25rem; line-height: 1; }
 .extra-form { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .extra-form h3 { font-size: .9375rem; font-weight: 600; }
 .extra-form .field { width: 100%; }
+.extra-goal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 @media (max-width: 360px) {
   .extra { padding: var(--space-2); }
   .extra .goal-ring { --ring-size: 44px; --ring-width: 5px; }
