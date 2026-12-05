@@ -267,7 +267,7 @@
       const site = name => fileData.measurements.filter(m => m.site === name).length;
       const has = foodParts({ entries: fileData.entries.length, foods: fileData.foods.length, meals: fileData.meals.length, targets: fileData.targets.length,
         measurements: fileData.measurements.length, water: site('water'), steps: site('steps'),
-        settings: ['profile', 'goal', 'waterGoal', 'stepGoal'].some(key => fileData.settings[key]) });
+        settings: ['profile', 'goal', 'waterGoal', 'stepGoal', 'fatGoal'].some(key => fileData.settings[key]) });
       if (has.length) {
         const fresh = fileFood.adds ? joinWords(foodParts(fileFood.adds)) : null;
         lines.push(`Nutrition: ${joinWords(has)}` + (fileFood.adds ? (fresh ? ` (new here: ${fresh})` : ' (all already here)') : '') + '.');

@@ -1789,7 +1789,7 @@ test('2d: body fat: one method per line, the trend from 3, lean and fat mass fro
   const three = N.bodyFatReport({ records: [read('2026-12-01', 20), read('2026-12-02', 19), read('2026-12-03', 21), read('2026-11-20', 30, 'calipers')], weighIns, unit: 'kg', today: '2026-12-03' });
   // Trend 20, 19.9, 20.01 (the calipers reading is another method, not in this line).
   assert.deepEqual([three.showTrend, three.percent, three.others, three.method], [true, 20, 1, 'scale']);
-  assert.equal(three.leanSince, 'Lean mass unchanged since Dec 1', 'the same weight and nearly the same body fat');
+  assert.equal(three.leanSince, 'Lean mass about the same since Dec 1', 'the same weight and nearly the same body fat');
   const later = N.bodyFatReport({ records: [read('2026-11-01', 22), read('2026-12-01', 20)], weighIns: [wi('2026-11-01', 82), wi('2026-12-01', 81)], unit: 'kg', today: '2026-12-03' });
   // Nov 1: 82 x 0.78 = 63.96 lean. Dec 1: trend 82 + 0.9576 x (81 - 82) = 81.0424 (gap 30: 1 - 0.9^30), at 20 % (2 readings: the
   // latest reading) is 64.83 lean: up 0.9.
@@ -1991,6 +1991,309 @@ test('2d review optional 9 and an older copy of the app: a file\'s goal is check
   // The new code restoring the same file later adds exactly that reading.
   const plan = N.mergePlan({ foods: [], meals: [], entries: [], targets: [], measurements: ['2026-12-02:waist'], deleted: [], settings: { goal: true } }, N.readNutrition(file).data);
   assert.deepEqual(plan.measurements.map(m => m.id), ['2026-12-02:body-fat']);
+});
+
+// ---------- D73 (built 2026-12-05): lean and fat mass as lines, and a goal set as a body fat ----------
+const fatRead = (day, value, method = 'scale') => N.makeMeasurement({ day, site: 'body-fat', value, unit: '%', method, now: NOW });
+
+test('D73: lean and fat mass lines only from 3 readings by one method, each with a weigh-in within 30 days', () => {
+  const weighIns = [wi('2026-11-01', 80), wi('2026-11-08', 80), wi('2026-11-15', 80)];
+  const report = records => N.bodyFatReport({ records, weighIns, unit: 'kg', today: '2026-11-20' });
+  const two = report([fatRead('2026-11-01', 20), fatRead('2026-11-08', 19)]);
+  assert.deepEqual([two.showMass, two.mass.length], [false, 2], 'two readings: no lines');
+  const mixed = report([fatRead('2026-11-01', 20), fatRead('2026-11-08', 19, 'calipers'), fatRead('2026-11-15', 21)]);
+  assert.deepEqual([mixed.showMass, mixed.mass.length], [false, 2], 'three readings by two methods: no lines');
+  const three = report([fatRead('2026-11-01', 20), fatRead('2026-11-08', 19), fatRead('2026-11-15', 21)]);
+  assert.equal(three.showMass, true, 'three by one method');
+  // Body-fat trend 20, then 20 + (1 - 0.9^7)(19 - 20), then on to 21 over 7 more days; the weight trend is 80 throughout.
+  const t = N.smooth([{ day: '2026-11-01', value: 20 }, { day: '2026-11-08', value: 19 }, { day: '2026-11-15', value: 21 }]).map(p => p.trend);
+  closeTo(t[1], 20 - (1 - 0.9 ** 7), 'the body-fat trend after a week');
+  three.mass.forEach((point, i) => {
+    const value = [20, 19, 21][i];
+    closeTo(point.leanKg, 80 * (1 - value / 100), `lean from the reading ${i}`);
+    closeTo(point.fatKg, 80 * value / 100, `fat from the reading ${i}`);
+    closeTo(point.leanTrendKg, 80 * (1 - t[i] / 100), `lean from the trend ${i}`);
+    closeTo(point.leanTrendKg + point.fatTrendKg, 80, `lean and fat add up to the weight ${i}`);
+    assert.equal(point.weightDay, ['2026-11-01', '2026-11-08', '2026-11-15'][i]);
+  });
+  // A reading with no weigh-in within 30 days is left out of the lines; 3 that have one are still enough.
+  const gap = report([fatRead('2026-10-01', 22), fatRead('2026-11-01', 20), fatRead('2026-11-08', 19), fatRead('2026-11-15', 21)]);
+  assert.deepEqual([gap.mass.map(p => p.day), gap.showMass], [['2026-11-01', '2026-11-08', '2026-11-15'], true]);
+  const short = N.bodyFatReport({ records: [fatRead('2026-09-01', 22), fatRead('2026-11-01', 20), fatRead('2026-11-08', 19)], weighIns, unit: 'kg', today: '2026-11-20' });
+  assert.deepEqual([short.showTrend, short.mass.length, short.showMass], [true, 2, false], '3 readings but only 2 with a weigh-in near: no lines');
+  // Weigh-ins in lb: the maths is in kg.
+  const lb = N.bodyFatReport({ records: [fatRead('2026-11-01', 20), fatRead('2026-11-08', 20), fatRead('2026-11-15', 20)], weighIns: weighIns.map(w => wi(w.date, 176.4, 'lb')), unit: 'lb' });
+  closeTo(lb.mass[0].leanKg, 176.4 / 2.20462 * 0.8, 'lb weigh-ins converted', 1e-9);
+  assert.deepEqual(N.bodyFatReport({ records: [], weighIns, unit: 'kg' }), { count: 0 });
+});
+
+test('D73: the body-fat goal record: stored shape, direction, cleared, checked like the weight goal', () => {
+  const g = N.makeFatGoal({ percent: 15, setOn: '2026-12-05', startPercent: 20.04, method: 'scale' });
+  assert.deepEqual(g, { percent: 15, setOn: '2026-12-05', startPercent: 20, method: 'scale', goal: 'lose' });
+  assert.equal(N.makeFatGoal({ percent: 12, setOn: '2026-12-05', startPercent: 9 }).goal, 'gain');
+  assert.deepEqual(N.makeFatGoal({ percent: 15, setOn: '2026-12-05' }), { percent: 15, setOn: '2026-12-05', startPercent: null, method: null, goal: 'lose' });
+  assert.equal(N.checkFatGoal(g), true);
+  assert.equal(N.checkFatGoal({ cleared: true, setOn: '2026-12-05' }), true);
+  assert.equal(N.fatGoalOf({ cleared: true, setOn: '2026-12-05' }), null, 'a cleared goal is no goal');
+  assert.equal(N.fatGoalOf(g), 15);
+  assert.equal(N.checkFatGoal({ percent: 3, setOn: '2026-12-05' }) && N.checkFatGoal({ percent: 60, setOn: '2026-12-05' }), true, 'the ends of 3 to 60');
+  const bad = [null, [], { percent: 15 }, { ...g, percent: 2.9 }, { ...g, percent: 60.1 }, { ...g, percent: '15' }, { ...g, percent: NaN }, { ...g, setOn: '5 Dec' },
+    { ...g, startPercent: 70 }, { ...g, method: 'xray' }, { ...g, goal: 'hold' }];
+  for (const goal of bad) assert.equal(N.checkFatGoal(goal), false, JSON.stringify(goal));
+  assert.deepEqual([N.readBodyFat('', { blank: 'Type a goal body fat %.' }).error, N.readBodyFat('').error, N.readBodyFat('15,5').value], ['Type a goal body fat %.', 'Type your body fat %.', 15.5]);
+});
+
+test('D73: the body-fat goal guard: under the Lose line for your sex and under your body fat now is refused', () => {
+  assert.deepEqual(N.fatGoalGuard({ percent: 7.9, nowPercent: 20, sex: 'male' }), { ok: false, line: 8, error: 'That goal is under 8 %, lower than the app sets targets for, so it won\'t set it.' });
+  assert.equal(N.fatGoalGuard({ percent: 8, nowPercent: 20, sex: 'male' }).ok, true, 'exactly on the line');
+  assert.deepEqual([N.fatGoalGuard({ percent: 15.9, nowPercent: 25, sex: 'female' }).ok, N.fatGoalGuard({ percent: 16, nowPercent: 25, sex: 'female' }).ok], [false, true]);
+  assert.deepEqual([N.fatGoalGuard({ percent: 11.9, nowPercent: 20 }).ok, N.fatGoalGuard({ percent: 12, nowPercent: 20 }).ok], [false, true], 'no sex saved: 12 %');
+  assert.equal(N.fatGoalGuard({ percent: 7, nowPercent: 6, sex: 'male' }).ok, true, 'a goal above your body fat now, back toward the line, is not refused');
+  assert.equal(N.fatGoalGuard({ percent: 7, nowPercent: 7, sex: 'male' }).ok, true, 'the same as now');
+});
+
+test('D73: the body-fat goal: points to go, the weight with your lean mass held (kg and lb), at and past the goal', () => {
+  const fat = N.bodyFatReport({ records: [fatRead('2026-12-01', 20)], weighIns: [wi('2026-12-01', 80)], unit: 'kg', today: '2026-12-05' });
+  const r = (goal, unit = 'kg', f = fat) => N.fatGoalReport({ goal: { setOn: '2026-12-01', startPercent: 20, method: 'scale', ...goal }, fat: f, unit, today: '2026-12-05' });
+  assert.equal(N.fatGoalReport({ goal: null, fat, unit: 'kg', today: '2026-12-05' }), null);
+  assert.equal(N.fatGoalReport({ goal: { cleared: true, setOn: '2026-12-01' }, fat, unit: 'kg', today: '2026-12-05' }), null);
+  // 80 kg at 20 % is 64 kg lean; at 15 % that is 64 / 0.85 = 75.29 kg, 4.71 kg of fat to lose.
+  const kg = r({ percent: 15, goal: 'lose' });
+  assert.deepEqual([kg.left, kg.weightLine], ['5 points to go', 'With your lean mass held, that is about 75.3 kg: about 4.7 kg of fat to lose.']);
+  closeTo(kg.goalKg, 64 / 0.85, 'the goal weight');
+  const lb = r({ percent: 15, goal: 'lose' }, 'lb');
+  assert.equal(lb.weightLine, `With your lean mass held, that is about ${Math.round(64 / 0.85 * 2.20462 * 10) / 10} lb: about ${Math.round((80 - 64 / 0.85) * 2.20462 * 10) / 10} lb of fat to lose.`);
+  assert.equal(lb.weightLine, 'With your lean mass held, that is about 166 lb: about 10.4 lb of fat to lose.');
+  assert.equal(r({ percent: 19, goal: 'lose' }).left, '1 point to go');
+  assert.equal(r({ percent: 18.5, goal: 'lose' }).left, '1.5 points to go');
+  const gain = r({ percent: 25, goal: 'gain', startPercent: 18 });
+  assert.deepEqual([gain.left, gain.weightLine], ['5 points to go', 'With your lean mass held, that is about 85.3 kg: about 5.3 kg of fat to gain.']);
+  // At the goal: within 0.5 points either side, and no weight or date lines.
+  for (const percent of [19.5, 19.6, 20, 20.5]) {
+    const at = r({ percent, goal: percent > 20 ? 'gain' : 'lose' });
+    assert.deepEqual([at.atGoal, at.left, at.weightLine, at.projection], [true, 'You\'re at your goal.', undefined, undefined], `goal ${percent}`);
+  }
+  // Past it in its own direction by more than 0.5 points (as D75): said plainly, no date.
+  const past = r({ percent: 22, goal: 'lose' });
+  assert.deepEqual([past.past, past.left, past.weightLine, past.dateWait], [true, 'You\'re 2 points past your goal.', undefined, undefined]);
+  assert.equal(r({ percent: 15, goal: 'gain' }).left, 'You\'re 5 points past your goal.', 'a gain goal passed');
+  assert.equal(r({ percent: 22, goal: undefined, startPercent: 25 }).past, true, 'no stored direction: from the body fat it was set at');
+  assert.equal(r({ percent: 22, goal: undefined, startPercent: null }).left, '2 points to go', 'no direction at all: never "past"');
+  // Set from another method's line: said, since methods are never mixed.
+  assert.equal(r({ percent: 15, goal: 'lose', method: 'calipers' }).otherMethod, 'You set this goal from calipers readings. Your latest reading is by smart scale, so the two may not compare.');
+  assert.equal(r({ percent: 15, goal: 'lose' }).otherMethod, undefined);
+  // No reading any more (all deleted): it says what to do.
+  assert.deepEqual(r({ percent: 15 }, 'kg', { count: 0 }), { percent: 15, wait: 'Log your body fat to see how far you have to go.' });
+  // No weigh-in within 30 days of the reading: points only, and why there is no date.
+  const alone = r({ percent: 15, goal: 'lose' }, 'kg', N.bodyFatReport({ records: [fatRead('2026-12-01', 20)], weighIns: [], unit: 'kg' }));
+  assert.deepEqual([alone.left, alone.weightLine, alone.dateWait], ['5 points to go', undefined, 'Log a weigh-in near your body fat reading to see a date.']);
+});
+
+test('D73: the body-fat goal date: the weight\'s weekly change, the 28-day rule, a fresh weigh-in and a reading at most 30 days old', () => {
+  const list = steadyWith(40);   // daily Jan 1 to Feb 9, down 0.5 kg a week
+  const at = (today, records, goalPercent = 20, weighIns = list) => {
+    const fat = N.bodyFatReport({ records, weighIns, unit: 'kg', today });
+    const weight = N.weightReport({ weighIns, today, unit: 'kg' });
+    return { fat, weight, report: N.fatGoalReport({ goal: N.makeFatGoal({ percent: goalPercent, setOn: '2026-01-01', startPercent: fat.percent, method: 'scale' }), fat, weight, unit: 'kg', today }) };
+  };
+  const { fat, weight, report } = at('2026-02-10', [fatRead('2026-02-09', 25)]);
+  assert.equal(weight.ready, true);
+  const goalKg = fat.leanKg / 0.8;
+  const days = Math.round((goalKg - weight.trendKg) / weight.weeklyKg * 7);
+  assert.deepEqual([report.projection.kind, report.projection.date], ['date', N.addDays('2026-02-10', days)], 'counted from today with the weight\'s weekly change');
+  assert.equal(report.projectionText, `At your weight's pace, with your lean mass held: around ${N.longDay(N.addDays('2026-02-10', days))}.`);
+  assert.ok(report.projection.date > '2026-02-10');
+  // The weigh-ins more than 7 days old: no date (D74).
+  assert.deepEqual([at('2026-02-17', [fatRead('2026-02-09', 25)]).report.dateWait, at('2026-02-17', [fatRead('2026-02-09', 25)]).report.projection], ['Weigh in to see a date.', undefined]);
+  // The reading more than 30 days old (the weight within 30 days of it): no date until a new reading.
+  assert.equal(at('2026-02-10', [fatRead('2026-01-10', 25)]).report.dateWait, 'Log your body fat to see a date. Your latest reading is more than 30 days old.');
+  assert.equal(at('2026-02-10', [fatRead('2026-01-11', 25)]).report.dateWait, undefined, 'exactly 30 days old still gives a date');
+  // Before the 28-day rule: 20 daily weigh-ins.
+  const early = at('2026-01-20', [fatRead('2026-01-20', 25)], 20, steadyWith(20));
+  assert.deepEqual([early.weight.ready, early.report.dateWait, early.report.left], [false, 'A date shows once there is enough data for a weekly change.', '5 points to go']);
+  // A gain goal while the weight goes down: moving away.
+  assert.equal(at('2026-02-10', [fatRead('2026-02-09', 25)], 30).report.projectionText, 'Your weight trend is moving away from this goal.');
+  // Without a weight report: says so.
+  assert.equal(N.fatGoalReport({ goal: N.makeFatGoal({ percent: 20, setOn: '2026-01-01', startPercent: 25 }), fat, unit: 'kg', today: '2026-02-10' }).dateWait, 'Log a weigh-in to see a date.');
+});
+
+test('D73: the body-fat goal in a backup: checked, taken only when this browser has none, and an older file or app is unchanged', () => {
+  const goal = N.makeFatGoal({ percent: 15, setOn: '2026-12-05', startPercent: 20, method: 'scale' });
+  assert.ok(N.backupSettings.includes('fatGoal'));
+  const read = N.readNutrition({ settings: { fatGoal: goal } });
+  assert.deepEqual([read.data.settings.fatGoal, read.skipped.settings], [goal, 0]);
+  assert.deepEqual(N.readNutrition({ settings: { fatGoal: { cleared: true, setOn: '2026-12-05' } } }).data.settings.fatGoal, { cleared: true, setOn: '2026-12-05' });
+  for (const bad of [{ percent: 2, setOn: '2026-12-05' }, { percent: 15 }, { ...goal, method: 'xray' }, { ...goal, extra: { nested: true } }]) {
+    const r = N.readNutrition({ settings: { fatGoal: bad } });
+    assert.deepEqual([r.data.settings.fatGoal, r.skipped.settings], [undefined, 1], JSON.stringify(bad));
+  }
+  // An older backup, with no body-fat goal: read exactly as before, nothing counted.
+  const old = N.readNutrition({ settings: { goal: N.makeGoal({ weight: 78, unit: 'kg', setOn: '2026-12-02', startTrendKg: 82 }) } });
+  assert.deepEqual([Object.keys(old.data.settings), old.skipped.settings, old.total], [['profile', 'goal'], 0, 0]);
+  // Taken only when this browser has none (as every setting).
+  const here = has => ({ foods: [], meals: [], entries: [], targets: [], measurements: [], deleted: [], settings: { fatGoal: has } });
+  assert.deepEqual(N.mergePlan(here(false), read.data).settings, { fatGoal: goal });
+  assert.deepEqual(N.mergePlan(here(true), read.data).settings, {}, 'a goal here (or a cleared marker) is kept');
+  assert.equal(N.mergePlan(here(false), old.data).settings.fatGoal, undefined);
+  // An older copy of the app reads only its own setting keys, so a newer file's body-fat goal is ignored, not counted.
+  const oldKeys = ['profile', 'goal', 'waterGoal', 'stepGoal'];
+  assert.deepEqual(oldKeys.filter(key => ({ fatGoal: goal })[key] !== undefined), [], 'nothing an older app would read or count');
+});
+
+// ---------- review of D73 (planning/NUTRITION_FAT_GOAL_REVIEW.md, 2026-12-05) ----------
+test('D73 review M1: the weight trend already past the goal\'s weight is said so, with no date and never "moving away"', () => {
+  // The review's case: daily weigh-ins down 0.5 kg a week, one reading of 20 % taken 25 days ago, goal 19 %.
+  const list = steadyWith(60);   // Jan 1 to Mar 1
+  const today = '2026-03-01';
+  const at = (readDay, goalPercent, value = 20) => {
+    const fat = N.bodyFatReport({ records: [fatRead(readDay, value)], weighIns: list, unit: 'kg', today });
+    const weight = N.weightReport({ weighIns: list, today, unit: 'kg' });
+    return { fat, weight, r: N.fatGoalReport({ goal: N.makeFatGoal({ percent: goalPercent, setOn: readDay, startPercent: value, method: 'scale' }), fat, weight, unit: 'kg', today }) };
+  };
+  const { fat, weight, r } = at(N.addDays(today, -25), 19);
+  assert.ok(fat.weightDay < weight.latest.day, 'the reading is older than the latest weigh-in');
+  assert.ok(weight.trendKg < r.goalKg - 0.5, 'today\'s trend is already under the goal\'s weight');
+  assert.deepEqual([r.left, r.projection.kind, r.projectionText], ['1 point to go', 'passedWeight', 'Your weight is now under the weight for this goal. Log your body fat to see where you are.']);
+  // A gain goal with the trend already over its weight: "over". Rising weigh-ins, a reading 25 days old.
+  const rising = Array.from({ length: 60 }, (_, d) => wi(N.addDays('2026-01-01', d), 70 + 0.5 / 7 * d));
+  const fatUp = N.bodyFatReport({ records: [fatRead('2026-02-04', 15)], weighIns: rising, unit: 'kg', today });
+  const weightUp = N.weightReport({ weighIns: rising, today, unit: 'kg' });
+  const up = N.fatGoalReport({ goal: N.makeFatGoal({ percent: 16, setOn: '2026-02-04', startPercent: 15 }), fat: fatUp, weight: weightUp, unit: 'kg', today });
+  assert.deepEqual([up.projection.kind, up.projectionText], ['passedWeight', 'Your weight is now over the weight for this goal. Log your body fat to see where you are.']);
+  // Within 0.5 kg of the goal's weight: projectGoal's own "near" words; further on the right side: a date.
+  const near = at(N.addDays(today, -25), Math.round(fat.percent * 10) / 10 - 0.6);
+  assert.ok(['date', 'atGoal', 'passedWeight'].includes(near.r.projection.kind));
+  const far = at(today, 15);
+  assert.equal(far.r.projection.kind, 'date', 'a fresh reading and a goal still ahead: a date');
+  // The date is from today's weight trend, not the weight paired with the reading (S5 6): a reading 20 days old.
+  const old = at(N.addDays(today, -20), 15);
+  const days = Math.round((old.r.goalKg - old.weight.trendKg) / old.weight.weeklyKg * 7);
+  assert.equal(old.r.projection.date, N.addDays(today, days));
+  assert.notEqual(old.fat.leanKg + old.fat.fatKg, old.weight.trendKg, 'the two weights differ, so the test can tell them apart');
+  // A trend that really moves the wrong way still says so.
+  const away = N.fatGoalReport({ goal: N.makeFatGoal({ percent: 25, setOn: today, startPercent: 20 }), fat: N.bodyFatReport({ records: [fatRead(today, 20)], weighIns: list, unit: 'kg', today }), weight, unit: 'kg', today });
+  assert.equal(away.projectionText, 'Your weight trend is moving away from this goal.');
+});
+
+test('D73 review S1 and S5: the 0.5-point edges, the direction of an equal goal, the guard with no body fat, the date words', () => {
+  const r = (percent, now, goal = 'lose', extra = {}) => N.fatGoalReport({ goal: { setOn: '2026-12-01', percent, startPercent: now, method: 'scale', goal }, fat: { count: 1, percent: now, method: 'scale', latest: { day: '2026-12-01' } }, unit: 'kg', today: '2026-12-05', ...extra });
+  // Every pair exactly 0.5 apart is at the goal (S1), whichever way round.
+  for (const [a, b] of [[16.1, 15.6], [15.6, 16.1], [4.4, 3.9], [8.3, 7.8], [32.2, 31.7]]) {
+    assert.equal(r(a, b, a > b ? 'lose' : 'gain').left, 'You\'re at your goal.', `${a} against ${b}, past side`);
+    assert.equal(r(a, b, a > b ? 'gain' : 'lose').left, 'You\'re at your goal.', `${a} against ${b}, to-go side`);
+  }
+  // 0.6 away: to go one side, past the other.
+  assert.deepEqual([r(19.4, 20).left, r(20.6, 20).left], ['0.6 points to go', 'You\'re 0.6 points past your goal.']);
+  assert.deepEqual([r(20.6, 20, 'gain').left, r(19.4, 20, 'gain').left], ['0.6 points to go', 'You\'re 0.6 points past your goal.']);
+  // A goal equal to your body fat now is a Lose goal.
+  assert.equal(N.makeFatGoal({ percent: 20, setOn: '2026-12-05', startPercent: 20 }).goal, 'lose');
+  // The guard with no body fat now refuses under the line, and lets the line itself through.
+  assert.deepEqual([N.fatGoalGuard({ percent: 7.9, sex: 'male' }).ok, N.fatGoalGuard({ percent: 8, sex: 'male' }).ok], [false, true]);
+  // The date words for each kind.
+  const list = steadyWith(40);
+  const flatList = Array.from({ length: 40 }, (_, d) => wi(N.addDays('2026-01-01', d), 80));
+  const words = (weighIns, goal) => {
+    const fat = N.bodyFatReport({ records: [fatRead('2026-02-09', 25)], weighIns, unit: 'kg', today: '2026-02-10' });
+    const weight = N.weightReport({ weighIns, today: '2026-02-10', unit: 'kg' });
+    return N.fatGoalReport({ goal: N.makeFatGoal({ percent: goal, setOn: '2026-02-09', startPercent: 25 }), fat, weight, unit: 'kg', today: '2026-02-10' });
+  };
+  assert.deepEqual([words(flatList, 20).projection.kind, words(flatList, 20).projectionText], ['flat', 'Your weight is holding steady.']);
+  const slow = Array.from({ length: 40 }, (_, d) => wi(N.addDays('2026-01-01', d), 88 - 0.08 / 7 * d));   // under 0.1 kg a week
+  assert.deepEqual([words(slow, 15).projection.kind, words(slow, 15).projectionText], ['far', 'More than two years at this pace.']);
+  assert.equal(words(list, 15).projection.kind, 'date');
+  // Near the goal's weight while the points say otherwise (a paired weight away from today's trend).
+  const fat = { count: 1, percent: 25, method: 'scale', latest: { day: '2026-02-09' }, leanKg: 60, fatKg: 20 };
+  const nearGoal = N.fatGoalReport({ goal: N.makeFatGoal({ percent: 24, setOn: '2026-02-09', startPercent: 25 }), fat, weight: { count: 40, stale: false, trendKg: 79.2, weeklyKg: -0.5 }, unit: 'kg', today: '2026-02-10' });
+  assert.deepEqual([nearGoal.projection.kind, nearGoal.projectionText], ['atGoal', 'Your weight is near the weight for this goal. Log your body fat to see where you are.']);
+});
+
+test('D73 review S2: a goal under the line is never counted down, however it got there', () => {
+  const fat = (percent, method = 'scale') => N.bodyFatReport({ records: [fatRead('2026-12-01', percent, method)], weighIns: [wi('2026-12-01', 80)], unit: 'kg', today: '2026-12-05' });
+  const r = (goal, f, sex) => N.fatGoalReport({ goal: { setOn: '2026-12-01', method: 'scale', goal: 'lose', ...goal }, fat: f, unit: 'kg', today: '2026-12-05', sex });
+  // Set at 7 % when you were at 7 % (allowed), then a reading of 9 %.
+  const later = r({ percent: 7, startPercent: 7 }, fat(9), 'male');
+  assert.deepEqual([later.left, later.underLine, later.weightLine, later.projection, later.dateWait],
+    ['2 points to go', 'This goal is under 8 %, lower than the app sets targets for. Change it to see a weight and a date.', undefined, undefined, undefined]);
+  // From a file: 3 %, no sex saved (12 %).
+  assert.equal(r({ percent: 3 }, fat(20)).underLine, 'This goal is under 12 %, lower than the app sets targets for. Change it to see a weight and a date.');
+  // On the line, or above your body fat now: counted down as usual.
+  assert.equal(r({ percent: 8 }, fat(20), 'male').underLine, undefined);
+  assert.equal(typeof r({ percent: 16 }, fat(20), 'female').weightLine, 'string');
+});
+
+test('D73 review S3, S4 and S6: the mass charts\' shared span, the pairing either side, "about the same"', () => {
+  // S3: both axes the same span, at least 2 kg (4.4 lb), each around its own values, covering every dot and the line.
+  const mass = [{ leanKg: 66.6, leanTrendKg: 66.6, fatKg: 22.2, fatTrendKg: 22.2 }, { leanKg: 66.6, leanTrendKg: 66.3, fatKg: 21.5, fatTrendKg: 21.8 }];
+  for (const unit of ['kg', 'lb']) {
+    const a = N.massAxes(mass, unit);
+    const toUnit = kg => N.weightIn(kg, unit);
+    closeTo(a.lean.max - a.lean.min, a.span, `${unit} lean span`, 1e-6);
+    closeTo(a.fat.max - a.fat.min, a.span, `${unit} fat span`, 1e-6);
+    assert.ok(a.span >= toUnit(2) - 1e-9, `${unit}: at least 2 kg`);
+    assert.ok(a.lean.min <= toUnit(66.3) && a.lean.max >= toUnit(66.6) && a.fat.min <= toUnit(21.5) && a.fat.max >= toUnit(22.2), `${unit}: every value inside`);
+  }
+  assert.deepEqual(N.massAxes(mass, 'kg'), { lean: { min: 65, max: 67 }, fat: { min: 20.5, max: 22.5 }, span: 2 }, 'on the chart\'s own tick steps');
+  // A wide change sets the span for both.
+  const wide = N.massAxes([{ leanKg: 60, leanTrendKg: 60, fatKg: 20, fatTrendKg: 20 }, { leanKg: 61, leanTrendKg: 61, fatKg: 15, fatTrendKg: 15 }], 'kg');
+  assert.ok(wide.span >= 5 && wide.lean.max - wide.lean.min === wide.span && wide.fat.min <= 15 && wide.fat.max >= 20);
+  // S5 7: a reading paired with the nearest weigh-in before or after it.
+  const weighIns = [wi('2026-11-03', 80), wi('2026-11-06', 79), wi('2026-11-20', 78)];
+  const r = N.bodyFatReport({ records: [fatRead('2026-11-01', 20), fatRead('2026-11-08', 20), fatRead('2026-11-15', 20)], weighIns, unit: 'kg', today: '2026-11-25' });
+  assert.deepEqual(r.mass.map(p => p.weightDay), ['2026-11-03', '2026-11-06', '2026-11-20'], 'after, before, after');
+  // Optional 4: a weigh-in dated after today is not paired.
+  const future = N.bodyFatReport({ records: [fatRead('2026-11-15', 20)], weighIns: [wi('2026-11-01', 80), wi('2026-11-16', 70)], unit: 'kg', today: '2026-11-15' });
+  assert.equal(future.weightDay, '2026-11-01');
+  // S4: the mass line ends before the latest reading when that one has no weigh-in near it (the page dates the label).
+  const late = N.bodyFatReport({ records: [fatRead('2026-08-01', 20), fatRead('2026-08-08', 20), fatRead('2026-08-15', 20), fatRead('2026-12-01', 19)], weighIns: [wi('2026-08-01', 80), wi('2026-08-15', 80)], unit: 'kg', today: '2026-12-05' });
+  assert.deepEqual([late.showMass, late.mass.at(-1).day, late.latest.day, late.lean], [true, '2026-08-15', '2026-12-01', undefined]);
+  // S6: under 0.5 kg it is "about the same"; 0.5 kg or more is up or down, in every unit.
+  const since = (leanThen, weightNow, unit = 'kg') => {
+    // Three readings of 20 %, the weight trend from weightThen to weightNow: lean moves 0.8 x the change.
+    const list = [wi('2026-11-01', leanThen / 0.8), wi('2026-11-15', weightNow), wi('2026-12-01', weightNow)];
+    return N.bodyFatReport({ records: [fatRead('2026-11-01', 20), fatRead('2026-11-15', 20), fatRead('2026-12-01', 20)], weighIns: list, unit, today: '2026-12-05' }).leanSince;
+  };
+  const leanAt = w => N.weightTrend([wi('2026-11-01', 80), wi('2026-11-15', w), wi('2026-12-01', w)]).at(-1).trend * 0.8 - 64;
+  assert.equal(since(64, 80.5), 'Lean mass about the same since Nov 1', `${leanAt(80.5)} kg`);
+  assert.ok(Math.abs(leanAt(80.5)) < 0.5 && leanAt(80.5) > 0.3);
+  assert.equal(since(64, 81), `Lean mass up ${Math.round(leanAt(81) * 10) / 10} kg since Nov 1`, `${leanAt(81)} kg`);
+  assert.ok(leanAt(81) >= 0.5);
+  assert.equal(since(64, 80.5, 'lb'), 'Lean mass about the same since Nov 1', 'the kg rule in lb too');
+});
+
+test('D73 review S5: main\'s settings loop (frozen) reading a file with a body-fat goal keeps the rest and counts nothing', () => {
+  // nutrition-data.js at 2dcf8ed (the code a phone may still run), its settings loop, frozen here.
+  const plainValues = value => value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.values(value).every(item => item === null || ['string', 'number', 'boolean'].includes(typeof item)) &&
+    Object.values(value).every(item => typeof item !== 'string' || item.length <= 200) &&
+    Object.values(value).every(item => typeof item !== 'number' || Number.isFinite(item));
+  const mainSettings = settingsPart => {
+    const data = { settings: { profile: null, goal: null } };
+    const skipped = { settings: 0 };
+    for (const key of ['profile', 'goal', 'waterGoal', 'stepGoal']) {
+      const value = settingsPart[key];
+      if (value === undefined || value === null) continue;
+      if (key === 'waterGoal' || key === 'stepGoal') {
+        if ((key === 'waterGoal' ? N.checkWaterGoal : N.checkStepGoal)(value) && plainValues(value)) data.settings[key] = { ...value };
+        else skipped.settings++;
+        continue;
+      }
+      const fatOk = key !== 'profile' || value.bodyFat === undefined || value.bodyFat === null ||
+        (typeof value.bodyFat === 'number' && value.bodyFat >= N.targetSettings.bodyFat[0] && value.bodyFat <= N.targetSettings.bodyFat[1]);
+      const goalOk = key !== 'goal' || N.checkGoal(value);
+      if (plainValues(value) && fatOk && goalOk) data.settings[key] = { ...value };
+      else skipped.settings++;
+    }
+    return { data, skipped };
+  };
+  const file = { profile: { sex: 'male', bodyFat: 20 }, goal: N.makeGoal({ weight: 78, unit: 'kg', setOn: '2026-12-02', startTrendKg: 82 }), waterGoal: { ml: 2500 }, stepGoal: { steps: 9000 },
+    fatGoal: N.makeFatGoal({ percent: 15, setOn: '2026-12-05', startPercent: 20, method: 'scale' }) };
+  const old = mainSettings(file);
+  assert.deepEqual([Object.keys(old.data.settings), old.skipped.settings], [['profile', 'goal', 'waterGoal', 'stepGoal'], 0], 'the body-fat goal is ignored, not counted');
+  // The new code reads the same file the same, plus the goal; and an old file (no fatGoal) the same as main.
+  const now = N.readNutrition({ settings: file });
+  assert.deepEqual([now.data.settings.fatGoal, now.skipped.settings], [file.fatGoal, 0]);
+  const { fatGoal, ...older } = file;
+  assert.deepEqual(N.readNutrition({ settings: older }).data.settings, mainSettings(older).data.settings);
 });
 
 test('2d: chart ranges', () => {

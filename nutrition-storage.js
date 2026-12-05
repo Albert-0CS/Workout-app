@@ -191,12 +191,13 @@
   async function keysHere(tx) {
     const keys = name => ask(tx.objectStore(name).getAllKeys());
     // The water and step goals (2026-12-04): a file's goal is taken only when this browser has none, as the others.
-    const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal] = await Promise.all([
+    // The body-fat goal (2026-12-05, D73) the same way.
+    const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal, fatGoal] = await Promise.all([
       keys('foods'), keys('meals'), keys('entries'), keys('targets'), keys('measurements'), ask(tx.objectStore('deleted').getAll()),
       ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal')),
-      ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal'))]);
+      ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal')), ask(tx.objectStore('settings').get('fatGoal'))]);
     return { foods, meals, entries, targets, measurements, deleted, settings: { profile: profile?.value != null, goal: goal?.value != null,
-      waterGoal: waterGoal?.value != null, stepGoal: stepGoal?.value != null } };
+      waterGoal: waterGoal?.value != null, stepGoal: stepGoal?.value != null, fatGoal: fatGoal?.value != null } };
   }
 
   // Records that fail their check are not shown; how many were left out of the latest read is kept, so
@@ -368,13 +369,14 @@
     // The nutrition part of a backup, read in one transaction. Photos are not in it (2d).
     exportNutrition: () => run(backupStores, 'readonly', async tx => {
       const all = name => ask(tx.objectStore(name).getAll());
-      const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal] = await Promise.all([
+      const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal, fatGoal] = await Promise.all([
         all('foods'), all('meals'), all('entries'), all('targets'), all('measurements'), all('deleted'),
         ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal')),
-        ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal'))]);
-      // Water and steps are in measurements; their goals (2026-12-04) join the settings, as the weight goal does.
+        ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal')), ask(tx.objectStore('settings').get('fatGoal'))]);
+      // Water and steps are in measurements; their goals (2026-12-04) join the settings, as the weight goal does, and so
+      // does the body-fat goal (2026-12-05).
       return { foods, meals, entries, targets, measurements, settings: { profile: profile?.value ?? null, goal: goal?.value ?? null,
-        waterGoal: waterGoal?.value ?? null, stepGoal: stepGoal?.value ?? null }, deleted };
+        waterGoal: waterGoal?.value ?? null, stepGoal: stepGoal?.value ?? null, fatGoal: fatGoal?.value ?? null }, deleted };
     }),
     // What restoring a file's nutrition part (readNutrition's data) would add, without changing anything.
     previewNutrition: file => run(backupStores, 'readonly', async tx => D.mergePlan(await keysHere(tx), file).counts),

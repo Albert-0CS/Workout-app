@@ -1240,6 +1240,9 @@
     jumpPoints: 10,            // a body fat this many points from the last by the same method asks "Save it anyway?"
     flatKg: 0.05,              // under this a week, no goal date: "Your weight is holding steady" (D17)
     atGoalKg: 0.5,             // within this of the goal: "You're at your goal."
+    atGoalPoints: 0.5,         // a body-fat goal (D73): within this many points, at it; past it by more, past it
+    leanSameKg: 0.5,           // "Lean mass about the same since" under this change (review 2026-12-05, S6)
+    massSpanKg: 2,             // the lean and fat mass charts share one span, at least this (review 2026-12-05, S3)
     farDays: 730,              // a goal date more than 2 years out is not shown (D17)
     weightKg: [20, 300],       // a weigh-in or goal typed on Progress (Home's own form keeps its own limit)
     nearDays: 30,              // lean and fat mass use the weight trend nearest the reading, within this many days
@@ -1403,10 +1406,11 @@
     return { ok: true, value };
   }
   // A body fat percentage: whole or one decimal, 3 to 60 (the setup's range).
-  function readBodyFat(text) {
+  // blank: the words for an empty field (a goal asks for "a goal").
+  function readBodyFat(text, { blank = 'Type your body fat %.' } = {}) {
     const n = parseNumber(text);
     const [low, high] = targetSettings.bodyFat;
-    if (n === null) return { ok: false, error: 'Type your body fat %.' };
+    if (n === null) return { ok: false, error: blank };
     if (Number.isNaN(n)) return { ok: false, error: 'Type a number, like 18.5.' };
     const value = round1(n);
     if (value < low || value > high) return { ok: false, error: `Type a body fat between ${low} and ${high} %.` };
@@ -1522,6 +1526,41 @@
   }
   // Lean and fat mass from a weight and a body fat (lean = weight x (1 - body fat)).
   const leanAndFat = (weightKg, bodyFat) => ({ leanKg: leanKgOf(weightKg, bodyFat), fatKg: weightKg - leanKgOf(weightKg, bodyFat) });
+  // Lean and fat mass over time (D73, built 2026-12-05): each reading in the body-fat line (one method, with its trend)
+  // paired with the weight trend nearest it, within 30 days (D67's pairing); a reading with no weigh-in that near is left
+  // out. The dots come from the reading, the line from the body-fat trend, as on the body-fat chart. All in kg.
+  function massPoints(series, weights) {
+    const out = [];
+    for (const point of series) {
+      const near = weightNear(weights, point.day);
+      if (!near) continue;
+      const reading = leanAndFat(near.kg, point.value);
+      const trend = leanAndFat(near.kg, point.trend);
+      out.push({ day: point.day, weightKg: near.kg, weightDay: near.day, leanKg: reading.leanKg, fatKg: reading.fatKg, leanTrendKg: trend.leanKg, fatTrendKg: trend.fatKg });
+    }
+    return out;
+  }
+  // The two mass charts' axes (review 2026-12-05, S3): each around its own values, both with the same span, at least
+  // 2 kg, so a kilogram is the same height on both and a change too small to measure is not drawn as a plunge. In the
+  // unit shown. Gives { lean: { min, max }, fat: { min, max }, span }.
+  // The chart (chart.js, niceRange) rounds its axis out to a tick step of 1, 2, 2.5 or 5 times a power of 10, a quarter of
+  // the range or more; so each end here sits on that step and the span is a whole number of steps, and both charts get
+  // exactly this span.
+  const tickStep = range => { const rough = range / 4; const magnitude = 10 ** Math.floor(Math.log10(rough)); return [1, 2, 2.5, 5, 10].map(m => m * magnitude).find(s => s >= rough); };
+  function massAxes(mass, unit) {
+    const ends = keys => { const values = mass.flatMap(point => keys.map(key => weightIn(point[key], unit))); return [Math.min(...values), Math.max(...values)]; };
+    const both = [ends(['leanKg', 'leanTrendKg']), ends(['fatKg', 'fatTrendKg'])];
+    let span = Math.max(weightIn(progressSettings.massSpanKg, unit), ...both.map(([low, high]) => high - low));
+    for (let tries = 0; tries < 20; tries++) {
+      const step = tickStep(span);
+      const whole = Math.ceil(span / step - 1e-9) * step;
+      const axes = both.map(([low, high]) => { const min = Math.floor(((low + high) / 2 - whole / 2) / step + 1e-9) * step; return { min: round3(min), max: round3(min + whole), high }; });
+      if (tickStep(whole) === step && axes.every(axis => axis.max >= axis.high - 1e-9)) return { lean: { min: axes[0].min, max: axes[0].max }, fat: { min: axes[1].min, max: axes[1].max }, span: round3(whole) };
+      span = whole + step;
+    }
+    const mid = ([low, high]) => ({ min: (low + high) / 2 - span / 2, max: (low + high) / 2 + span / 2 });
+    return { lean: mid(both[0]), fat: mid(both[1]), span };
+  }
 
   // The body-fat report. Only readings by the latest reading's method are in one line, so methods are never mixed; from
   // 3 of them the trend (the same smoothing as weight) is what is shown, not the last reading. Lean and fat mass come
@@ -1535,9 +1574,13 @@
     const series = smooth(same.map(m => ({ day: m.day, value: m.value })));
     const showTrend = series.length >= progressSettings.lineFrom;
     const percent = showTrend ? series.at(-1).trend : latest.value;
-    const weights = weightTrend(weighIns);
+    // A weigh-in dated after today is left out, as weightReport does (review 2026-12-05, optional 4).
+    const weights = weightTrend(weighIns).filter(point => !today || point.day <= today);
     const weightNow = weightNear(weights, latest.day);
     const report = { count: all.length, latest, method, series, showTrend, percent: round1(percent), others: all.length - same.length };
+    // Lean and fat mass as lines (D73): only from 3 readings by one method, each with a weigh-in near it.
+    report.mass = massPoints(series, weights);
+    report.showMass = showTrend && report.mass.length >= progressSettings.lineFrom;
     if (weightNow) {
       const now = leanAndFat(weightNow.kg, percent);
       Object.assign(report, { leanKg: now.leanKg, fatKg: now.fatKg, weightDay: weightNow.day,
@@ -1547,9 +1590,12 @@
       const first = series[0];
       const weightThen = series.length >= progressSettings.lineFrom ? weightNear(weights, first.day) : null;
       if (weightThen) {
+        // Under 0.5 kg (the rule in kg, in every unit) it is "about the same": the body-fat trend runs behind the
+        // readings, and a change that small is under what any method can measure (review 2026-12-05, S6).
         const change = now.leanKg - leanAndFat(weightThen.kg, first.trend).leanKg;
         const amount = round1(Math.abs(weightIn(change, unit)));
-        report.leanSince = amount === 0 ? `Lean mass unchanged since ${shortDay(first.day, today)}` : `Lean mass ${change < 0 ? 'down' : 'up'} ${fmt1(amount)} ${unit} since ${shortDay(first.day, today)}`;
+        report.leanSince = Math.abs(change) < progressSettings.leanSameKg ? `Lean mass about the same since ${shortDay(first.day, today)}`
+          : `Lean mass ${change < 0 ? 'down' : 'up'} ${fmt1(amount)} ${unit} since ${shortDay(first.day, today)}`;
       }
     }
     return report;
@@ -1586,6 +1632,85 @@
     const readAt = reading ? Date.parse(reading.updatedAt ?? reading.createdAt ?? '') : NaN;
     if (reading && (saved === null || !Number.isFinite(savedAt) || !(readAt < savedAt))) return { value: reading.value, day: reading.day, from: 'log' };
     return saved === null ? null : { value: saved, day: null, from: 'setup' };
+  }
+
+  // ---------- a goal as a body fat (D73, built 2026-12-05) ----------
+  // settings.fatGoal: { percent, setOn, startPercent, method, goal: 'lose' | 'gain' }: the goal, the day it was set, the
+  // body fat shown then and that line's method, and its direction. Cleared: { cleared: true, setOn }, as the weight goal
+  // (D66). Its own key beside settings.goal, so the weight goal is untouched, and an older copy of the app ignores it.
+  function checkFatGoal(goal) {
+    if (!goal || typeof goal !== 'object' || Array.isArray(goal) || !isDay(goal.setOn)) return false;
+    if (goal.cleared === true) return true;
+    const [low, high] = targetSettings.bodyFat;
+    const inRange = n => typeof n === 'number' && Number.isFinite(n) && n >= low && n <= high;
+    return inRange(goal.percent) && (goal.startPercent === null || goal.startPercent === undefined || inRange(goal.startPercent)) &&
+      (goal.method === null || goal.method === undefined || bodyFatMethods.some(way => way.key === goal.method)) &&
+      (goal.goal === null || goal.goal === undefined || ['lose', 'gain'].includes(goal.goal));
+  }
+  const fatGoalOf = goal => (checkFatGoal(goal) && goal.cleared !== true ? goal.percent : null);
+  const makeFatGoal = ({ percent, setOn, startPercent = null, method = null }) => ({ percent, setOn, startPercent: hasBodyFat(startPercent) ? round1(startPercent) : null,
+    method: method ?? null, goal: hasBodyFat(startPercent) && percent > startPercent ? 'gain' : 'lose' });
+  // The guard, as the weight goal's (D65): a goal under the Lose line for your sex (8 % male, 16 % female, 12 % not said,
+  // D54) is refused when it is under the body fat shown now. One above it (back up toward the line) is not.
+  function fatGoalGuard({ percent, nowPercent = null, sex = null }) {
+    const line = targetSettings.lowBodyFat[sexes.includes(sex) ? sex : 'unsaid'];
+    if (percent >= line || (hasBodyFat(nowPercent) && percent >= nowPercent)) return { ok: true, line };
+    return { ok: false, line, error: `That goal is under ${line} %, lower than the app sets targets for, so it won't set it.` };
+  }
+  const pointsText = n => `${fmt1(n)} ${round1(n) === 1 ? 'point' : 'points'}`;
+  const fatProjectionWords = { flat: 'Your weight is holding steady.', away: 'Your weight trend is moving away from this goal.', far: 'More than two years at this pace.',
+    atGoal: 'Your weight is near the weight for this goal. Log your body fat to see where you are.' };
+
+  // The body-fat goal's lines. goal: settings.fatGoal; fat: bodyFatReport(...); weight: weightReport(...). The amount
+  // left is in points of body fat (from the body fat the card shows), and as a weight with the card's lean mass held
+  // (lean / (1 - goal)). The date uses the weight's own weekly change, so the same 28-day rule (D16), the same fresh
+  // weigh-in (D74), and a reading at most 30 days old. Gives null without a goal.
+  // sex: as the guard takes it; a goal under the line (one saved before a new reading, or from a file) is never counted
+  // down (review 2026-12-05, S2).
+  function fatGoalReport({ goal, fat, weight = null, unit, today, sex = null }) {
+    const p = progressSettings;
+    const percent = fatGoalOf(goal);
+    if (percent === null) return null;
+    const report = { percent };
+    if (!fat?.count) { report.wait = 'Log your body fat to see how far you have to go.'; return report; }
+    // Both are to one decimal; rounded so 16.1 - 15.6 is 0.5, at the goal, not a hair over (S1).
+    const left = round1(percent - fat.percent);   // below 0: down to go
+    const direction = goal.goal === 'lose' || goal.goal === 'gain' ? goal.goal : hasBodyFat(goal.startPercent) ? (percent > goal.startPercent ? 'gain' : 'lose') : null;
+    report.direction = direction;
+    if (goal.method && fat.method && goal.method !== fat.method) {
+      const name = key => (bodyFatMethods.find(way => way.key === key)?.name ?? '').toLowerCase();
+      report.otherMethod = `You set this goal from ${name(goal.method)} readings. Your latest reading is by ${name(fat.method)}, so the two may not compare.`;
+    }
+    // Past it in its own direction by more than 0.5 points: said plainly, with no date (as D75).
+    const past = direction === 'lose' ? left > p.atGoalPoints : direction === 'gain' ? -left > p.atGoalPoints : false;
+    if (past) { report.past = true; report.left = `You're ${pointsText(Math.abs(left))} past your goal.`; return report; }
+    if (Math.abs(left) <= p.atGoalPoints) { report.atGoal = true; report.left = 'You\'re at your goal.'; return report; }
+    report.left = `${pointsText(Math.abs(left))} to go`;
+    const guard = fatGoalGuard({ percent, nowPercent: fat.percent, sex });
+    if (!guard.ok) {
+      report.underLine = `This goal is under ${guard.line} %, lower than the app sets targets for. Change it to see a weight and a date.`;
+      return report;
+    }
+    if (typeof fat.leanKg === 'number' && fat.leanKg > 0) {
+      const goalKg = fat.leanKg / (1 - percent / 100);
+      const changeKg = fat.leanKg + fat.fatKg - goalKg;   // the weight paired with the reading, less the goal's: fat to lose
+      Object.assign(report, { goalKg, changeKg });
+      report.weightLine = `With your lean mass held, that is about ${weightText(goalKg, unit)}: about ${weightText(Math.abs(changeKg), unit)} of fat to ${changeKg > 0 ? 'lose' : 'gain'}.`;
+    } else { report.dateWait = 'Log a weigh-in near your body fat reading to see a date.'; return report; }
+    if (!weight?.count) report.dateWait = 'Log a weigh-in to see a date.';
+    else if (weight.stale) report.dateWait = 'Weigh in to see a date.';
+    else if (daysBetween(fat.latest.day, today) > p.nearDays) report.dateWait = `Log your body fat to see a date. Your latest reading is more than ${p.nearDays} days old.`;
+    else if (weight.weeklyKg === null || weight.weeklyKg === undefined) report.dateWait = 'A date shows once there is enough data for a weekly change.';
+    else if (report.changeKg > 0 ? weight.trendKg < report.goalKg - p.atGoalKg : weight.trendKg > report.goalKg + p.atGoalKg) {
+      // The weight trend has already gone past the goal's weight, the way it had to move (M1): the reading is behind
+      // the scale, so no date and never "moving away".
+      report.projection = { kind: 'passedWeight' };
+      report.projectionText = `Your weight is now ${report.changeKg > 0 ? 'under' : 'over'} the weight for this goal. Log your body fat to see where you are.`;
+    } else {
+      report.projection = projectGoal({ day: today, trendKg: weight.trendKg, goalKg: report.goalKg, weeklyKg: weight.weeklyKg });
+      report.projectionText = report.projection.kind === 'date' ? `At your weight's pace, with your lean mass held: around ${longDay(report.projection.date)}.` : fatProjectionWords[report.projection.kind];
+    }
+    return report;
   }
 
   // A measurement site's report in your unit: its readings oldest first (each in the unit shown), the latest and its
@@ -1846,8 +1971,8 @@
   };
   const keyOf = { foods: r => r.id, meals: r => r.id, entries: r => r.id, targets: r => r.from, measurements: r => r.id };
   // The settings a backup carries: your answers, the weight goal, and (2026-12-04) the water and step goals.
-  // recheckNotNow is never in a backup.
-  const backupSettings = ['profile', 'goal', 'waterGoal', 'stepGoal'];
+  // recheckNotNow is never in a backup. The body-fat goal (2026-12-05, D73) joins them; a file without it reads as before.
+  const backupSettings = ['profile', 'goal', 'waterGoal', 'stepGoal', 'fatGoal'];
 
   // Checks every record of a file's nutrition part. A bad record is left out and counted, never thrown (D31); a
   // record that appears twice is kept once. Gives { data, skipped: { per part }, total }.
@@ -1881,7 +2006,7 @@
         (typeof value.bodyFat === 'number' && value.bodyFat >= targetSettings.bodyFat[0] && value.bodyFat <= targetSettings.bodyFat[1]);
       // A goal is held to checkGoal (review 2026-12-03, optional 9): a bad one is skipped and counted, so it never stands
       // in for a good goal from a later file.
-      const goalOk = key !== 'goal' || checkGoal(value);
+      const goalOk = (key !== 'goal' || checkGoal(value)) && (key !== 'fatGoal' || checkFatGoal(value));
       if (plainValues(value) && fatOk && goalOk) data.settings[key] = { ...value };
       else skipped.settings++;
     }
@@ -1974,6 +2099,7 @@
     styleCaution, styleLines, editStyled, fatRestText, overLimitText, styleRecord, styledCalc, restyle, sameText, mediterraneanText, netCarbsText, round10,
     progressSettings, sites, bodyFatSite, bodyFatMethods, daysBetween, smooth, weightPoints, weightTrend, trendOn, weeklyChange, rateReady, projectGoal,
     currentRun, rateMissing, rateWait, goalDirection, goalGuardNumber, bodyFatJump, bodyFatNow,
+    massPoints, massAxes, checkFatGoal, fatGoalOf, makeFatGoal, fatGoalGuard, fatGoalReport,
     shortDay, longDay, weightText, rateLine, sinceLine, projectionLine, checkGoal, goalKgOf, makeGoal, readWeight, readBodyFat, readMeasure, measureUnit,
     measureIn, makeMeasurement, checkMeasurement, weightReport, bodyFatReadings, latestBodyFat, weightNear, leanAndFat, bodyFatReport, goalGuard,
     measureReport, rangeStart,

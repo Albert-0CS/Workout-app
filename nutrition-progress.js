@@ -1,6 +1,7 @@
 // The Food tab's Progress view (2d, first commit): your weigh-ins and their smoothed trend on a line chart, the weekly
 // change and the goal date once there is enough data (D16, D17), a goal weight, body fat with lean and fat mass, and body
-// measurements. Photos and their export are the second 2d commit.
+// measurements. Since 2026-12-05 (D73): lean and fat mass as chart lines, and a goal set as a body fat. Photos and their
+// export come after.
 // Spec: "Nutrition - Weight Tracking" in the vault one level up. The arithmetic is nutritionData's (weightReport,
 // bodyFatReport, measureReport, goalGuard ...). Weigh-ins stay where Home keeps them: they are read and written only
 // through workoutStorage (readBodyweight, saveBodyweight, removeBodyweight), so Home and the backup stay the one source.
@@ -19,7 +20,8 @@
   const P = D.progressSettings;
 
   // range: the weight chart's span. more: "More measurements" open.
-  const state = { range: 'quarter', measurements: [], goal: null, target: null, profile: null, today: D.dayKey(), more: false, status: '', loaded: false };
+  // fatGoal: settings.fatGoal, the goal as a body fat (D73, 2026-12-05), beside the weight goal.
+  const state = { range: 'quarter', measurements: [], goal: null, fatGoal: null, target: null, profile: null, today: D.dayKey(), more: false, status: '', loaded: false };
 
   const weighIns = () => F.weighIns();
   const unitNow = () => F.unitNow();
@@ -34,9 +36,11 @@
     state.today = D.dayKey();
     if (!state.loaded) put(box, h('p', { class: 'note', text: 'Reading your progress…' }));
     try {
-      const [measurements, goal, target, profile] = await Promise.all([S.allMeasurements(), S.readSetting('goal'), S.targetFor(state.today, { count: false }), S.readSetting('profile')]);
+      const [measurements, goal, target, profile, fatGoal] = await Promise.all([S.allMeasurements(), S.readSetting('goal'), S.targetFor(state.today, { count: false }), S.readSetting('profile'),
+        S.readSetting('fatGoal')]);
       if (mine !== ticket) return;
-      Object.assign(state, { measurements, goal: D.checkGoal(goal) ? goal : null, target, profile: profile && typeof profile === 'object' ? profile : null, loaded: true });
+      Object.assign(state, { measurements, goal: D.checkGoal(goal) ? goal : null, fatGoal: D.checkFatGoal(fatGoal) ? fatGoal : null, target,
+        profile: profile && typeof profile === 'object' ? profile : null, loaded: true });
       render();
     } catch (error) {
       if (mine !== ticket) return;
@@ -280,7 +284,7 @@
 
   // ---------- the body-fat card ----------
   const methodName = key => D.bodyFatMethods.find(way => way.key === key)?.name ?? 'Method not given';
-  function bodyFatCard(fat) {
+  function bodyFatCard(fat, weight) {
     const unit = unitNow();
     const parts = [h('div', { class: 'progress-head' }, h('h2', { id: 'progress-fat', text: 'Body fat' }))];
     if (fat.count) {
@@ -305,7 +309,104 @@
     parts.push(h('div', { class: 'progress-actions' },
       h('button', { class: 'button', type: 'button', 'data-fat-log': true, text: 'Log body fat', onclick: () => { F.begin(); showBodyFat(null); } }),
       readings.length ? h('button', { class: 'button button-link', type: 'button', 'data-fat-list': true, text: `Readings (${readings.length})`, onclick: () => { F.begin(); showFatList(); } }) : null));
+    if (fat.showMass) parts.push(massBlock(fat));
+    if (fat.count || D.fatGoalOf(state.fatGoal) !== null) parts.push(fatGoalBlock(fat, weight));
     return h('section', { class: 'progress-card', 'aria-labelledby': 'progress-fat', 'data-card': 'body-fat' }, parts);
+  }
+
+  // Lean and fat mass as lines (D73, built 2026-12-05): from 3 readings by one method, each with a weigh-in within 30
+  // days. Two charts, each around its own values, both with the same span, at least 2 kg (review 2026-12-05, S3): lean
+  // mass is several times fat mass, so one axis would flatten both lines, and a kilogram is the same height on both.
+  // Dots are worked out from each reading, the line from the body-fat trend, as on the body-fat chart.
+  function massBlock(fat) {
+    const unit = unitNow();
+    // A reading saved with no method (a file can hold one) is just "a reading" (optional 3).
+    const method = fat.method ? `${methodName(fat.method).toLowerCase()} ` : '';
+    const shown = kg => D.round1(D.weightIn(kg, unit));
+    const axes = D.massAxes(fat.mass, unit);
+    const chart = (key, name, of, trendOf) => {
+      const first = fat.mass[0];
+      const last = fat.mass.at(-1);
+      // Dated when the line ends before the latest reading (that one has no weigh-in near it), S4.
+      const when = last.day === fat.latest.day ? '' : ` on ${D.shortDay(last.day, state.today)}`;
+      return [h('p', { class: 'progress-line', 'data-mass-label': key, text: `${name}, ${D.weightText(trendOf(last), unit)}${when}` }),
+        chartBox(node => WorkoutChart.renderLine(node, {
+          min: axes[key].min, max: axes[key].max,
+          points: fat.mass.map(point => ({ day: point.day, value: shown(of(point)), long: D.dayDate(point.day, state.today),
+            details: [{ label: name, value: D.weightText(of(point), unit) }, { label: 'Trend', value: D.weightText(trendOf(point), unit) },
+              { label: 'Weight used', value: `Trend on ${D.dayDate(point.weightDay, state.today)}` }] })),
+          trend: fat.mass.map(point => ({ day: point.day, value: shown(trendOf(point)) })),
+          unit, format: fmt1, to: state.today, height: 130, breakDays: P.chartBreakDays,
+          ariaLabel: `${name} from ${fat.mass.length} ${method}readings: the line goes from ${D.weightText(trendOf(first), unit)} on ${D.shortDay(first.day, state.today)} to ${D.weightText(trendOf(last), unit)} on ${D.shortDay(last.day, state.today)}.`,
+        }), key)];
+    };
+    return h('div', { class: 'progress-site', role: 'group', 'aria-labelledby': 'progress-mass', 'data-mass': true },
+      h('div', { class: 'progress-site-head' }, h('h3', { id: 'progress-mass', text: 'Lean and fat mass' })),
+      h('p', { class: 'note', text: `From each ${method}reading and your weight trend nearest it. Dots are the readings. The line follows your body fat trend, so it runs behind them.` }),
+      chart('lean', 'Lean mass', point => point.leanKg, point => point.leanTrendKg),
+      chart('fat', 'Fat mass', point => point.fatKg, point => point.fatTrendKg));
+  }
+
+  // ---------- the body-fat goal (D73, built 2026-12-05) ----------
+  // Beside the goal weight, not instead of it: its own setting (settings.fatGoal), set from the body fat this card shows.
+  function fatGoalBlock(fat, weight) {
+    const report = D.fatGoalReport({ goal: state.fatGoal, fat, weight, unit: unitNow(), today: state.today, sex: sexNow() });
+    const parts = [h('div', { class: 'progress-site-head' }, h('h3', { id: 'progress-fat-goal', text: 'Body fat goal' }),
+      report ? h('span', { class: 'progress-site-value', 'data-fat-goal-value': true, text: `${fmt1(report.percent)} %` }) : null)];
+    if (report) {
+      if (report.wait) parts.push(h('p', { class: 'note', 'data-fat-goal-left': 'wait', text: report.wait }));
+      if (report.left) parts.push(h('p', { class: 'progress-line', 'data-fat-goal-left': report.past ? 'past' : report.atGoal ? 'at' : 'to-go', text: report.left }));
+      if (report.underLine) parts.push(h('p', { class: 'note', 'data-fat-goal-under-line': true, text: report.underLine }));
+      if (report.weightLine) parts.push(h('p', { class: 'note', 'data-fat-goal-weight': true, text: report.weightLine }));
+      if (report.projectionText) parts.push(h('p', { class: 'note', 'data-fat-goal-date': report.projection.kind, text: report.projectionText }));
+      else if (report.dateWait) parts.push(h('p', { class: 'note', 'data-fat-goal-date': 'wait', text: report.dateWait }));
+      if (report.otherMethod) parts.push(h('p', { class: 'note', 'data-fat-goal-method': true, text: report.otherMethod }));
+      const start = state.fatGoal.startPercent;
+      parts.push(h('p', { class: 'note', 'data-fat-goal-start': true, text: `Set ${D.dayDate(state.fatGoal.setOn, state.today)}${typeof start === 'number' ? `, when your body fat was ${fmt1(start)} %` : ''}.` }));
+    } else {
+      parts.push(h('p', { class: 'note', text: 'Set a goal as a body fat % to see how far you have to go and what you would weigh there, with your lean mass held.' }));
+    }
+    parts.push(h('div', { class: 'progress-actions' },
+      h('button', { class: 'button', type: 'button', 'data-fat-goal-open': true, text: report ? 'Change body fat goal' : 'Set a body fat goal', onclick: () => { F.begin(); showFatGoal(fat); } })));
+    return h('div', { class: 'progress-site', role: 'group', 'aria-labelledby': 'progress-fat-goal', 'data-fat-goal': true }, parts);
+  }
+
+  function showFatGoal(fat, typed = null, error = null) {
+    const now = D.fatGoalOf(state.fatGoal);
+    const title = now !== null ? 'Change your body fat goal' : 'Set a body fat goal';
+    // No reading: the goal is set against the body fat shown, so it asks for one first. Clearing stays possible.
+    if (!fat.count) {
+      F.show(F.top(title, null, ''),
+        h('p', { class: 'note', 'data-fat-goal-needs-reading': true, text: 'Log your body fat first. Your goal is set against it.' }),
+        now !== null ? F.actions(F.action('Clear goal', 'data-fat-goal-clear', clearFatGoal, 'button-danger')) : null);
+      return;
+    }
+    const input = F.numberInput(typed ?? (now !== null ? String(now) : ''), 'decimal', { 'data-fat-goal-input': true });
+    const save = async () => {
+      const read = D.readBodyFat(input.value, { blank: 'Type a goal body fat %.' });
+      if (!read.ok) return showFatGoal(fat, input.value, read.error);
+      const guard = D.fatGoalGuard({ percent: read.value, nowPercent: fat.percent, sex: sexNow() });
+      if (!guard.ok) return showFatGoal(fat, input.value, guard.error);
+      const before = state.fatGoal;
+      const goal = D.makeFatGoal({ percent: read.value, setOn: state.today, startPercent: fat.percent, method: fat.method });
+      try {
+        await S.saveSetting('fatGoal', goal);
+      } catch (problem) { console.warn(problem); F.saveFailed(); return; }
+      await after(`Body fat goal set: ${fmt1(read.value)} %.`, () => S.saveSetting('fatGoal', before));
+    };
+    F.show(F.top(title, null, ''), F.field('Goal body fat %', input, error),
+      h('p', { class: 'note', text: `Whole or one decimal, 3 to 60. It is compared with the body fat shown on Progress, now ${fmt1(fat.percent)} % (${methodName(fat.method).toLowerCase()}).` }),
+      F.actions(F.action('Save goal', 'data-fat-goal-save', save), now !== null ? F.action('Clear goal', 'data-fat-goal-clear', clearFatGoal, 'button-danger') : null));
+    if (error) input.focus();
+  }
+
+  // Clearing keeps a { cleared: true } marker, as the weight goal (D66), with Undo.
+  async function clearFatGoal() {
+    const before = state.fatGoal;
+    try {
+      await S.saveSetting('fatGoal', { cleared: true, setOn: state.today });
+    } catch (problem) { console.warn(problem); F.saveFailed(); return; }
+    await after('Body fat goal cleared.', () => S.saveSetting('fatGoal', before));
   }
   function showFatList() {
     showList('Body fat readings', [...D.bodyFatReadings(state.measurements)].reverse().map(m => ({ text: `${fmt1(m.value)} %`, sub: `${D.dayDate(m.day, state.today)} · ${methodName(m.method)}`, open: () => showBodyFat(m, showFatList) })), 'No readings yet.');
@@ -438,7 +539,7 @@
     const weight = weightCard();
     const fat = D.bodyFatReport({ records: state.measurements, weighIns: weighIns(), unit, today: state.today });
     const skipped = S.skippedMeasurements();
-    put(box, weight.node, goalCard(weight.report, fat), bodyFatCard(fat), measurementsCard(),
+    put(box, weight.node, goalCard(weight.report, fat), bodyFatCard(fat, weight.report), measurementsCard(),
       skipped ? h('p', { class: 'note', 'data-progress-skipped': true, text: skipped === 1 ? '1 saved measurement could not be read, so it is not shown.' : `${skipped} saved measurements could not be read, so they are not shown.` }) : null);
     drawCharts();
   }
