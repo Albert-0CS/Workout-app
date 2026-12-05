@@ -357,8 +357,9 @@ test('Keto and Lower carb: carbs are a limit, "under your limit"', () => {
 // ---------- the read (a stand-in IndexedDB) ----------
 // exists: the database is there; listed: what indexedDB.databases() gives (undefined: no such method; an Error: it fails);
 // delayMs: the open lands this late; versionchange: another tab asks for a new version as the open lands; txThrows: the
-// transaction cannot start.
-function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = false, listed, delayMs = 0, versionchange = false, txThrows = false } = {}) {
+// transaction cannot start; openFails: a database that exists fails to open (onerror, no upgrade); listHangs: the list of
+// databases never answers.
+function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = false, listed, delayMs = 0, versionchange = false, txThrows = false, openFails = false, listHangs = false } = {}) {
   const log = { aborted: false, closed: 0, modes: [], opened: [], closedOnVersionchange: null };
   const later = fn => setTimeout(fn, 0);
   const idb = {
@@ -366,6 +367,7 @@ function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = fa
       log.opened.push([name, version]);
       const request = {};
       setTimeout(() => {
+        if (openFails) { request.error = new DOMException('The open failed.', 'UnknownError'); request.onerror?.({ preventDefault() {} }); return; }
         if (!exists) {
           request.transaction = { abort: () => { log.aborted = true; } };
           request.onupgradeneeded?.({ oldVersion: 0 });
@@ -389,6 +391,7 @@ function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = fa
     },
   };
   if (listed !== undefined) idb.databases = () => (listed instanceof Error ? Promise.reject(listed) : Promise.resolve(listed));
+  if (listHangs) idb.databases = () => new Promise(() => {});
   return { idb, log };
 }
 
@@ -410,15 +413,32 @@ atest('a read: read-only, closed after, bad entries and water left out and count
   const { idb, log } = fakeIdb({ stores: {
     entries: [good, { ...entry('2026-12-01', 500), kind: 'nonsense' }, { id: 'x' }],
     targets: [target('2026-11-01', 2000)],
-    measurements: [water('2026-12-01', 2000), water('2026-12-02', 0), { id: '2026-12-01:waist', day: '2026-12-01', site: 'waist', unit: 'cm', value: 80, v: 1 }],
+    measurements: [water('2026-12-01', 2000), water('2026-12-02', 0), { id: '2026-12-01:waist', day: '2026-12-01', site: 'waist', unit: 'cm', value: 80, v: 1 },
+      D.makeSteps({ day: '2026-12-01', steps: 8000, now: '2026-12-01T10:00:00.000Z' }),
+      { id: '2026-12-01:body-fat', day: '2026-12-01', site: 'body-fat', unit: '%', value: 18, method: 'scale', v: 1 }],
   } });
   const read = await S.readHistoryLog({ idb });
+  assert.equal(read.exists, true, 'a food log that is there says so');
   assert.deepEqual(read.entries, [good]);
-  assert.deepEqual(read.skipped, { entries: 2, water: 1 });
-  assert.equal(read.water.length, 1, 'water only; the waist is not water');
+  assert.deepEqual(read.skipped, { entries: 2, water: 1 }, 'the good steps, body-fat and waist records are not counted as bad water');
+  assert.equal(read.water.length, 1, 'water only; steps, body fat and the waist are not water');
+  assert.equal(read.water[0].site, 'water');
   assert.equal(read.targets.length, 1);
   assert.deepEqual(log.modes, ['readonly'], 'one read-only transaction');
   assert.equal(log.closed, 1, 'the connection is closed after the read');
+});
+atest('a food log that is there but fails to open is an error, never an empty log', async () => {
+  const { idb, log } = fakeIdb({ openFails: true, listed: [{ name: 'workout-optimizer-nutrition', version: 1 }] });
+  await assert.rejects(S.readHistoryLog({ idb }), error => error.name === 'UnknownError');
+  assert.deepEqual([log.opened.length, log.aborted], [1, false]);
+  const unlisted = fakeIdb({ openFails: true });
+  await assert.rejects(S.readHistoryLog({ idb: unlisted.idb }), error => error.name === 'UnknownError', 'without the list too');
+});
+atest('a list of databases that never answers ends in the time limit, with nothing opened', async () => {
+  const { idb, log } = fakeIdb({ listHangs: true });
+  await assert.rejects(S.readHistoryLog({ idb, timeoutMs: 30 }), error => error.name === 'Timeout');
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(log.opened.length, 0);
 });
 atest('a failed read is an error, and the connection is closed', async () => {
   const { idb, log } = fakeIdb({ failTx: true });

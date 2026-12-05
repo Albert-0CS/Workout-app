@@ -138,5 +138,5 @@ require('./test-exercise-lock.cjs'); // the exercise ID lock in exercise-lock.cj
 require('./test-backup.cjs'); // backup, restore and the body-weight log in workout-storage.js; prints its own PASS line, and sets a failing exit code itself
 require('./test-logger-extras.cjs'); // the rest timer, exercise notes, free-workout jumps and nickname search; prints its own PASS line, and sets a failing exit code itself
 require('./test-history.cjs'); // personal bests (records.js) and weekly sets per muscle (weekly-sets.js); prints its own PASS line, and sets a failing exit code itself
-require('./test-nutrition-history.cjs'); // the Nutrition view of History (nutrition-history.js); prints its own PASS line, and sets a failing exit code itself
+require('./test-nutrition-history.cjs'); // the Nutrition view of History (nutrition-history.js) and its read (nutritionStorage.readHistoryLog in nutrition-storage.js); prints its own PASS line, and sets a failing exit code itself
 console.log(`PASS: homepage, ${profiles.length} unique linked profiles, ${refs} local references, source JavaScript syntax, profile/card tags, skip navigation, brand links, rotation markup/script order and JSON inputs.`);

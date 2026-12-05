@@ -1,6 +1,6 @@
-// Nutrition on the History page (added 2026-12-04): the pure maths behind its graphs and statistics, and one read-only
-// read of the food log. Spec: "Nutrition - History Decisions" (NH1 onward) in the vault one level up.
-// Daily totals come from nutritionData.daySummary (sumTotals inside), so a day here adds up exactly as on the Food tab.
+// Nutrition on the History page (added 2026-12-04): the pure maths behind its graphs and statistics. It touches no
+// storage: the page reads the food log through nutritionStorage.readHistoryLog (NH11). Spec: "Nutrition - History Decisions" (NH1 onward) in the vault one level up.
+// Daily totals come from nutritionData.daySummary (sumTotals inside), so a day here adds up exactly as on the Nutrition tab.
 // A day with nothing logged is never a day of 0 kcal: it is left out of every average, count and extreme.
 // Tests: node tools/test-nutrition-history.cjs
 (function (root) {
@@ -222,7 +222,7 @@
   // the shared nutritionData.checkMeasurement, as the Nutrition tab's day screen checks it (NH12, changed at merge).
   const checkWater = m => Boolean(m) && m.site === D.waterSite && D.checkMeasurement(m);
   // The average a day over the days in the window with water logged (a day with none is skipped, like food), in the day
-  // screen's words (nutritionData.waterUnit and waterNumber): ounces to 0.1 with lb, whole millilitres with kg. Gives
+  // screen's words (nutritionData.waterUnit and waterText): ounces to 0.1 with lb, whole millilitres with kg. Gives
   // { days, averageMl, amount, unit, text } or { days: 0 }.
   function waterStats(records, window, unit) {
     const byDay = new Map();

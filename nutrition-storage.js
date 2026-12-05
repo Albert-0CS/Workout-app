@@ -217,14 +217,12 @@
   // One read-only transaction; the connection is closed after the read, on every error, when an open lands after the
   // time limit, and at once when another tab asks for a new version. Entries are checked with checkEntry and water with
   // checkMeasurement; bad ones are left out and counted. Targets are given as stored: History picks the one in force on
-  // each day as targetFor does. Gives { exists, entries, targets, water, skipped: { entries, water } }.
-  async function readHistoryLog({ idb = root.indexedDB, timeoutMs = 10000 } = {}) {
+  // each day as targetFor does. The time limit covers the list of databases too, so a list that never answers ends in an
+  // error (the page's Try again), never a page left reading. Gives { exists, entries, targets, water, skipped: { entries,
+  // water } }; exists: false when there is no food log (nothing was created).
+  const historyReadMs = 10000; // History's read gives up after this and says so (NH13)
+  function readHistoryLog({ idb = root.indexedDB, timeoutMs = historyReadMs } = {}) {
     const empty = { exists: false, entries: [], targets: [], water: [], skipped: { entries: 0, water: 0 } };
-    if (idb && typeof idb.databases === 'function') {
-      let listed = null;
-      try { listed = await idb.databases(); } catch { /* fall back to opening */ }
-      if (Array.isArray(listed) && !listed.some(entry => entry && entry.name === name)) return empty;
-    }
     return new Promise((resolve, reject) => {
       const fail = (kind, message) => { const error = new Error(message); error.name = kind; return error; };
       if (!idb) { reject(fail('Unavailable', 'This browser has no IndexedDB.')); return; }
@@ -237,42 +235,50 @@
         clearTimeout(timer);
         done(value);
       }
-      let request;
-      try { request = idb.open(name); } catch (error) { finish(reject, error); return; }
-      request.onupgradeneeded = () => {
-        // Only a database that does not exist yet asks for an upgrade here: cancel it, so History creates nothing.
-        fresh = true;
-        try { request.transaction.abort(); } catch { /* already gone */ }
-      };
-      request.onerror = event => {
-        if (fresh) { event?.preventDefault?.(); finish(resolve, empty); return; }
-        finish(reject, request.error || fail('Error', 'The food log could not be opened.'));
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        db.onversionchange = () => db.close();
-        const close = () => { try { db.close(); } catch { /* already closed */ } };
-        if (settled) { close(); return; }
-        const stores = ['entries', 'targets', 'measurements'];
-        if (!stores.every(store => db.objectStoreNames.contains(store))) { close(); finish(resolve, empty); return; }
-        let tx;
-        try { tx = db.transaction(stores, 'readonly'); } catch (error) { close(); finish(reject, error); return; }
-        const got = {};
-        for (const store of stores) {
-          const read = tx.objectStore(store).getAll();
-          read.onsuccess = () => { got[store] = read.result; };
-        }
-        tx.oncomplete = () => {
-          close();
-          const rawEntries = Array.isArray(got.entries) ? got.entries : [];
-          const entries = rawEntries.map(D.upgrade).filter(D.checkEntry);
-          const rawWater = (Array.isArray(got.measurements) ? got.measurements : []).filter(m => m && m.site === D.waterSite).map(D.upgrade);
-          const water = rawWater.filter(D.checkMeasurement);
-          finish(resolve, { exists: true, entries, targets: Array.isArray(got.targets) ? got.targets : [], water,
-            skipped: { entries: rawEntries.length - entries.length, water: rawWater.length - water.length } });
+      const listed = typeof idb.databases === 'function' ? Promise.resolve().then(() => idb.databases()).catch(() => null) : Promise.resolve(null);
+      listed.then(list => {
+        if (settled) return;
+        if (Array.isArray(list) && !list.some(entry => entry && entry.name === name)) { finish(resolve, empty); return; }
+        openAndRead();
+      });
+      function openAndRead() {
+        let request;
+        try { request = idb.open(name); } catch (error) { finish(reject, error); return; }
+        request.onupgradeneeded = () => {
+          // Only a database that does not exist yet asks for an upgrade here: cancel it, so History creates nothing.
+          fresh = true;
+          try { request.transaction.abort(); } catch { /* already gone */ }
         };
-        tx.onabort = tx.onerror = () => { close(); finish(reject, tx.error || fail('Error', 'The food log could not be read.')); };
-      };
+        request.onerror = event => {
+          if (fresh) { event?.preventDefault?.(); finish(resolve, empty); return; }
+          finish(reject, request.error || fail('Error', 'The food log could not be opened.'));
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => db.close();
+          const close = () => { try { db.close(); } catch { /* already closed */ } };
+          if (settled) { close(); return; }
+          const stores = ['entries', 'targets', 'measurements'];
+          if (!stores.every(store => db.objectStoreNames.contains(store))) { close(); finish(resolve, empty); return; }
+          let tx;
+          try { tx = db.transaction(stores, 'readonly'); } catch (error) { close(); finish(reject, error); return; }
+          const got = {};
+          for (const store of stores) {
+            const read = tx.objectStore(store).getAll();
+            read.onsuccess = () => { got[store] = read.result; };
+          }
+          tx.oncomplete = () => {
+            close();
+            const rawEntries = Array.isArray(got.entries) ? got.entries : [];
+            const entries = rawEntries.map(D.upgrade).filter(D.checkEntry);
+            const rawWater = (Array.isArray(got.measurements) ? got.measurements : []).filter(m => m && m.site === D.waterSite).map(D.upgrade);
+            const water = rawWater.filter(D.checkMeasurement);
+            finish(resolve, { exists: true, entries, targets: Array.isArray(got.targets) ? got.targets : [], water,
+              skipped: { entries: rawEntries.length - entries.length, water: rawWater.length - water.length } });
+          };
+          tx.onabort = tx.onerror = () => { close(); finish(reject, tx.error || fail('Error', 'The food log could not be read.')); };
+        };
+      }
     });
   }
 
