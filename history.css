@@ -131,6 +131,34 @@
   border-top: 1px solid var(--border);
 }
 
+/* Month view: previous and next calendar month (2026-12-05), as the History page's week steps. */
+.history-month-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.history-month-step[hidden] { display: none; }
+.history-section .history-month-step button {
+  flex-shrink: 0;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 1px solid var(--border);
+  color: var(--primary);
+  font-size: 1.375rem;
+  line-height: 1;
+}
+.history-section .history-month-step button:disabled { opacity: .4; cursor: default; }
+.history-month-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .history-chart-heading {
   display: flex;
   align-items: end;

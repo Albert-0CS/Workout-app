@@ -65,7 +65,7 @@ What is used instead: each overlay keeps `mix-blend-mode: color` (true hue, the 
 
 **Changed** (Glutes secondary to primary, in the profile tags, `data-anatomy-muscles`, library card and catalog): Barbell Back Squat, Hack Squat, Leg Press, Sumo Squat, Smith Machine Split Squat, Barbell Front Squat, Dumbbell Goblet Squat, Barbell Hack Squat. The Glutes filter now lists them. Six of them (all but Sumo Squat and Barbell Front Squat) had a cyan Glutes movement hotspot on cyan paint; those hotspots are removed so no tooltip calls Glutes secondary, and the six illustrations are in the artwork list to repaint the glutes amber. Until then a `.paint-cover` greys that cyan (second round, item 4), so the figure no longer shows cyan glutes next to an amber Glutes tag. The senior reviewer confirmed the rule on 2026-12-03; Leg Press, Hack Squat and Sumo Squat also gained the Hip Extension joint action so the rule is applied in full (second round, item 2).
 
-**Hinge family, to decide with the artwork batch (no tags changed now):** Romanian Deadlift and Stiff-Legged Deadlift have Glutes secondary, while Dumbbell Romanian Deadlift, Smith Machine Romanian Deadlift, Single-Leg Dumbbell Romanian Deadlift and Barbell Good Morning have it primary. It is the same kind of inconsistency as A15, but both originals have cyan glutes baked into their illustrations and the Stiff-Legged Deadlift rotation masters, so the tag and the paint should change together.
+**Hinge family, decided 2026-12-05 (no tags changed yet):** Romanian Deadlift and Stiff-Legged Deadlift have Glutes secondary, while Dumbbell Romanian Deadlift, Smith Machine Romanian Deadlift, Single-Leg Dumbbell Romanian Deadlift and Barbell Good Morning have it primary. Ruled on the owner's behalf: Glutes becomes primary on both, by the A15 reasoning. Both have cyan glutes baked into their illustrations and the Stiff-Legged Deadlift rotation masters, so the tags change in the same change as the repaints (B13, B14, B9 under "Artwork to regenerate", first in the batch).
 
 ## Second round, 2026-12-03 (after the senior review)
 
@@ -75,7 +75,7 @@ The review is `C:\Claude\.tools\anatomy-review\out\review2\ANATOMY_FIXES_REVIEW.
 2. **Hip Extension on Leg Press, Hack Squat and Sumo Squat (must fix): fixed.** Tag after Knee Extension, caption "Knee Extension and Hip Extension", library card, catalog.
 3. **Opening view: built.** On a tie in primaries shown, a profile opens on the front or back view that shows its first-listed primary; otherwise Back, as before. `view-order.cjs` lists the pages that differ from the old rule: 28, all from Back to Front, all opening on the Quads, Chest or Front Delts they list first. The 8 A15 squats (Leg Press, Hack Squat, Sumo Squat, Smith Machine Split Squat, Barbell Back Squat, Barbell Front Squat, Dumbbell Goblet Squat, Barbell Hack Squat), 17 other squat-pattern pages that list Quads first (Dumbbell and Barbell Bulgarian Split Squat, Horizontal Leg Press, Landmine Squat, Single-Leg Leg Press, Cable Belt Squat, Pendulum Squat, Machine Belt Squat, Smith Machine Squat, Barbell and Dumbbell Walking Lunge, Barbell and Dumbbell Step-Up, Barbell Box Squat, Bodyweight Squat, Bodyweight Reverse Lunge, Zercher Squat), and Parallel Bar Dip, Barbell Push Press and Dumbbell Floor Press. Pages that list Glutes first (Barbell Reverse Lunge, Dumbbell Reverse Lunge, the hip thrusts) still open on Back. Now 97 pages open on Front and 114 on Back.
 4. **Cover for unlabelled or mislabelled paint: built for 11 illustrations.** `.paint-cover` in `anatomy-rotation.css`, inside `@supports (mix-blend-mode: color)`: a grey (`#8a8a8a`) span with `mix-blend-mode: color` over the movement figure, clipped by `--cover-area` and masked by the illustration itself (`--cover-image`), so only the illustration's own pixels inside the area lose their colour and keep their shading. The areas are the paint's own outline: a script flood-fills the connected cyan from the old hotspot centre, takes its convex hull and pushes it out by 1%; where the paint ran into correctly labelled cyan, the hull is cut there (Smith Machine Split Squat at y 73% above the hamstrings, Barbell Hack Squat at x 44.8% before the forearm, Chest-Supported Machine Row at x 24.5% and Bent-Over Barbell Row at x 39.4% before the lats). Barbell Back Squat keeps the reviewer's `ellipse(6% 8% at 28% 59%)`, because its glute cyan joins the hamstring cyan. Pull-Ups covers both arms (the second arm's cyan had no hotspot). `cover-check.cjs` renders each at phone width (390 px), with and without the covers, plus close-ups, and counts changed pixels outside the covers: 0 on the figure itself for all 11, apart from anti-aliasing at the cover edges (at most 9 pixels, difference 5 or less) and on Smith Machine Split Squat 219 pixels of difference 10 or less at the top edge; the other changes are in the caption text and leader line above the figure, whose text smoothing shifts slightly once a blend layer is on the page (not visible). The close-ups show the wrong paint gone with no halo and the labelled paint next to it (hamstrings, forearm, adductors, lats) unchanged. One speck of about a pixel at phone size remains at the top edge of the Hack Squat cover. Before and after images: `C:\Claude\.tools\anatomy-review\out\cover\<id>-before.png`, `-after.png`, `-zoom-<n>-before.png`, `-zoom-<n>-after.png`. Alt texts updated where they named the covered colour (Barbell Back Squat, Smith Machine Split Squat, the three rows) or promised cyan that is no longer shown (Hack Squat, Leg Press, Lat Pulldown, Pull-Ups). Library cards, the logger and the picker use the uncovered thumbnails; their `alt` is empty and they are small, so they were left.
-   - **T-Bar Row, Single-Arm Cable Row, Seated Row: not covered, hotspots kept.** On the labelled close-ups (`out\cover\rows-zoom-labelled.png`) the cyan sits on the underside or inner edge of the upper arm, against the torso, where the biceps is seen edge-on in these poses; the broad back of the arm (the triceps) is grey. That is unlike the five A9 views, where the cyan covers the back of the arm. They are on the artwork list to check when the batch is redrawn.
+   - **T-Bar Row, Single-Arm Cable Row, Seated Row: not covered, hotspots kept.** On the labelled close-ups (`out\cover\rows-zoom-labelled.png`, no longer in that folder on 2026-12-05) the cyan sits on the underside or inner edge of the upper arm, against the torso, where the biceps is seen edge-on in these poses; the broad back of the arm (the triceps) is grey. That is unlike the five A9 views, where the cyan covers the back of the arm. They are on the artwork list to check when the batch is redrawn.
 5. **Elbow Extension on Flat Bench Press, Incline DB Press and Machine Chest Press: added** (tag, caption, card, catalog).
 6. **Wider regions: done at the reviewer's values.** `Obliques` `[side]` `[[42.3, 35.5, 2.2, 5.8]]`, `Lower Traps` rear `pair(46, 27, 3.5, 4)`. No muscle's centre lies inside another's region; scripts below.
 7. **Unknown atlas name: guarded.** A name missing from the atlas paints nothing instead of stopping the figure. As the reviewer says, this cannot help a phone still holding the previous script on its first open of the new Cable Y Raise page; the next page load fixes it.
@@ -227,33 +227,202 @@ To run them against another copy (a worktree): `$env:WORKOUT_APP='C:/Claude/.wor
 
 ## Artwork to regenerate
 
-Masters are the git-ignored PNGs in `C:\Claude\Workout app`. **Rules for every image below:**
-- Keep the master's pixel size (given per image), its transparent background, the grey figure and the style.
-- Edit in place: change the master only inside the named area, so every other pixel stays identical and the hotspots and other paint still line up.
-- Use the app's two colours only on the named muscle's visible belly: amber `#ffb34d` for a primary muscle, cyan `#4dc7f5` for a secondary one.
-- Afterwards: `node tools/make-images.cjs`, remove that page's `.paint-cover` spans, restore or add the hotspots named, update the alt text named, then `node tools/stamp-offline.cjs` and re-run `movement-centres.cjs` and `cover-check.cjs`.
+Briefs checked and completed 2026-12-05 (branch `followups`), then reviewed the same day (`planning/ARTWORK_BRIEFS_REVIEW.md`) and corrected here. Every file name, size, page, alt text and hotspot below was read from the files themselves: the master's size from the PNG header in `C:\Claude\Workout app` (all 8-bit RGBA), the served copy's size from the WebP header in the repo, the rest from each page's movement `<figure>`. Nothing has been generated yet.
 
-| Image (master, pixels) | Finding | What is wrong | Brief for the replacement | Page changes after |
-| --- | --- | --- | --- | --- |
-| `barbell-back-squat-movement.png`, 1218 x 1292 | A7, A21, A15 | Cyan "glutes" on the outer side of the left thigh and hip, which face away in this front-quarter view; cyan hamstrings on the underside of both thighs, which the camera cannot see. | No glute paint (glutes are not visible from here) and no paint on the outer thigh, hip or thigh underside. Amber quads unchanged. | Remove the cover. Remove the two Hamstrings movement hotspots. Alt: "The quads are highlighted in amber." Glutes and Hamstrings stay on the turntable. |
-| `dumbbell-goblet-squat-movement-v2.png`, 1286 x 1223 | A15 | The cyan "glutes" wraps the outer thigh and hip in a front view. | Treat like Barbell Back Squat: no glute paint. Amber quads and cyan adductors unchanged. | Remove the cover; no Glutes movement hotspot. |
-| `hack-squat-movement.png`, 1312 x 1199 | A15 | Glutes is primary; the glute is painted cyan. | Repaint only that patch amber, same shape and place. | Remove the cover; add a Glutes, primary hotspot at about `41.83,55.24` (the old one was `42.5,55`). Alt: "primary muscles in amber" stays true. |
-| `leg-press-movement.png`, 1536 x 1024 | A15 | As above. | As above. | Remove the cover; Glutes, primary hotspot at the old centre `39.5,66`. |
-| `smith-machine-split-squat-movement.png`, 1218 x 1292 | A15 | As above. | As above; keep the cyan hamstrings below it. | Remove the cover; Glutes, primary hotspot at about `46.24,69.25` (old `46.5,69`). Alt: "The lead leg's quads and glutes are amber, with cyan on the hamstrings." |
-| `barbell-hack-squat-movement.png`, 1312 x 1199 | A15 | As above. | As above; keep the cyan forearm beside it. | Remove the cover; Glutes, primary hotspot at the old centre `36.5,59.3`. |
-| `hip-abduction-machine-movement.png`, 1218 x 1292 | A8 | Abductors, the only tag, shows only as a faint glow at the waistband on each hip. | A clear amber patch on the gluteus medius: the upper outer hip, below the iliac crest and above the hip joint, both legs, visible against the pads. | Move both Abductors hotspots onto it. Alt unchanged. |
-| `lat-pulldown-movement-v2.png` 1145 x 1374, `pull-ups-movement.png` 1024 x 1536, `chest-supported-machine-row-movement.png` 1254 x 1254, `machine-high-row-movement.png` 1254 x 1254, `bent-over-barbell-row-movement.png` 1254 x 1254 | A9 | From behind, the cyan "biceps" is on the back or outer edge of the upper arm, which is the triceps (Pull-Ups: both arms). | Upper arms grey. Back paint unchanged. | Remove the covers. No Biceps movement hotspot (Biceps stays on the turntable). Alt texts already updated. |
-| `t-bar-row-movement.png` 1246 x 1263, `single-arm-cable-row-movement.png` 1254 x 1254, `seated-row-movement.png` 1536 x 1024 | Senior review, item 4 | Biceps hotspots on cyan at the underside or inner edge of the upper arm. Judged to be the biceps seen edge-on, so left; Seated Row's other arm has the same cyan without a hotspot. | When the batch is redrawn, check each against a reference: keep the cyan only where the front of the upper arm really shows; otherwise grey arms, remove the Biceps hotspots and change alt texts that say "biceps is cyan" (Single-Arm Cable Row). | As in the brief. |
-| `romanian-deadlift-movement.png` 1069 x 1471, `stiff-legged-deadlift-movement-model.png` 1068 x 1472 | A13 | Lower Back is a thin cyan rim along the whole back outline, not a muscle area. | One short cyan patch on the lumbar erectors, the strip either side of the spine just above the glutes, a little wider than the rim. If the hinge decision (A15 section) makes Glutes primary here, repaint the glutes amber in the same pass. | Put the Lower Back / Erector spinae hotspot centre inside the patch. |
-| `seated-calf-raise-movement.png`, 1218 x 1292 | A14 | The lever's pivot sits between the knee pad and the plate horn, so the plates would lift the pad. | Redraw the machine with the load pressing the pad down: pivot at the far end beyond the plates, or the plates between the pivot and the pad. Paint unchanged. | None. |
-| New `anatomy-model-rear.png`, `anatomy-model-rear-quarter.png`, `anatomy-model-side.png`, 887 x 1774 each | A19 | The shared figure uses the deadlift's painted rotation images, so old paint shows as lighter patches on the shorts and faint lumbar stripes. | Unpainted copies of `deadlift-rotation-rear`, `-rear-quarter`, `-side`: same model, pose, camera, canvas and position, uniform dark shorts, plain grey skin, no colour. | Point `frames` in `anatomy-turntable.js` at them (keep the deadlift images for the Stiff-Legged Deadlift page), re-run `render-atlas.cjs` and `profile-sheets.cjs`, then `stamp-offline.cjs`. |
-| `deadlift-rotation-rear.png`, `-rear-quarter.png`, `-side.png`, 887 x 1774 (Stiff-Legged Deadlift page only) | A20 | The amber hamstrings stop at the shorts hem; the side view's Erector spinae is a thin dark rim (the one dull centre left). | Extend the amber down the bare back of the thigh to just above the knee; make the side lumbar cyan a visible patch. | Check the split hotspots still sit on the paint. |
-| `parallel-bar-dip-movement-v2.png` | R15 (optional) | Each of the two parallel bars has one upright, at opposite ends, so the frame looks odd. | Give each bar two uprights (front and back), or one at the same end of each. Paint unchanged. | None. |
-| `machine-belt-squat-movement-v2.png` | R29 (optional) | The chain runs about 40° off vertical instead of hanging straight under the hips. | Hang the chain straight down from the belt to its clip on the lever. Paint unchanged. | None. |
-| `cable-reverse-crunch-movement.png` | R34 (optional) | The pulley is about halfway up the column; the page says a low pulley, which is right for this exercise. | Move the pulley to the bottom of the column. Paint unchanged. | None. |
-| `machine-glute-kickback-movement.png` | R34 (optional) | The figure wears sneakers; the other figures are barefoot. | Bare feet. Paint unchanged. | None. |
-| `glute-ham-raise-movement.png` | R34 (optional) | No footplate behind the feet. | Add the footplate the feet press against. Paint unchanged. | None. |
-| `side-plank-movement.png` | R46 (optional) | The visible upper-side oblique is grey (Obliques is primary). | Paint the upper-side oblique amber, as in Copenhagen Plank. | Check the Obliques hotspot sits on it (`movement-centres.cjs`). |
-| `copenhagen-plank-movement.png` | R46 (optional) | The lower foot touches the bench pad. | Let the lower foot hang clear of the bench. Paint unchanged. | None. |
-| `standing-cable-hip-abduction-movement-v2.png`, `cable-front-raise-movement-v2.png` | L2 (optional) | The amber is off-tone: yellow-gold (about `247,206,72`) and pale tan (about `233,179,104`). | Use the app's amber `#ffb34d` on the same areas. | None. |
-| `neutral-grip-lat-pulldown-movement.png` | R26 (owner's call) | From behind, the cyan "biceps" on the near arm may read as the triceps (as A9). | If you agree: grey upper arms, back paint unchanged. If not, leave it. | If repainted: remove that arm's Biceps movement hotspot (Biceps stays on the turntable). |
+| Group | Briefs | Image files |
+| --- | --- | --- |
+| **Required batch**, in this order: B21's code-only step, then B13, B14, B9, then the rest | B1 to B9, B11, B13, B14, B20, B21 | 24: 21 edits of existing masters and 3 new files (B13) |
+| Checked, no change | B10, B12 | 4 (the three rows, the deadlift front quarter) |
+| Later, after the required batch is done and checked, B17 first | B15, B16, B17, B18, B19 (Copenhagen Plank only) | 6 |
+| Withdrawn | B19 (Side Plank) | 1 |
+
+### What's needed to do them
+
+**Who or what makes them.** An image editor used by a person (Photoshop, Affinity Photo, Krita or GIMP), or an AI image tool used **only as masked inpainting on the existing master**, never as a fresh generation: a new picture moves the figure, so every hotspot, cover and leader line on the page would be wrong. The one exception is B13, three new images that must match an existing camera exactly. Decided 2026-12-05: in-place edits over regeneration, because the pages' hotspots are percentages of the current pictures and most briefs only recolour or redraw one area.
+
+**By kind of work** (which decides who or what can do each one):
+- Recolour only, exact in any editor with a hue change on a selection, no drawing: B3, B4, B5, B6, B20, and the glutes of B9 and B14.
+- Paint to plain grey: B1, B2, B8, B21.
+- New paint on a muscle: B7, B9 (lumbar patch), B14 (hamstrings, lumbar).
+- Paint out and rebuild the surface underneath: B13.
+- Equipment redraw: B11 (the largest required redraw), then the later B15 to B18.
+
+**What must be installed:** Node, and Microsoft Edge or Google Chrome (`make-images.cjs` and both test harnesses run it headless). Nothing else.
+
+**Style references.** The master being edited is its own reference: match its line weight, grey skin shading, lighting and the flat light-grey machines. For the paint, look at correct paint in the same batch, for example `hack-squat-movement` (amber quads), `copenhagen-plank-movement` (amber obliques), `machine-high-row-movement` (amber lats, cyan traps). Colours: amber `#ffb34d` for a primary muscle, cyan `#4dc7f5` for a secondary one (the app's `--amber` and `--cyan`), laid over the muscle so the grey shading still shows through, as in the existing paint. For B13 the references are the current `deadlift-rotation-*.png` and `anatomy-model-front.png` masters (same model in a grey tank top and dark shorts, barefoot, no hair).
+
+**Rules for every image.**
+- Work on a copy. Before editing, copy the current master out of the repo (for example to `C:\Claude\.tools\anatomy-review\out\masters-before\`), so the old one can be compared and restored.
+- Keep the master's exact pixel size (given per image), PNG, RGBA with its transparent background, sRGB. The page's `<img width height>` is the master's size and the figure's layout ratio (`--movement-ratio` on the page) comes from it, so a different size breaks the layout.
+- Keep the drawing's top and bottom edges where they are. Each page's `--movement-content` and `--movement-bottom` are the height and bottom edge of the opaque drawing as a share of the image (Hack Squat: opaque rows 46 to 1189 of 1199 give `0.954128` and `0.992494`), and they line the two figures up. If an edit must move them (B11, and the later B15, B17 and B18 are the ones that could), work the two values out again for that page and check the figures still match in height and baseline.
+- Change only inside the named area. Every other pixel stays identical, so the other paint, the hotspots and the covers still line up. Check it with a pixel difference of old against new (any image tool): every changed pixel must sit inside the named area.
+  - The named area: for B2 to B6 and B8, the page's own `--cover-area` shape (16 spans on 11 pages). For B1, the cover `ellipse(6% 8% at 28% 59%)` plus the two thigh undersides; all cyan in that master lies inside x 25.6 to 58.9 %, y 52.0 to 68.7 %, and all of it goes. For B11, x 52 to 100 %, y 42 to 82 %. For B7, B9, B13, B14, B20 and B21, the area is drawn as part of the edit: record its box in percent in "Fix status" and check the difference against it.
+  - If an AI tool returns a whole picture, take only the pixels inside the named area from its result and put them over the original master at the master's size. Outside the area keep the original pixels and the original transparency. A re-encoded whole picture never passes the difference check.
+- Keep the file name. Decided 2026-12-05: same name, because the pages, the library card, `exercise-catalog-data.js` and `thumbs/offline-images.json` all name the file, and the offline worker serves pictures from its saved copy first and refreshes it in the background. So for one view a phone can show the new page (no cover, the "Glutes, primary" hotspot) over the old picture; the next view corrects itself. Acceptable.
+  - Only if a brief turns into a full redraw that moves the figure, give it the next `-vN` name (as `lat-pulldown-movement-v2` did): point the page and the library card at `<new name>.png`, run `make-images.cjs` (it rewrites the references to `.webp`) and `node tools/build-exercise-catalog.cjs`, delete the old `<name>.webp` and `thumbs/<name>.webp`, place every hotspot again, and work out `--movement-ratio`, `--movement-content` and `--movement-bottom` again.
+- No new mechanics faults (the expansion review's lessons): the load must resist, a lever's pivot sits where the machine turns, a cable runs straight from its pulley; no hair, shirts or shoes added unless the reference has them.
+
+**Process for each image.**
+1. Edit the master as the brief says.
+2. Put it at the root of the checkout you are working in. The masters are git-ignored and live only in `C:\Claude\Workout app`; a worktree has none, so copy the edited one in. Then run `node tools/make-images.cjs` there: it remakes `<name>.webp` (1200 px on the long side) and, for an image with a library card, `thumbs/<name>.webp` (480 px), and rewrites `thumbs/offline-images.json`. The WebP sizes below are what it gives for each master. **The run must end with `N converted` for the N masters you changed.** It converts a master only when its WebP is missing or older (a worktree has no `tools/.make-images-state.json`), so a master edited before the worktree was checked out is skipped silently. If it says 0, delete `<name>.webp` and `thumbs/<name>.webp` and run it again.
+3. When the branch is merged (not before), copy the edited masters to `C:\Claude\Workout app\<name>.png`, so the one set of masters stays complete, then run `make-images.cjs` once in the main copy and confirm git shows no changed file. The main copy keeps a fingerprint of each master and remakes the WebP when it sees a new one.
+4. Make the page changes in the brief: remove the `<span class="paint-cover" ...>` spans in that page's movement figure, restore or move hotspots, change the alt text. A restored hotspot is a `<button class="muscle-hit">` in the movement figure; the removed ones are in git at commit `e36f9f9` (`git show e36f9f9:<page>`), and each brief gives the role, label and centre to use now. Put a restored button back in its old place, after the primary hotspots before it and before any secondary one. Moving a hotspot means changing `data-hit-center` and shifting the centre of `--area`, `--touch-area` and `--tip-y` by the same amount (as in A12); `aria-label` is "<Muscle>, primary" or "<Muscle>, secondary" to match `data-role`.
+5. `node tools/stamp-offline.cjs` every time (the shell files touched by this batch include `anatomy-turntable.js`, the rotation pictures, `library.html`, `exercise-catalog-data.js` and `weekly-sets.js`), then `node tools/verify-project.cjs`.
+
+**Serving a checkout for the checks.** `tools/serve.cjs` always serves its own checkout on port 8000. Either stop any other server and run the checkout's own `node tools/serve.cjs` (port 8000, no `REVIEW_BASE` needed), or start the no-cache Python line from `CLAUDE.md` in the checkout folder with `port=8010` and set `$env:REVIEW_BASE='http://127.0.0.1:8010'`. Always set `$env:WORKOUT_APP` to the checkout (for example `C:/Claude/.worktrees/<name>`) so the scripts read its files.
+
+**Checks after** (scripts in `C:\Claude\.tools\anatomy-review\`, run with `node harness.cjs <script>` as in "Scripts" above):
+- `movement-centres.cjs`: every movement hotspot centre on paint of its role's colour, 0 failing.
+- `cover-check.cjs` with `$env:IDS` set to the pages done: no cover left on them (once a page has no cover the script has nothing to check there; look at its render by eye).
+- `movement-sheets.cjs` and `zoom.cjs` on the page ids: the paint against the tags (amber primary, cyan secondary), on the right anatomy, and the machine's mechanics.
+- For B13 and B14: `render-atlas.cjs`, `profile-sheets.cjs` on all 211 (0 wrong-colour centres, dull count near 0, 0 click conflicts) and `view-order.cjs`.
+- For B9: `node audit-data.cjs` (tags against the card and the turntable list).
+- In the app: open the page at 375 and 320 px, tap each hotspot and read its tooltip. Accessibility: in `C:\Claude\.tools\browser-checks\`, `$env:APP_BASE_URL='http://127.0.0.1:<port>/'; node cdp.cjs s-a11y.cjs` still passes.
+- Record what was done, with each edit's box, in "Fix status" above and in the vault's `Phase 6 - Accuracy and Polish.md`.
+
+**Decided on the owner's behalf (2026-12-05).** The owner delegated these; the reviewer ruled and the lead confirmed.
+1. **Glutes becomes primary on Romanian Deadlift and Stiff-Legged Deadlift (B9, B14), changed in the same change as their repaints.** Both are hip extension under load through a long range, where the gluteus maximus is a prime mover with the hamstrings (Hamstrings stays first). In the library 46 profiles already have Glutes primary, including every other hinge (Dumbbell, Smith Machine and Single-Leg Dumbbell Romanian Deadlift, Barbell Good Morning); these two are the only hip-extension-only profiles with it secondary, and the weekly sets count 0 main glute sets for 3 sets of them. Not before the repaints, because the Stiff-Legged Deadlift's rotation pictures have cyan glutes baked in with no cover, and the two lifts should not be split. So the batch starts with B13, B14, B9, in that order.
+2. **B10, the three rows: the paint stays.** Enlarged, the cyan lies on the front (flexor) side of the upper arm in all three, where the biceps and brachialis are, and the back of the arm is grey: the opposite of the five A9 views. The elbow flexors help in every row, so tag and tooltip are right.
+3. **B21, Neutral-Grip Lat Pulldown: repaint, and remove the hotspot at `23.62,51.89`.** Its cyan is on the outer back of the left-hand upper arm, the A9 fault fixed on five other pages. The reviewer also asked to remove that hotspot and add a cover now; the lead ruled that this run was briefs only, so it is the first, code-only task of the batch (in B21).
+4. **B20 is in the batch:** a colour change inside paint already in the right place, no drawing, no risk to hotspots, and amber is the app's one signal for "primary".
+5. **B19's Side Plank half is withdrawn.** In a side plank the floor-side oblique holds the hips up; it is already amber with its hotspot on it. Painting the upper oblique would make the picture less accurate, and the app paints only the working side elsewhere (Single-Leg Leg Press, Single-Leg Extension).
+6. **B15 to B18 and B19's Copenhagen foot wait** until the required batch is done and checked, B17 first (the only one whose picture disagrees with the page's words, "low pulley"), then B16, B15, B18, B19. All five redraw equipment or a pose, the kind of edit that needed repeated rounds in the expansion review and can add a mechanics fault, and none changes what the app says about muscles.
+
+### The briefs
+
+Format: **file** (master size; served WebP size) · pages that use it (each movement image is used by its one profile, its `library.html` card and `exercise-catalog-data.js` only) · finding.
+
+**B1. `barbell-back-squat-movement.png`** (1218 x 1292; WebP 1131 x 1200, thumbnail 453 x 480) · `barbell-back-squat.html` · A7, A21, A15
+- Wrong now: cyan "glutes" on the outer side of the left thigh and hip, which face away in this front three-quarter view (under a `.paint-cover` today); cyan hamstrings on the underside of both thighs, which the camera cannot see.
+- Change: remove all glute paint (the glutes cannot be seen from here) and the cyan on the outer thigh, hip and thigh undersides; leave those areas plain grey. Amber quads unchanged. Area: see the rules (all cyan in x 25.6 to 58.9 %, y 52.0 to 68.7 % goes).
+- Page: remove the one cover span. Remove both Hamstrings hotspots (`36,65` and `57,65.5`, secondary); keep the two Quads hotspots (`42,57.5`, `62.5,57`, primary). No Glutes hotspot. Glutes and Hamstrings stay on the turntable.
+- Alt now: "Side view of the bottom of a high-bar back squat. The quads are highlighted in amber and the hamstrings in cyan." New: "Front three-quarter view of the bottom of a high-bar back squat. The quads are highlighted in amber."
+
+**B2. `dumbbell-goblet-squat-movement-v2.png`** (1286 x 1223; WebP 1200 x 1141, thumbnail 480 x 456) · `dumbbell-goblet-squat.html` · A15, R54
+- Wrong now: cyan "glutes" wraps the outer thigh and hip in a front view (covered today).
+- Change: as B1, no glute paint. Amber quads and cyan adductors unchanged. Area: the page's `--cover-area`.
+- Page: remove the cover span. Hotspots unchanged (Quads `66.72,58.51` and `33.97,60.33` primary; Adductors `56.72,66.49` and `39.48,68.3` secondary). No Glutes hotspot.
+- Alt: unchanged ("A low goblet squat holding one dumbbell vertically at chest height.").
+
+**B3. `hack-squat-movement.png`** (1312 x 1199; WebP 1200 x 1097, thumbnail 480 x 439) · `hack-squat.html` · A15
+- Wrong now: Glutes is primary, its paint is cyan (covered today).
+- Change: recolour only that glute patch amber, same shape and place. Area: the page's `--cover-area`.
+- Page: remove the cover span. Restore the Glutes hotspot from `e36f9f9` (`data-hit-center="42.50,55.00"` there) as primary, `aria-label="Glutes, primary"`, moved to `data-hit-center="41.83,55.24"` (A12: the old centre is on grey), ready to paste: `--area: inset(49.24% 54.67% 38.76% 38.33%); --touch-area: inset(46.88% 50.53% 36.4% 34.19%); --tip-y: 55.24%`. Quads hotspots `52,45` and `70,45.5` unchanged.
+- Alt: unchanged ("Hack Squat movement with the primary muscles in amber.", true once the glutes are amber).
+
+**B4. `leg-press-movement.png`** (1536 x 1024; WebP 1200 x 800, thumbnail 480 x 320) · `leg-press.html` · A15
+- As B3: the cyan glute patch recoloured amber. Area: the page's `--cover-area`.
+- Page: remove the cover span; restore the Glutes hotspot from `e36f9f9` at its old centre `39.50,66.00` and its old `--area`, `--touch-area` and `--tip-y`, with `data-role="Primary"` and `aria-label="Glutes, primary"`. Quads `42.5,37.5` unchanged.
+- Alt: unchanged ("Leg Press movement with the primary muscles in amber.").
+
+**B5. `smith-machine-split-squat-movement.png`** (1218 x 1292; WebP 1131 x 1200, thumbnail 453 x 480) · `smith-machine-split-squat.html` · A15
+- As B3; keep the cyan hamstrings directly below the glute (the current cover is cut at y 73 % to spare them). Area: the page's `--cover-area`.
+- Page: remove the cover span; restore the Glutes hotspot from `e36f9f9` (old centre `46.5,69`, on a paint edge) as primary, "Glutes, primary", at `data-hit-center="46.24,69.25"`, ready to paste: `--area: inset(64.25% 50.26% 25.75% 42.74%); --touch-area: inset(62.02% 46.09% 23.52% 38.57%); --tip-y: 69.25%`. Quads `62,67` and Hamstrings `46,79` unchanged.
+- Alt now: "Side view of a Smith machine split squat. The lead leg’s quads are amber, with cyan on the hamstrings." New: "Side view of a Smith machine split squat. The lead leg’s quads and glutes are amber, with cyan on the hamstrings."
+
+**B6. `barbell-hack-squat-movement.png`** (1312 x 1199; WebP 1200 x 1097, thumbnail 480 x 439) · `barbell-hack-squat.html` · A15
+- As B3; keep the cyan forearm beside the glute (the cover is cut at x 44.8 % to spare it). Area: the page's `--cover-area`.
+- Page: remove the cover span; restore the `Gluteus maximus` hotspot from `e36f9f9` at its old centre `36.5,59.3` and old area, with `data-role="Primary"`, `aria-label="Gluteus maximus, primary"`, and both `data-muscle-description` and `aria-description` changed from "Helps extend the hips from the bottom." (a helper's wording) to "Extends the hips from the bottom." Quads `60.52,58.68` and Forearms `47.3,57.6` unchanged.
+- Alt: unchanged ("A free-barbell hack squat with the loaded bar held behind the legs.").
+
+**B7. `hip-abduction-machine-movement.png`** (1218 x 1292; WebP 1131 x 1200, thumbnail 453 x 480) · `hip-abduction-machine.html` · A8
+- Wrong now: Abductors, the only tag, shows only as a faint glow at the waistband on each hip.
+- Change: a clear amber patch on the gluteus medius of both legs: the upper outer hip, below the iliac crest and above the hip joint, visible against the pads. Record the box.
+- Page: move both Abductors hotspots (now `32,48` with `--area: inset(46% 65% 50% 29%)`, and `52.5,49` with `inset(47% 45% 49% 50%)`, both primary) to the middle of the new patches. No cover on this page.
+- Alt: unchanged ("Front view of a seated hip abduction machine. The outer hip muscles are highlighted in amber.").
+
+**B8. The five A9 rear views** · A9
+| File | Master | WebP (thumbnail) | Page | Covers | Hotspots that stay |
+| --- | --- | --- | --- | --- | --- |
+| `lat-pulldown-movement-v2.png` | 1145 x 1374 | 1000 x 1200 (400 x 480) | `lat-pulldown.html` | 2 | Lats `25,51.5`, `38.5,51.5` |
+| `pull-ups-movement.png` | 1024 x 1536 | 800 x 1200 (320 x 480) | `pull-ups.html` | 2 | Lats `41,24`, `53,27` |
+| `chest-supported-machine-row-movement.png` | 1254 x 1254 | 1200 x 1200 (480 x 480) | `chest-supported-machine-row.html` | 2 | Traps and Rhomboids `31,36.75`; Lats `27.35,43`, `35.95,44.3` |
+| `machine-high-row-movement.png` | 1254 x 1254 | 1200 x 1200 (480 x 480) | `machine-high-row.html` | 2 | Lats `34.05,47.5`, `45.45,48.55`; Traps and Rhomboids `39.3,40.45` |
+| `bent-over-barbell-row-movement.png` | 1254 x 1254 | 1200 x 1200 (480 x 480) | `bent-over-barbell-row.html` | 2 | Traps and Rhomboids `48.4,25.35`; Lats `40.7,30`, `52,31.65` |
+- Wrong now: from behind, the cyan "biceps" is on the back or outer edge of the upper arm, which is the triceps (Pull-Ups: both arms, one patch never had a hotspot). All covered today.
+- Change: the upper arms plain grey inside each page's `--cover-area`. Back paint unchanged.
+- Page: remove both cover spans on each page. Do not restore the Biceps hotspots (Biceps stays on the turntable).
+- Alt: unchanged on all five; none names the biceps.
+
+**B9. `romanian-deadlift-movement.png`** (1069 x 1471; WebP 872 x 1200, thumbnail 349 x 480) · `romanian-deadlift.html`; **`stiff-legged-deadlift-movement-model.png`** (1068 x 1472; WebP 871 x 1200, thumbnail 348 x 480) · `stiff-legged-deadlift.html` · A13, ruling 1. Do after B13 and B14.
+- Wrong now: Lower Back is a thin cyan rim along the whole back outline from the hips to the shoulder blades, not a muscle area; and Glutes is primary from this change (ruling 1) but painted cyan.
+- Change: remove the rim; paint one short cyan patch along the top of the lower back (both pictures are side views), from the top of the shorts to about a third of the way up the back, wider than the rim; nothing above it. Recolour the glutes amber. Record the box.
+- Page, lower back: put the Lower Back hotspot (RDL, now `31.19,24.5` with `--area: inset(20.5% 59.81% 71.5% 22.19%)`, secondary) and the Erector spinae hotspot (SLDL, a polygon with `data-hit-center="31.34,22.5"`) centre in the middle of the new patch; on the SLDL also redraw its polygon `--area` around the patch.
+- Page, Glutes primary (ruling 1), everything it touches:
+  - `romanian-deadlift.html`: the Glutes tag to the primary form (drop `data-muscle-role="secondary"`, `aria-label="Glutes, primary muscle group"`, as on `dumbbell-romanian-deadlift.html`); `data-anatomy-muscles` to `[["Hamstrings","Primary"],["Glutes","Primary"],["Lower Back","Secondary"]]`; the movement hotspot at `14.50,32.50` to `data-role="Primary"`, "Glutes, primary". Only this page has `data-anatomy-muscles`.
+  - `stiff-legged-deadlift.html`: the same tag change; the movement hotspot at `17.91,31.64` to Primary, "Gluteus maximus, primary"; its 8 hand-written rotation hotspots (see B14); the movement alt.
+  - Both cards in `library.html`, then `node tools/build-exercise-catalog.cjs`.
+  - Words: the Glutes rule in `AGENTS.md` (add the hinges), the "Hinge family" paragraph above (A15 section), and the example in `weekly-sets.js` lines 9 to 10 ("3 as a helper for Glutes and Lower Back").
+  - Then `stamp-offline.cjs`, `verify-project.cjs`, `audit-data.cjs`, `movement-centres.cjs`, `profile-sheets.cjs`.
+- Other hotspots unchanged (RDL Hamstrings `20,48` primary; SLDL Hamstrings `20,47` primary).
+- Alt: RDL unchanged ("Romanian Deadlift movement with primary muscles in amber and secondary muscles in cyan.", still true: the lower back stays cyan). SLDL now "Stiff-legged deadlift at the bottom of the hip hinge, with hamstrings in amber and glutes and spinal erectors in cyan." New: "Stiff-legged deadlift at the bottom of the hip hinge, with hamstrings and glutes in amber and spinal erectors in cyan."
+
+**B10. Checked, no change (ruling 2).** `t-bar-row-movement.png` (1246 x 1263; WebP 1184 x 1200, thumbnail 474 x 480), `single-arm-cable-row-movement.png` (1254 x 1254; WebP 1200 x 1200, thumbnail 480 x 480), `seated-row-movement.png` (1536 x 1024; WebP 1200 x 800, thumbnail 480 x 320). Their Biceps hotspots (T-Bar `72,26`; Single-Arm `27.65,32.6`; Seated Row `27.33,38`) sit on cyan on the front of the upper arm. The unlabelled cyan on the far arm of Seated Row and T-Bar Row is on the same front side and stays. Hotspots and alts unchanged.
+
+**B11. `seated-calf-raise-movement.png`** (1218 x 1292; WebP 1131 x 1200, thumbnail 453 x 480) · `seated-calf-raise.html` (the barbell and dumbbell seated calf raises have their own pictures) · A14. The largest required redraw.
+- Wrong now: the lever's pivot sits between the knee pad and the plate horn, so the plates would lift the pad.
+- Change: the lever in the order pad, plates, pivot. Put an upright at the far right, inside the present right edge (the plates already end 30 px from it: opaque to x 1188 of 1218), pivot the lever on it, hang the plates on the lever between that upright and the knee pad, and remove the pivot now at about 68 %, 60 % (right of and below the knee pad). Lifter, seat, pad, foot block and base unchanged. Area: x 52 to 100 %, y 42 to 82 %. Keep the drawing's top and bottom edges.
+- Page: no change if the figure does not move. Soleus hotspots `38.5,68.5` and `49,67.5` (primary) must still sit on paint. Alt unchanged ("Side view of a seated calf raise at the top with the calves highlighted in amber.").
+
+**B12. `deadlift-rotation-front-quarter.png`: checked, no change.** It has no coloured pixel (nor has `anatomy-model-front.png`); the other three rotation pictures have 20,000 to 103,000.
+
+**B13. (A19) New unpainted rotation images** · used by every atlas profile (210) and the History page's weekly figure. First in the batch.
+- New files: `anatomy-model-rear.png`, `anatomy-model-rear-quarter.png`, `anatomy-model-side.png`, each **887 x 1774** (WebP 600 x 1200, no thumbnail), transparent background. Checked: none exists yet.
+- Why: `anatomy-turntable.js` (lines 7 to 16, `frames`) uses `deadlift-rotation-rear`, `-rear-quarter` and `-side` for the Back, Rear left/right and Left/Right side frames, shown through `grayscale(1)`; their painted areas are lighter than the shorts and tank top around them, so they show as light patches and faint lumbar stripes on every exercise.
+- Change: copies of `deadlift-rotation-rear.png`, `-rear-quarter.png` and `-side.png` with the painted areas **redrawn to the tone and texture around them**: dark shorts over the glutes and upper hamstrings, tank-top grey over the lumbar stripes, skin grey on the back of the thigh in the side picture. Removing the colour is not enough: the app already shows them in grey, so a desaturated copy keeps the fault exactly. Same model, pose, camera, canvas and position to the pixel. The pixel difference against each deadlift master must sit only where its paint is.
+- Accept when the new master has no coloured pixel (as `deadlift-rotation-front-quarter.png` has none) and no lighter patch shows on any atlas profile's Back, Rear and Side views (`profile-sheets.cjs` sheets).
+- Code: in `anatomy-turntable.js` point those frames at `anatomy-model-*.png` (then `make-images.cjs` makes the `.webp` and rewrites the names); keep the deadlift images for the Stiff-Legged Deadlift page, which writes its own frames. Add the three new `.webp` files to `shellFiles` in `service-worker.js` and to the list in `tools/test-history.cjs` ("the History page, its scripts and the figure's pictures are saved for offline use"), keeping the deadlift entries in both (the Stiff-Legged Deadlift page still uses them), and update the worker's comment about the "five pictures" and their size. Then `stamp-offline.cjs`. These frames' alt comes from the script, unchanged.
+- Words afterwards: "How the figure is built" above ("8 frames from 5 shared images") and the local reference count in `CLAUDE.md`.
+- Checks: `render-atlas.cjs`, `profile-sheets.cjs` on all 211 (A4: rear Glutes and Hamstrings paint now sits on dark shorts; the dull count must stay near 0), `view-order.cjs`. The scripts read `frames` from the app, so they follow without a change.
+
+**B14. (A20) `deadlift-rotation-rear.png`, `-rear-quarter.png`, `-side.png`** (887 x 1774 each; WebP 600 x 1200) · the Stiff-Legged Deadlift page's own frames, and every atlas profile until B13 is done · ruling 1. Second in the batch, after B13: while the shared figure still uses these images, any paint added here becomes a new light patch on 210 pages.
+- Change, per picture:
+  - Rear and rear quarter: the amber hamstrings stop at the shorts hem (y 60.5 % and 61.6 %); extend the amber down the bare back of the thigh to just above the knee.
+  - Side: its amber already runs down the thigh to above the knee (y 66.8 %), nothing to do there; make the thin lumbar rim (the one dull centre left in `profile-sheets.cjs`) a visible cyan patch.
+  - All three: the glutes amber (ruling 1); the lumbar stripes stay cyan.
+  - Record each box.
+- Page, `stiff-legged-deadlift.html`'s hand-written rotation hotspots (split left and right per A11):
+  - The 8 Gluteus maximus ones (Back 2, Rear left 2, Left side 1, Right side 1, Rear right 2): `data-role="Primary"`, `aria-label="Gluteus maximus, primary"`, and both `data-muscle-description` and `aria-description` from "Assists hip extension on the way up." to "Extends the hips as you stand."
+  - Hamstrings, Gluteus maximus and Erector spinae must still sit on the paint; move any that do not.
+  - The frames' alts ("Back view of the anatomy model with highlighted muscles." and so on) stay.
+- `stamp-offline.cjs` (these are shell files).
+
+**B15. `parallel-bar-dip-movement-v2.png`** (1159 x 1358; WebP 1024 x 1200, thumbnail 410 x 480) · `parallel-bar-dip.html` · R15, later (third of the later group)
+- Wrong now: each of the two bars has one upright, at opposite ends, so the frame looks odd.
+- Change: give each bar two uprights (front and back), or one at the same end of each. Figure and paint unchanged; hotspots and alt unchanged.
+
+**B16. `machine-belt-squat-movement-v2.png`** (1312 x 1199; WebP 1200 x 1097, thumbnail 480 x 439) · `machine-belt-squat.html` · R29, later (second)
+- Wrong now: the chain runs about 40 degrees off vertical instead of hanging straight under the hips.
+- Change: hang the chain straight down from the belt to its clip on the lever. Paint, hotspots and alt unchanged.
+
+**B17. `cable-reverse-crunch-movement.png`** (1881 x 836; WebP 1200 x 533, thumbnail 480 x 213) · `cable-reverse-crunch.html` · R34, later (first)
+- Wrong now: the pulley is about halfway up the column; the page says a low pulley, which is right for this exercise.
+- Change: move the pulley to the bottom of the column, the cable straight from it to the ankles. Paint, hotspots and alt unchanged.
+
+**B18. `machine-glute-kickback-movement.png`** (1536 x 1024; WebP 1200 x 800, thumbnail 480 x 320) and **`glute-ham-raise-movement.png`** (1536 x 1024; WebP 1200 x 800, thumbnail 480 x 320) · `machine-glute-kickback.html`, `glute-ham-raise.html` · R34, later (fourth)
+- Kickback: the figure wears sneakers; the others are barefoot. Change: bare feet.
+- Glute-ham raise: no footplate behind the feet. Change: add the footplate the feet press against.
+- Paint, hotspots and alts unchanged.
+
+**B19. `copenhagen-plank-movement.png`** (2172 x 724; WebP 1200 x 400, thumbnail 480 x 160) · `copenhagen-plank.html` · R46, later (fifth)
+- Wrong now: the lower foot touches the bench pad. Change: let it hang clear of the bench. Paint, hotspots and alt unchanged.
+- `side-plank-movement.png` (1774 x 887): **withdrawn** (ruling 5). Its floor-side oblique is the working one, already amber, with the Obliques hotspot `70.17,63.1` on it. No change.
+
+**B20. `standing-cable-hip-abduction-movement-v2.png`** (1199 x 1312; WebP 1097 x 1200, thumbnail 439 x 480) and **`cable-front-raise-movement-v2.png`** (1199 x 1312; WebP 1097 x 1200, thumbnail 439 x 480) · their two pages · L2, in the batch (ruling 4)
+- Wrong now: the amber is off-tone, yellow-gold (about `247,206,72`) and pale tan (about `233,179,104`).
+- Change: the app's amber `#ffb34d` on the same areas, shading kept. Area: the amber areas themselves (record the box). Hotspots and alts unchanged.
+
+**B21. `neutral-grip-lat-pulldown-movement.png`** (1312 x 1199; WebP 1200 x 1097, thumbnail 480 x 439) · `neutral-grip-lat-pulldown.html` · R26, ruling 3
+- Now: two Biceps hotspots (secondary). The one at `23.62,51.89` (`--area: ellipse(0.98% 1.96% at 23.62% 51.89%)`, a `tabindex="-1"` second region) sits on cyan on the outer back of the left-hand upper arm, which from behind is the triceps (the A9 fault). The one at `46.38,49.62` is on the right-hand arm, raised and turned so the side facing the forearm shows; it is right and stays.
+- **First task of the batch, code only (lead's ruling 2026-12-05):** remove the hotspot at `23.62,51.89` and add a `.paint-cover` over the left-hand arm's cyan, made as the other 16 were (second round, item 4: flood-fill the cyan from the old centre, convex hull, out by 1 %, cut before the cyan rhomboids and amber lats beside it), checked with `$env:IDS='neutral-grip-lat-pulldown'; node harness.cjs cover-check.cjs`. Keyboard and screen-reader users lose nothing (a second region). Then `movement-centres.cjs` and `verify-project.cjs`.
+- Change (the repaint): the left-hand upper arm's cyan to plain grey, inside that cover's area; nothing else.
+- Page after the repaint: remove the cover span. Alt unchanged ("A neutral-grip pulldown with a close V-handle and the thighs held under a pad.").
+
+### Changes to these briefs on 2026-12-05
+- **First pass.** B14 (A20) was wrong about its scope: it said "Stiff-Legged Deadlift page only", but the three deadlift rotation images are also the shared figure's frames on 210 profiles and the History page; it must wait for B13. B13 gained what dropping the new files in needs. Every brief got both sizes read from the files (the eight optional briefs had none; the old sizes were right), exact hotspots (restore, remove, move, stay) and exact alt texts.
+- **After the review** (`planning/ARTWORK_BRIEFS_REVIEW.md`):
+  - M1: B9 and B14 now list everything the Glutes change touches, including the Stiff-Legged Deadlift's 8 rotation hotspots and their descriptions, and say that only `romanian-deadlift.html` has `data-anatomy-muscles`.
+  - M2: B19's Side Plank repaint withdrawn.
+  - S1 to S11: the `N converted` check in step 2; how to use an AI tool's output; the named area for each brief; the drawing's edges and `--movement-content` / `--movement-bottom`; B11 as one layout with its box; B14 per picture; B13 "redraw, not desaturate", its accept test and the offline lists; serving a checkout and the commands; B1's alt says front three-quarter; B9's lumbar patch for a side view; B6's description.
+  - Optional taken: O1 (by kind of work), O2 (paste-ready hotspots), O3 (the one stale view), O4 (copy masters back at merge), O5 (the `-vN` path), O6 (all shell files, `audit-data.cjs` for B9), O7 (T-Bar's far arm in B10; the close-up named in the second round's item 4 is no longer in `out\cover\`), O8 (words after B13).
+  - Rulings written in as decided (above), with B21's code-only first task.

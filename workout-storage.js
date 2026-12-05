@@ -14,6 +14,7 @@ window.workoutStorage = (() => {
     coachLog: 'workout-optimizer:coach-log',
     // Data safety (added 2026-12-02). Both are about this device, not your training, so neither is in a backup.
     lastExport: 'workout-optimizer:last-export', // when Download backup last made a file here (ISO time)
+    exportMarks: 'workout-optimizer:last-export-marks', // fingerprints of what that file held (added 2026-12-05)
     keepAsked: 'workout-optimizer:keep-asked',   // when the browser was asked to keep the data (navigator.storage.persist)
   };
   const MAX_COACH_LOG = 500;
@@ -366,6 +367,7 @@ window.workoutStorage = (() => {
   // None of this is in a backup, and every save here fails quietly: it must never stand between you and a workout.
   const DAY = 24 * 60 * 60 * 1000;
   const REMIND_AFTER_DAYS = 14;
+  const MARKS_VERSION = 1;   // see backupMarks
   const readTime = text => {
     if (typeof text !== 'string') return null;
     const time = Date.parse(text);
@@ -380,27 +382,100 @@ window.workoutStorage = (() => {
       return null;
     }
   };
-  const markExported = (now = new Date()) => quietly(() => localStorage.setItem(keys.lastExport, JSON.stringify(now.toISOString())));
+  // marks: backupMarks of what the file held, kept beside the time so the reminder can tell what changed since.
+  // Without marks (an older caller) any marks kept before are dropped, so they are never read against a later backup.
+  const markExported = (now = new Date(), marks = null) => quietly(() => {
+    localStorage.setItem(keys.lastExport, JSON.stringify(now.toISOString()));
+    if (marks) localStorage.setItem(keys.exportMarks, JSON.stringify({ v: MARKS_VERSION, at: now.toISOString(), weighIns: marks.weighIns ?? null, nutrition: marks.nutrition ?? null }));
+    else localStorage.removeItem(keys.exportMarks);
+  });
+  // { v, at, weighIns, nutrition } as markExported kept them, or null.
+  const readExportMarks = () => {
+    try {
+      const marks = JSON.parse(localStorage.getItem(keys.exportMarks));
+      return marks && typeof marks === 'object' && typeof marks.at === 'string' ? marks : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // ---------- what a backup holds with no saved-at time (added 2026-12-05) ----------
+  // A weigh-in carries only its date, and the nutrition settings (calorie targets, the goal weight, the water and step
+  // goals, the profile the targets were worked out from) carry no time they were saved. So Download keeps a short
+  // fingerprint of each as the file held them, and a different fingerprint later means one was added, changed or
+  // deleted since that backup. The same data in another key order gives the same fingerprint.
+  const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+    : value && typeof value === 'object' ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+      : JSON.stringify(value ?? null);
+  // FNV-1a over the text, with its length: a short string to compare, not a secret.
+  function fingerprint(value) {
+    const text = canonical(value);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    return `${hash.toString(16).padStart(8, '0')}-${text.length}`;
+  }
+  // Weigh-ins as readBodyweight gives them: the readable ones, one per date, oldest first.
+  const cleanWeighIns = list => {
+    const byDate = new Map();
+    for (const entry of (Array.isArray(list) ? list : []).map(readWeighIn).filter(Boolean)) byDate.set(entry.date, entry);
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  };
+  // The nutrition settings in a food part (nutritionStorage.exportNutrition): { targets, profile, goal, waterGoal,
+  // stepGoal }, the targets in a fixed order. Null without a part.
+  function nutritionSettings(part) {
+    if (!part || typeof part !== 'object') return null;
+    const targets = (Array.isArray(part.targets) ? part.targets : []).filter(record => record && typeof record === 'object')
+      .map(record => ({ record, key: `${record.from ?? ''}|${record.createdAt ?? ''}|${canonical(record)}` }))
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ record }) => record);
+    const settings = part.settings && typeof part.settings === 'object' ? part.settings : {};
+    return { targets, profile: settings.profile ?? null, goal: settings.goal ?? null, waterGoal: settings.waterGoal ?? null, stepGoal: settings.stepGoal ?? null };
+  }
+  const hasSettings = set => Boolean(set && (set.targets.length || set.profile || set.goal || set.waterGoal || set.stepGoal));
+  // What markExported keeps for a backup file: { v, weighIns, nutrition } fingerprints. nutrition is null when the file
+  // had no food part (it was still being read, or could not be read). v is what the fingerprints cover: a later change
+  // to that (a new nutrition setting, say) raises it, and marks of another version are not used (the dates decide),
+  // so nobody gets a false reminder from the change.
+  const backupMarks = ({ weighIns = [], nutrition = null } = {}) =>
+    ({ v: MARKS_VERSION, weighIns: fingerprint(cleanWeighIns(weighIns)), nutrition: nutrition ? fingerprint(nutritionSettings(nutrition)) : null });
 
   // When a workout was last saved or changed: editedAt, else finishedAt. One saved with neither has only its date, and
   // counts as the end of that day: a workout dated the day of a backup is taken as made after it, because it may have
   // been. When unsure, remind.
+  const endOfDay = date => Date.parse(date + 'T23:59:59.999');
   function savedTime(workout) {
     const stamps = [readTime(workout?.editedAt), readTime(workout?.finishedAt)].filter(time => time !== null);
     if (stamps.length) return Math.max(...stamps);
-    return isWorkout(workout) ? Date.parse(workout.date + 'T23:59:59.999') : null;
+    return isWorkout(workout) ? endOfDay(workout.date) : null;
   }
 
   // Whether Home should remind you to download a backup. Pure: it is given everything it looks at.
-  // Gives null (no reminder), or { reason: 'never' } when no backup was made here and a workout is saved, or
-  // { reason: 'old', days } when the last backup is more than 14 days old and a workout was saved or changed after it.
-  function backupReminder({ lastExport = null, workouts = [], now = new Date() } = {}) {
+  // Gives null (no reminder), or { reason: 'never' } when no backup was made here and a workout, a weigh-in or a
+  // nutrition setting is saved, or { reason: 'old', days } when the last backup is more than 14 days old and since it
+  //   - a workout was saved or changed;
+  //   - the weigh-ins differ from the file's (marks: readExportMarks, kept with that backup). A backup made before
+  //     marks were kept has none, so a weigh-in dated on or after its day counts, as a workout with only a date does;
+  //   - the nutrition settings differ from the file's (nutrition: the food part read now; leave it out when it could
+  //     not be read). Without marks: a targets record made after the backup, or a goal weight set or cleared on or
+  //     after its day. A water, step or profile change made before marks were kept cannot be told, and does not count.
+  //     Marks that say the file had no food part (nutrition: null) count any saved setting: no backup holds it.
+  // The food log's own records are foodBackupDue's (nutrition-data.js); Home joins the two.
+  function backupReminder({ lastExport = null, workouts = [], weighIns = [], nutrition = null, marks = null, now = new Date() } = {}) {
     const list = Array.isArray(workouts) ? workouts : [];
+    const weights = cleanWeighIns(weighIns);
+    const settings = nutritionSettings(nutrition);
     const exported = readTime(lastExport);
-    if (exported === null) return list.some(isWorkout) ? { reason: 'never' } : null;
+    if (exported === null) return list.some(isWorkout) || weights.length || hasSettings(settings) ? { reason: 'never' } : null;
     const age = now.getTime() - exported;
     if (age <= REMIND_AFTER_DAYS * DAY) return null;
-    if (!list.some(workout => (savedTime(workout) ?? -Infinity) > exported)) return null;
+    const kept = marks && marks.v === MARKS_VERSION && readTime(marks.at) === exported ? marks : null;
+    const trained = list.some(workout => (savedTime(workout) ?? -Infinity) > exported);
+    const weighed = typeof kept?.weighIns === 'string' ? fingerprint(weights) !== kept.weighIns
+      : weights.some(entry => endOfDay(entry.date) > exported);
+    const changed = !settings ? false : typeof kept?.nutrition === 'string' ? fingerprint(settings) !== kept.nutrition
+      : kept && kept.nutrition === null ? hasSettings(settings)
+      : settings.targets.some(record => (readTime(record.createdAt) ?? -Infinity) > exported) ||
+        (typeof settings.goal?.setOn === 'string' && endOfDay(settings.goal.setOn) > exported);
+    if (!trained && !weighed && !changed) return null;
     return { reason: 'old', days: Math.floor(age / DAY) };
   }
 
@@ -682,6 +757,6 @@ window.workoutStorage = (() => {
     hasDraft: () => localStorage.getItem(keys.draft) !== null,
     readBodyweight, saveBodyweight, removeBodyweight,
     exportAll, backupName, readBackup, restoreBackup,
-    readLastExport, markExported, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
+    readLastExport, markExported, readExportMarks, backupMarks, fingerprint, nutritionSettings, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
   };
 })();

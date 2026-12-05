@@ -323,6 +323,120 @@ test('the History page, its scripts and the figure\'s pictures are saved for off
   for (const [, src] of page.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)) assert.ok(shell.includes(src), 'history.html loads ' + src);
 });
 
+// ---------- the program builder's sets-per-muscle check (planSets, 2026-12-05) ----------
+const plan = (schedule, days, more = {}) => ({ schedule, cycle: null, days, ...more });
+const pday = (id, muscles, exercises) => ({ id, name: id, muscles, exercises: exercises.map(([exerciseId, sets]) => ({ exerciseId, sets })) });
+
+test('planned sets: a weekly program counts each day once, whole sets, helpers beside and never added', () => {
+  const counted = W.planSets(plan('weekly', [
+    pday('push', ['chest', 'triceps'], [['bench', 3], ['dip', 2]]),
+    pday('legs', ['hamstrings', 'quads'], [['rdl', 4]]),
+  ]), catalog);
+  assert.equal(counted.per, 'week');
+  assert.equal(counted.days, null);
+  assert.equal(counted.sets, 9);
+  const by = Object.fromEntries(counted.muscles.map(m => [m.label, [m.primarySets, m.secondarySets, m.role]]));
+  assert.deepEqual(by, {
+    Hamstrings: [4, 0, 'primary'], Chest: [3, 2, 'primary'], Triceps: [2, 3, 'primary'],
+    Glutes: [0, 4, 'secondary'], 'Lower Back': [0, 4, 'secondary'], 'Front Delts': [0, 3, 'secondary'], Quads: [0, 0, 'none'],
+  });
+  assert.deepEqual(counted.missing, [{ key: 'muscle-group:quads', label: 'Quads' }], 'Quads is on a day and has no sets');
+  assert.deepEqual(W.rowText(counted.muscles.at(-1)), { headline: 'No sets', detail: '' });
+  for (const muscle of counted.muscles) assert.ok(Number.isInteger(muscle.primarySets) && Number.isInteger(muscle.secondarySets), 'no half sets: ' + muscle.label);
+});
+
+test('planned sets: a rotation counts each day as often as the cycle has it, never scaled to a week', () => {
+  // Push, rest, push, legs, rest: a 5-day round. Scaling to 7 days would give 4.2 sets of chest.
+  const counted = W.planSets(plan('rotation', [pday('push', ['chest'], [['bench', 2]]), pday('legs', ['hamstrings'], [['rdl', 3]]), pday('spare', ['quads'], [])],
+    { cycle: ['push', null, 'push', 'legs', null] }), catalog);
+  assert.equal(counted.per, 'rotation');
+  assert.equal(counted.days, 5);
+  assert.deepEqual(counted.muscles.filter(m => m.role === 'primary').map(m => [m.label, m.primarySets]), [['Chest', 4], ['Hamstrings', 3]]);
+  assert.deepEqual(counted.missing, [], 'a day not in the cycle is not asked for');
+});
+
+test('planned sets: a flexible program counts one time through its workouts', () => {
+  const counted = W.planSets(plan('flexible', [pday('a', ['chest'], [['bench', 3]]), pday('b', ['chest'], [['bench', 2]])]), catalog);
+  assert.equal(counted.per, 'round');
+  assert.equal(counted.muscles[0].primarySets, 5);
+});
+
+test('planned sets: helper-only counts as missing, an unknown exercise is apart, a broken program gives nothing', () => {
+  const counted = W.planSets(plan('weekly', [pday('a', ['glutes', 'hamstrings', 'chest', 'glutes'], [['rdl', 3], ['mystery', 2], ['bench', 0]])]), catalog);
+  assert.deepEqual(counted.missing.map(m => m.label), ['Glutes', 'Chest'], 'Glutes only helps; Chest has 0 sets; each listed once, in day order');
+  assert.equal(counted.unknown, 2);
+  assert.equal(counted.sets, 5, 'a 0-set entry adds nothing');
+  for (const broken of [null, {}, { days: 'x' }, { days: [null, { id: 'a' }] }]) {
+    const none = W.planSets(broken, catalog);
+    assert.deepEqual([none.sets, none.muscles, none.missing], [0, [], []]);
+  }
+  assert.deepEqual(W.planSets(plan('weekly', [pday('a', ['chest'], [['bench', 2]])]), []).muscles.map(m => [m.label, m.role]), [['Chest', 'none']], 'no library: names from the key');
+});
+
+test('planned sets and the history count the same sets the same way', () => {
+  const days = [pday('push', ['chest'], [['bench', 3], ['dip', 2]]), pday('legs', ['hamstrings'], [['rdl', 4]])];
+  const planned = W.planSets(plan('weekly', days), catalog).muscles.filter(m => m.role !== 'none');
+  const done = W.weekSets(days.map((day, i) => workout(['2026-11-30', '2026-12-02'][i],day.exercises.map(entry => ex(entry.exerciseId, Array.from({ length: entry.sets }, () => set(100, 8)))))), catalog, '2026-11-30').muscles;
+  assert.deepEqual(planned, done);
+  const builder = fs.readFileSync(path.join(root, 'program-setup.js'), 'utf8');
+  assert.ok(/const W = window\.weeklySets;/.test(builder) && /W\.planSets\(/.test(builder), 'the builder counts through weekly-sets.js');
+  assert.ok(/src="weekly-sets\.js"/.test(fs.readFileSync(path.join(root, 'program.html'), 'utf8')), 'program.html loads weekly-sets.js');
+});
+
+test('planned sets: muscles with no sets at all and muscles only helped are told apart', () => {
+  const counted = W.planSets(plan('weekly', [pday('a', ['hamstrings', 'glutes', 'lower-back', 'quads', 'chest'], [['rdl', 3]])]), catalog);
+  assert.deepEqual(counted.missing.map(m => m.label), ['Glutes', 'Lower Back', 'Quads', 'Chest']);
+  assert.deepEqual(counted.helperOnly.map(m => m.label), ['Glutes', 'Lower Back']);
+  assert.deepEqual(counted.noSets.map(m => m.label), ['Quads', 'Chest']);
+});
+
+test('planned sets: only whole planned sets count (no part sets), and the library names a muscle', () => {
+  const counted = W.planSets(plan('weekly', [pday('a', ['chest'], [['bench', 2.5], ['dip', 2]])]), catalog);
+  assert.equal(counted.sets, 2, 'a planned 2.5 sets is not counted at all');
+  assert.deepEqual(counted.muscles.map(m => [m.label, m.primarySets, m.secondarySets]), [['Triceps', 2, 0], ['Chest', 0, 2]]);
+  // The library's own label decides the name, not the key in title case.
+  const named = [{ id: 'crunch', tags: [{ key: 'muscle-group:abs', label: 'Abdominals' }] }];
+  assert.deepEqual(W.planSets(plan('weekly', [pday('a', ['abs'], [['crunch', 0]])]), named).noSets.map(m => m.label), ['Abdominals']);
+});
+
+test('the builder\'s words: the lead by schedule, five named against six counted, the warning only for no sets', () => {
+  const m = (...labels) => labels.map(label => ({ key: 'muscle-group:' + label.toLowerCase(), label }));
+  const text = more => W.planText({ per: 'week', days: null, noSets: [], helperOnly: [], missing: [], ...more });
+  assert.equal(text().lead, 'Working sets each week. A set counts for a muscle when it is a main muscle of the exercise. Sets where it only helps are shown beside it, not added in.');
+  assert.ok(text({ per: 'rotation', days: 4 }).lead.startsWith('Working sets each 4-day rotation. '));
+  assert.ok(text({ per: 'rotation', days: 1 }).lead.startsWith('Working sets each day. '), 'a 1-day rotation says each day');
+  assert.ok(text({ per: 'round' }).lead.startsWith('Working sets each time through your workouts. '));
+  assert.deepEqual(text(), { lead: text().lead, noSets: '', helperOnly: '', done: 'Every muscle your days are meant to train has main sets.' });
+  const five = m('A', 'B', 'C', 'D', 'E');
+  const six = m('A', 'B', 'C', 'D', 'E', 'F');
+  assert.equal(text({ noSets: five, missing: five }).noSets, 'No sets yet for A, B, C, D, and E. Add an exercise for them if you want to train them directly.');
+  assert.equal(text({ noSets: m('A'), missing: m('A') }).noSets, 'No sets yet for A. Add an exercise for it if you want to train it directly.');
+  assert.equal(text({ noSets: six, missing: six }).noSets, '6 muscles your days are meant to train have no sets yet, such as A, B, and C. The list below shows each one.');
+  assert.equal(text({ helperOnly: five, missing: five }).helperOnly, 'Only helper sets for A, B, C, D, and E.');
+  assert.equal(text({ helperOnly: six, missing: six }).helperOnly, '6 muscles get only helper sets, such as A, B, and C. The list below shows each one.');
+  const both = text({ noSets: m('Quads'), helperOnly: m('Glutes'), missing: m('Quads', 'Glutes') });
+  assert.deepEqual([both.noSets.startsWith('No sets yet for Quads.'), both.helperOnly, both.done], [true, 'Only helper sets for Glutes.', '']);
+  assert.ok(/W\.planText\(/.test(fs.readFileSync(path.join(root, 'program-setup.js'), 'utf8')), 'the builder takes its words from weekly-sets.js');
+});
+test('a month step: back and forward across a year, and back to the same month', () => {
+  assert.deepEqual(W.shiftMonth(2026, 12, -1), { year: 2026, month: 11 });
+  assert.deepEqual(W.shiftMonth(2027, 1, -1), { year: 2026, month: 12 });
+  assert.deepEqual(W.shiftMonth(2026, 12, 1), { year: 2027, month: 1 });
+  assert.deepEqual(W.shiftMonth(2026, 3, -15), { year: 2024, month: 12 });
+  assert.deepEqual(W.shiftMonth(2026, 3, 0), { year: 2026, month: 3 });
+  assert.deepEqual(W.shiftMonth(2026, 1, -24), { year: 2024, month: 1 });
+  // Stepping skips months with nothing logged, and stops at the first and last months with a session.
+  assert.equal(W.stepMonth([0, -3, -4], 0, -1), -3, 'two empty months skipped');
+  assert.equal(W.stepMonth([0, -3, -4], -3, -1), -4);
+  assert.equal(W.stepMonth([0, -3, -4], -4, -1), null, 'nothing earlier');
+  assert.equal(W.stepMonth([0, -3, -4], -4, 1), -3);
+  assert.equal(W.stepMonth([0, -3, -4], -3, 1), 0);
+  assert.equal(W.stepMonth([0, -3, -4], 0, 1), null, 'nothing later');
+  assert.equal(W.stepMonth([0, 0], 0, -1), null, 'one month only');
+  const history = fs.readFileSync(path.join(root, 'history.js'), 'utf8');
+  assert.ok(/weeklySets\.shiftMonth\(/.test(history) && /weeklySets\.stepMonth\(/.test(history), 'exercise history steps months through weekly-sets.js');
+});
+
 // ---------- run ----------
 let failed = 0;
 for (const [name, run] of tests) {
