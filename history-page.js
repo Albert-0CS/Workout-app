@@ -298,7 +298,7 @@
 // ---------- Workouts | Nutrition (2026-12-04) ----------
 // The Nutrition view: calories with the weight trend, protein, carbs and fat, and the statistics, from the food log.
 // The maths is nutrition-history.js (pure, tested); this draws it. It only reads: the food log through
-// nutritionHistory.readFoodLog (read-only, closed after the read), weigh-ins and the unit through workoutStorage.
+// nutritionStorage.readHistoryLog (read-only, closed after the read), weigh-ins and the unit through workoutStorage.
 (() => {
   const H = window.nutritionHistory;
   const D = window.nutritionData;
@@ -319,7 +319,7 @@
   if (!panels.workouts || !panels.nutrition) return;
   const lead = $('[data-nh-lead]');
   const cards = ['[data-nh-calories]', '[data-nh-macros]', '[data-nh-stats]'].map(selector => $(selector));
-  const ready = Boolean(H && D && Chart);
+  const ready = Boolean(H && D && Chart && window.nutritionStorage?.readHistoryLog);
   const state = { view: 'workouts', calories: H?.settings.caloriesFrame, macros: H?.settings.macrosFrame, macro: 'protein', log: null, error: null, read: 0 };
   const macroNames = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
   const plural = (count, word) => `${D.fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
@@ -347,7 +347,7 @@
     const ticket = ++state.read;
     if (!state.log && !state.error) setLead('Reading your food log.');
     try {
-      const log = await H.readFoodLog();
+      const log = await window.nutritionStorage.readHistoryLog();
       if (ticket !== state.read) return;
       state.log = log;
       state.error = null;

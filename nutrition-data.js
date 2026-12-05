@@ -1441,6 +1441,11 @@
       const [low, high] = targetSettings.bodyFat;
       return m.unit === '%' && m.value >= low && m.value <= high && (m.method === undefined || m.method === null || bodyFatMethods.some(way => way.key === m.method));
     }
+    // Water and steps (2026-12-04, the lead's data contract): one record per day, the day's total. Water in ml to one
+    // decimal, at most 20,000; steps a whole number, at most 200,000, typed by hand ('manual') or, in a native version
+    // later, read from Apple Health ('health').
+    if (m.site === waterSite) return m.unit === 'ml' && m.value <= extraSettings.waterMostMl && round1(m.value) === m.value;
+    if (m.site === stepsSite) return m.unit === 'steps' && Number.isInteger(m.value) && m.value <= extraSettings.stepsMost && stepSources.includes(m.source);
     return ['cm', 'in'].includes(m.unit) && m.value <= 1000;
   }
 
@@ -1604,6 +1609,172 @@
   // The first day a chart range shows (1 month, 3 months, 1 year), or null for all.
   const rangeStart = (key, today) => { const days = progressSettings.ranges.find(range => range.key === key)?.days; return days ? addDays(today, -days) : null; };
 
+  // ---------- water, steps and the last weigh-in on the day screen (2026-12-04, D79 to D92) ----------
+  // Water and steps are records in the measurements store, one per day: { id: 'day:water', site: 'water', unit: 'ml',
+  // value: the day's total in ml } and { id: 'day:steps', site: 'steps', unit: 'steps', value, source }. Neither counts
+  // toward calories, macros or the diet style. Every number is here.
+  const extraSettings = {
+    mlPerFlOz: 29.5735295625,  // one US fluid ounce
+    waterGoalMl: 1892.7,       // half a US gallon, 64 fl oz (D83)
+    waterQuickMl: 500,         // the one quick-add button with kg (D84)
+    waterQuickOz: 16,          // and with lb: 16 fl oz, saved as 473.2 ml (D84)
+    waterMostMl: 20000,        // one day's total (the data contract)
+    waterGoalRange: [250, 10000],
+    stepGoal: 7000,            // D86: most of the health benefit is reached by about 7,000 a day
+    stepsMost: 200000,         // one day (the data contract)
+    stepGoalRange: [1000, 100000],
+    leadInDays: 7,             // the strip's lead-in from the month before, in a month's first week
+  };
+  const waterSite = 'water';
+  const stepsSite = 'steps';
+  // 'manual': typed here. 'health': kept for a native version that reads Apple Health (D88); a web app cannot.
+  const stepSources = ['manual', 'health'];
+
+  // Water follows the app's unit (D6, D82): fluid ounces with lb, millilitres with kg.
+  const waterUnit = unit => (unit === 'lb' ? 'oz' : 'ml');
+  const mlFrom = (value, shownIn) => round1(shownIn === 'oz' ? value * extraSettings.mlPerFlOz : value);
+  const waterIn = (ml, shownIn) => (shownIn === 'oz' ? ml / extraSettings.mlPerFlOz : ml);
+  // ml shown whole ("1,893"); ounces to one decimal ("16.9", "64").
+  const waterNumber = (ml, shownIn) => (shownIn === 'oz' ? round1(waterIn(ml, 'oz')).toLocaleString('en-US', { maximumFractionDigits: 1 }) : fmtInt(ml));
+  const waterText = (ml, shownIn) => `${waterNumber(ml, shownIn)} ${shownIn}`;
+  // The most a day holds, in the unit shown, rounded down so the number said is one that is allowed (676.2 oz, not 676.3).
+  const mostText = shownIn => (shownIn === 'oz' ? `${(Math.floor(clean(waterIn(extraSettings.waterMostMl, 'oz') * 10)) / 10).toLocaleString('en-US')} oz` : waterText(extraSettings.waterMostMl, 'ml'));
+  const waterSpoken = (ml, shownIn) => `${waterNumber(ml, shownIn)} ${shownIn === 'oz' ? 'fluid ounces' : 'ml'}`;
+  // The quick-add button: +500 ml, or +16 oz with lb (473.2 ml is what is saved: what was really added).
+  function waterQuick(unit) {
+    const shownIn = waterUnit(unit);
+    return shownIn === 'oz'
+      ? { ml: mlFrom(extraSettings.waterQuickOz, 'oz'), text: `+${extraSettings.waterQuickOz} oz`, spoken: `${extraSettings.waterQuickOz} fluid ounces` }
+      : { ml: extraSettings.waterQuickMl, text: `+${fmtInt(extraSettings.waterQuickMl)} ml`, spoken: `${fmtInt(extraSettings.waterQuickMl)} ml` };
+  }
+
+  // A day's water record, or null when the total is 0 (a day with no water has no record). before: the record it
+  // replaces, which keeps its createdAt.
+  const makeWater = ({ day, ml, now, before = null }) => (round1(ml) > 0
+    ? { id: `${day}:${waterSite}`, day, site: waterSite, unit: 'ml', value: round1(ml), v: 1, createdAt: before?.createdAt ?? now, updatedAt: now }
+    : null);
+  // Adding ml to a day: the new record, or an error when the day would go over 20,000 ml.
+  function addWater(before, ml, { day, now }) {
+    const total = round1((before && checkMeasurement(before) ? before.value : 0) + ml);
+    if (total > extraSettings.waterMostMl) return { error: `That would make more than ${fmtInt(extraSettings.waterMostMl)} ml in one day. Check the amount.` };
+    return { record: makeWater({ day, ml: total, now, before }) };
+  }
+  const makeSteps = ({ day, steps, now, before = null, source = 'manual' }) => (steps > 0
+    ? { id: `${day}:${stepsSite}`, day, site: stepsSite, unit: 'steps', value: steps, source, v: 1, createdAt: before?.createdAt ?? now, updatedAt: now }
+    : null);
+
+  // A typed amount of water in the unit shown. zero: whether 0 is allowed (a day's total; 0 clears the day).
+  // In ml, "1,500" or "1.500" would read as 1.5: refused, as everywhere a thousands mark can only be a typo (D58). In
+  // ounces a day holds at most 676.2, so a thousands mark is impossible: "33.814" and "0.125" are decimals (review
+  // 2026-12-04, optional 6).
+  function readWater(text, shownIn, { zero = false } = {}) {
+    const raw = String(text ?? '').trim();
+    if (shownIn !== 'oz' && /^\d{1,3}[.,]\d{3}$/.test(raw)) return { error: `Type it without a ${raw.includes(',') ? 'comma' : 'point'}, like ${shownIn === 'oz' ? '16' : '1500'}.` };
+    const n = parseNumber(raw);
+    if (n === null) return { error: zero ? 'Type the total, or 0 to clear the day.' : 'Type an amount.' };
+    if (Number.isNaN(n)) return { error: `Type a number, like ${shownIn === 'oz' ? '12.5' : '250'}.` };
+    const ml = mlFrom(n, shownIn);
+    if (!zero && ml <= 0) return { error: 'Type an amount above 0.' };
+    if (ml > extraSettings.waterMostMl) return { error: `That is more than ${mostText(shownIn)} in a day.` };
+    return { ml };
+  }
+  // Steps are whole, so "8,500", "8.500" and "8 500" can only mean 8500 (D87): read as thousands, not refused.
+  function readSteps(text, { most = extraSettings.stepsMost, least = 0, blank = 'Type your steps, or 0 to clear the day.' } = {}) {
+    const raw = String(text ?? '').trim();
+    if (!raw) return { error: blank };
+    const grouped = /^\d{1,3}(?:[.,\s  ]\d{3})+$/.test(raw) ? raw.replace(/[.,\s  ]/g, '') : raw;
+    if (!/^\d+$/.test(grouped)) return { error: 'Type a whole number, like 8500.' };
+    const steps = Number(grouped);
+    if (steps > most) return { error: `That is more than ${fmtInt(most)}.` };
+    if (steps < least) return { error: `Type at least ${fmtInt(least)}.` };
+    return { steps };
+  }
+
+  // Goals (D85): one each, in settings, used for every day shown. waterGoal: { ml }, stepGoal: { steps }.
+  const checkWaterGoal = goal => Boolean(goal) && typeof goal === 'object' && !Array.isArray(goal) && typeof goal.ml === 'number' && Number.isFinite(goal.ml) &&
+    goal.ml >= extraSettings.waterGoalRange[0] && goal.ml <= extraSettings.waterGoalRange[1];
+  const checkStepGoal = goal => Boolean(goal) && typeof goal === 'object' && !Array.isArray(goal) && Number.isInteger(goal.steps) &&
+    goal.steps >= extraSettings.stepGoalRange[0] && goal.steps <= extraSettings.stepGoalRange[1];
+  const waterGoalOf = goal => (checkWaterGoal(goal) ? goal.ml : extraSettings.waterGoalMl);
+  const stepGoalOf = goal => (checkStepGoal(goal) ? goal.steps : extraSettings.stepGoal);
+  function readWaterGoal(text, shownIn) {
+    const read = readWater(text, shownIn);
+    if (read.error) return read;
+    const [low, high] = extraSettings.waterGoalRange;
+    if (read.ml < low || read.ml > high) return { error: `Type a goal between ${waterText(low, shownIn)} and ${waterText(high, shownIn)}.` };
+    return { goal: { ml: read.ml } };
+  }
+  function readStepGoal(text) {
+    const [low, high] = extraSettings.stepGoalRange;
+    const read = readSteps(text, { most: high, least: low, blank: 'Type a goal, like 7000.' });
+    return read.error ? read : { goal: { steps: read.steps } };
+  }
+
+  // How far a day is toward its goal: fill 0 to 100 for the circle, the whole percent (past 100 once the goal is reached)
+  // and done.
+  function goalProgress(value, goal) {
+    const share = goal > 0 ? Math.max(0, value) / goal : 0;
+    // The percent is rounded, but never says 100 before the goal is reached (6,999 of 7,000 is 99 %, not 100 %).
+    const done = goal > 0 && value >= goal;
+    return { fill: Math.min(100, round1(share * 100)), percent: done ? Math.floor(clean(share * 100)) : Math.min(99, Math.round(clean(share * 100))), done };
+  }
+  // The water and steps cards' words. record: the day's record or null; goal: from the setting.
+  function waterSummary(record, goalSetting, unit) {
+    const shownIn = waterUnit(unit);
+    const ml = record && checkMeasurement(record) && record.site === waterSite ? record.value : 0;
+    const goalMl = waterGoalOf(goalSetting);
+    // Judged from the numbers as shown (ounces to one decimal, whole ml), so "64 / 64 oz" is the goal reached (M2, review
+    // 2026-12-04): each amount is stored to 0.1 ml, and glasses that add up to the goal in ounces can land a few tenths
+    // of a millilitre under it.
+    const shown = n => (shownIn === 'oz' ? round1(waterIn(n, 'oz')) : round0(n));
+    const p = goalProgress(shown(ml), shown(goalMl));
+    return { ml, goalMl, unit: shownIn, text: waterNumber(ml, shownIn), goalText: waterNumber(goalMl, shownIn), ...p,
+      label: `Water ${waterNumber(ml, shownIn)} of ${waterSpoken(goalMl, shownIn)}, ${p.percent} %${p.done ? ', goal reached' : ''}` };
+  }
+  function stepsSummary(record, goalSetting) {
+    const steps = record && checkMeasurement(record) && record.site === stepsSite ? record.value : 0;
+    const goal = stepGoalOf(goalSetting);
+    const p = goalProgress(steps, goal);
+    return { steps, goal, text: fmtInt(steps), goalText: fmtInt(goal), source: steps ? record.source : null, ...p,
+      label: `Steps ${fmtInt(steps)} of ${fmtInt(goal)}, ${p.percent} %${p.done ? ', goal reached' : ''}` };
+  }
+
+  // D88, for a native version later: a day's steps from Apple Health and a hand entry are one record. The larger count
+  // is kept, with its source: Health only ever counts up during a day, and a hand entry above it is a walk the phone
+  // missed (no phone on the treadmill), so neither ever lowers the other. Gives the record to keep (null: none).
+  function mergeSteps(record, healthSteps, { day, now }) {
+    const here = record && checkMeasurement(record) && record.site === stepsSite ? record : null;
+    if (!Number.isInteger(healthSteps) || healthSteps <= 0 || healthSteps > extraSettings.stepsMost) return here;
+    if (here && here.value >= healthSteps) return here;
+    return makeSteps({ day, steps: healthSteps, now, before: here, source: 'health' });
+  }
+
+  // The calendar strip on the day screen (D80, D81): the month of the day shown, from the 1st to the month's end or the
+  // last day you can open, whichever comes first. dots: the days in it with food logged (entries only, never water,
+  // steps or weigh-ins), from entries that pass their check.
+  // from: where the strip starts. In the first week of a month it leads in with the last 7 days of the month before, as
+  // Home's strip runs on into the next month, so yesterday is always on it (review 2026-12-04). monthEnd: the month's
+  // last day, drawn even when it cannot be opened yet.
+  function stripRange(shown, last) {
+    const first = `${shown.slice(0, 8)}01`;
+    const [y, m, d] = shown.split('-').map(Number);
+    const monthEnd = dayKey(new Date(y, m, 0, 12));
+    return { first, from: d <= extraSettings.leadInDays ? addDays(first, -extraSettings.leadInDays) : first, last: last < monthEnd ? last : monthEnd, monthEnd };
+  }
+  // The text inside a goal circle: the percent, or "999%+" past 999, so it never overflows the ring (optional 7).
+  const ringText = percent => (percent > 999 ? '999%+' : `${percent}%`);
+  const foodDots = entries => [...new Set((Array.isArray(entries) ? entries : []).filter(checkEntry).map(entry => entry.day))].sort();
+
+  // The last weigh-in on or before a day (D90), from workoutStorage.readBodyweight's list, in the app's unit (D6).
+  // Gives { day, text } or null.
+  function lastWeighIn(weighIns, day, unit) {
+    const before = weightPoints(weighIns).filter(point => point.day <= day);
+    const last = before.at(-1);
+    if (!last) return null;
+    const shown = last.unit === unit ? last.weight : weightIn(last.value, unit);
+    return { day: last.day, weight: round1(shown), unit, text: `${round1(shown).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}` };
+  }
+
   // ---------- records ----------
   // Tombstones beyond the newest 5,000 are pruned on write (D9).
   const tombstonesToDrop = count => Math.max(0, count - settings.tombstones);
@@ -1674,6 +1845,9 @@
     measurements: checkMeasurement,
   };
   const keyOf = { foods: r => r.id, meals: r => r.id, entries: r => r.id, targets: r => r.from, measurements: r => r.id };
+  // The settings a backup carries: your answers, the weight goal, and (2026-12-04) the water and step goals.
+  // recheckNotNow is never in a backup.
+  const backupSettings = ['profile', 'goal', 'waterGoal', 'stepGoal'];
 
   // Checks every record of a file's nutrition part. A bad record is left out and counted, never thrown (D31); a
   // record that appears twice is kept once. Gives { data, skipped: { per part }, total }.
@@ -1693,9 +1867,15 @@
       data[store] = [...kept.values()];
     }
     const settingsPart = part.settings && typeof part.settings === 'object' && !Array.isArray(part.settings) ? part.settings : {};
-    for (const key of ['profile', 'goal']) {
+    for (const key of backupSettings) {
       const value = settingsPart[key];
       if (value === undefined || value === null) continue;
+      // The water and step goals (2026-12-04): held to their own checks; an older copy of the app ignores them.
+      if (key === 'waterGoal' || key === 'stepGoal') {
+        if ((key === 'waterGoal' ? checkWaterGoal : checkStepGoal)(value) && plainValues(value)) data.settings[key] = { ...value };
+        else skipped.settings++;
+        continue;
+      }
       // A body fat in your answers is held to the setup's range (review 2026-12-03), so a file cannot show "2 %".
       const fatOk = key !== 'profile' || value.bodyFat === undefined || value.bodyFat === null ||
         (typeof value.bodyFat === 'number' && value.bodyFat >= targetSettings.bodyFat[0] && value.bodyFat <= targetSettings.bodyFat[1]);
@@ -1744,9 +1924,15 @@
     const stonesHere = new Set((here.deleted ?? []).map(tomb));
     const live = new Set(['foods', 'meals', 'entries'].flatMap(store => (here[store] ?? []).map(id => `${store}\n${id}`)));
     plan.deleted = file.deleted.filter(stone => !stonesHere.has(tomb(stone)) && !live.has(tomb(stone)));
-    for (const key of ['profile', 'goal']) if (!here.settings?.[key] && file.settings[key]) plan.settings[key] = file.settings[key];
+    for (const key of backupSettings) if (!here.settings?.[key] && file.settings[key]) plan.settings[key] = file.settings[key];
     plan.counts = { foods: plan.foods.length, meals: plan.meals.length, entries: plan.entries.length, targets: plan.targets.length,
       measurements: plan.measurements.length, settings: Object.keys(plan.settings).length, deleted: plan.deleted.length };
+    // water and steps (2026-12-04): days of each among the measurements added (counted in measurements too), so a message
+    // can name them. Only when there are some, so the counts of a file without them read exactly as before.
+    const water = plan.measurements.filter(m => m.site === waterSite).length;
+    const steps = plan.measurements.filter(m => m.site === stepsSite).length;
+    if (water) plan.counts.water = water;
+    if (steps) plan.counts.steps = steps;
     plan.counts.blocked = plan.blocked.foods + plan.blocked.meals + plan.blocked.entries;
     plan.adds = Object.entries(plan.counts).some(([key, n]) => key !== 'deleted' && key !== 'blocked' && n > 0);
     return plan;
@@ -1791,6 +1977,9 @@
     shortDay, longDay, weightText, rateLine, sinceLine, projectionLine, checkGoal, goalKgOf, makeGoal, readWeight, readBodyFat, readMeasure, measureUnit,
     measureIn, makeMeasurement, checkMeasurement, weightReport, bodyFatReadings, latestBodyFat, weightNear, leanAndFat, bodyFatReport, goalGuard,
     measureReport, rangeStart,
+    extraSettings, waterSite, stepsSite, stepSources, waterUnit, mlFrom, waterIn, waterNumber, waterText, waterSpoken, waterQuick, makeWater, addWater, makeSteps,
+    readWater, readSteps, checkWaterGoal, checkStepGoal, waterGoalOf, stepGoalOf, readWaterGoal, readStepGoal, goalProgress, waterSummary, stepsSummary,
+    mergeSteps, stripRange, ringText, foodDots, lastWeighIn, backupSettings,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;

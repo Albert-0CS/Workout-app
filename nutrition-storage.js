@@ -190,21 +190,91 @@
   // What this browser has, as mergePlan takes it: the keys of each store, the tombstones, and which settings are set.
   async function keysHere(tx) {
     const keys = name => ask(tx.objectStore(name).getAllKeys());
-    const [foods, meals, entries, targets, measurements, deleted, profile, goal] = await Promise.all([
+    // The water and step goals (2026-12-04): a file's goal is taken only when this browser has none, as the others.
+    const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal] = await Promise.all([
       keys('foods'), keys('meals'), keys('entries'), keys('targets'), keys('measurements'), ask(tx.objectStore('deleted').getAll()),
-      ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal'))]);
-    return { foods, meals, entries, targets, measurements, deleted, settings: { profile: profile?.value != null, goal: goal?.value != null } };
+      ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal')),
+      ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal'))]);
+    return { foods, meals, entries, targets, measurements, deleted, settings: { profile: profile?.value != null, goal: goal?.value != null,
+      waterGoal: waterGoal?.value != null, stepGoal: stepGoal?.value != null } };
   }
 
   // Records that fail their check are not shown; how many were left out of the latest read is kept, so
   // the page can say so (D31).
-  const skipped = { entries: 0, foods: 0, meals: 0, targets: 0 };
+  const skipped = { entries: 0, foods: 0, meals: 0, targets: 0, extras: 0 };
   let skippedMeasurements = 0;
   const upgraded = (store, list, check) => {
     const good = list.map(D.upgrade).filter(check);
     if (store) skipped[store] = list.length - good.length;
     return good;
   };
+
+  // ---------- History's read (2026-12-04, NH11, moved here at merge) ----------
+  // The History page's Nutrition view reads every entry, every target and the water records, and must never create,
+  // upgrade or hold the database, so this read does not go through open() (which makes the schema). Where the browser
+  // can list its databases, a food log that is not listed is never opened at all; else it opens with no version, and a
+  // database that does not exist yet asks for an upgrade, which is cancelled, so nothing is created (it reads as empty).
+  // One read-only transaction; the connection is closed after the read, on every error, when an open lands after the
+  // time limit, and at once when another tab asks for a new version. Entries are checked with checkEntry and water with
+  // checkMeasurement; bad ones are left out and counted. Targets are given as stored: History picks the one in force on
+  // each day as targetFor does. Gives { exists, entries, targets, water, skipped: { entries, water } }.
+  async function readHistoryLog({ idb = root.indexedDB, timeoutMs = 10000 } = {}) {
+    const empty = { exists: false, entries: [], targets: [], water: [], skipped: { entries: 0, water: 0 } };
+    if (idb && typeof idb.databases === 'function') {
+      let listed = null;
+      try { listed = await idb.databases(); } catch { /* fall back to opening */ }
+      if (Array.isArray(listed) && !listed.some(entry => entry && entry.name === name)) return empty;
+    }
+    return new Promise((resolve, reject) => {
+      const fail = (kind, message) => { const error = new Error(message); error.name = kind; return error; };
+      if (!idb) { reject(fail('Unavailable', 'This browser has no IndexedDB.')); return; }
+      let settled = false;
+      let fresh = false;
+      const timer = setTimeout(() => finish(reject, fail('Timeout', 'The food log took too long to open.')), timeoutMs);
+      function finish(done, value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        done(value);
+      }
+      let request;
+      try { request = idb.open(name); } catch (error) { finish(reject, error); return; }
+      request.onupgradeneeded = () => {
+        // Only a database that does not exist yet asks for an upgrade here: cancel it, so History creates nothing.
+        fresh = true;
+        try { request.transaction.abort(); } catch { /* already gone */ }
+      };
+      request.onerror = event => {
+        if (fresh) { event?.preventDefault?.(); finish(resolve, empty); return; }
+        finish(reject, request.error || fail('Error', 'The food log could not be opened.'));
+      };
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        const close = () => { try { db.close(); } catch { /* already closed */ } };
+        if (settled) { close(); return; }
+        const stores = ['entries', 'targets', 'measurements'];
+        if (!stores.every(store => db.objectStoreNames.contains(store))) { close(); finish(resolve, empty); return; }
+        let tx;
+        try { tx = db.transaction(stores, 'readonly'); } catch (error) { close(); finish(reject, error); return; }
+        const got = {};
+        for (const store of stores) {
+          const read = tx.objectStore(store).getAll();
+          read.onsuccess = () => { got[store] = read.result; };
+        }
+        tx.oncomplete = () => {
+          close();
+          const rawEntries = Array.isArray(got.entries) ? got.entries : [];
+          const entries = rawEntries.map(D.upgrade).filter(D.checkEntry);
+          const rawWater = (Array.isArray(got.measurements) ? got.measurements : []).filter(m => m && m.site === D.waterSite).map(D.upgrade);
+          const water = rawWater.filter(D.checkMeasurement);
+          finish(resolve, { exists: true, entries, targets: Array.isArray(got.targets) ? got.targets : [], water,
+            skipped: { entries: rawEntries.length - entries.length, water: rawWater.length - water.length } });
+        };
+        tx.onabort = tx.onerror = () => { close(); finish(reject, tx.error || fail('Error', 'The food log could not be read.')); };
+      };
+    });
+  }
 
   const api = {
     name, version,
@@ -292,10 +362,13 @@
     // The nutrition part of a backup, read in one transaction. Photos are not in it (2d).
     exportNutrition: () => run(backupStores, 'readonly', async tx => {
       const all = name => ask(tx.objectStore(name).getAll());
-      const [foods, meals, entries, targets, measurements, deleted, profile, goal] = await Promise.all([
+      const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal] = await Promise.all([
         all('foods'), all('meals'), all('entries'), all('targets'), all('measurements'), all('deleted'),
-        ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal'))]);
-      return { foods, meals, entries, targets, measurements, settings: { profile: profile?.value ?? null, goal: goal?.value ?? null }, deleted };
+        ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal')),
+        ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal'))]);
+      // Water and steps are in measurements; their goals (2026-12-04) join the settings, as the weight goal does.
+      return { foods, meals, entries, targets, measurements, settings: { profile: profile?.value ?? null, goal: goal?.value ?? null,
+        waterGoal: waterGoal?.value ?? null, stepGoal: stepGoal?.value ?? null }, deleted };
     }),
     // What restoring a file's nutrition part (readNutrition's data) would add, without changing anything.
     previewNutrition: file => run(backupStores, 'readonly', async tx => D.mergePlan(await keysHere(tx), file).counts),
@@ -332,9 +405,62 @@
       return before;
     }),
 
+    // ---------- water, steps and the calendar strip (2026-12-04) ----------
+    // A day's water and steps records ({ water, steps }, each null when none), checked; a bad one is no record and is
+    // counted (skipped().extras), as entries are.
+    dayExtras: day => run(['measurements'], 'readonly', async tx => {
+      const store = tx.objectStore('measurements');
+      const [water, steps] = await Promise.all([ask(store.get(`${day}:${D.waterSite}`)), ask(store.get(`${day}:${D.stepsSite}`))]);
+      const good = record => (record ? D.upgrade(record) : null);
+      const [w, s] = [good(water), good(steps)];
+      skipped.extras = [w, s].filter(record => record && !D.checkMeasurement(record)).length;
+      return { water: w && D.checkMeasurement(w) ? w : null, steps: s && D.checkMeasurement(s) ? s : null };
+    }),
+    // Adds water to a day in one transaction (read, add, write), so two quick taps or two windows never lose one.
+    // Gives { before, record } (before: what the day held, for Undo) or { error } when the day would pass 20,000 ml.
+    addWater: (day, ml, now) => run(['measurements'], 'readwrite', async tx => {
+      const store = tx.objectStore('measurements');
+      const id = `${day}:${D.waterSite}`;
+      const stored = (await ask(store.get(id))) ?? null;
+      // A stored record that fails its check (written by a newer copy of the app, say) is never written over.
+      if (stored && !D.checkMeasurement(D.upgrade(stored))) return { error: 'This day\'s water could not be read, so it was not changed.' };
+      const made = D.addWater(stored, ml, { day, now });
+      if (made.error) return made;
+      store.put(made.record);
+      return { before: stored, record: made.record };
+    }),
+    // Undo of an add (review 2026-12-04, optional 3): takes off what was added, in one transaction, so water added since
+    // (another window, Home) is kept. wrote: the record the add left. Gives { changed } (true when the day changed since)
+    // or { error } when the day's water is gone or can no longer be read.
+    undoWater: (day, ml, wrote) => run(['measurements'], 'readwrite', async tx => {
+      const store = tx.objectStore('measurements');
+      const id = `${day}:${D.waterSite}`;
+      const stored = (await ask(store.get(id))) ?? null;
+      if (!stored) return { error: 'The day\'s water was cleared since, so there is nothing to take off.' };
+      if (!D.checkMeasurement(D.upgrade(stored))) return { error: 'This day\'s water could not be read, so it was not changed.' };
+      const left = D.round1(stored.value - ml);
+      const record = D.makeWater({ day, ml: Math.max(0, left), now: new Date().toISOString(), before: stored });
+      if (record) store.put(record); else store.delete(id);
+      return { changed: stored.updatedAt !== wrote?.updatedAt || stored.value !== wrote?.value };
+    }),
+    // Sets a day's water or steps (a total typed in a sheet), or clears it with null, in one transaction. A stored record
+    // that fails its check is never written over (D89, review 2026-12-04, optional 4). Gives { before } or { error }.
+    setExtra: (id, record) => run(['measurements'], 'readwrite', async tx => {
+      const store = tx.objectStore('measurements');
+      const stored = (await ask(store.get(id))) ?? null;
+      if (stored && !D.checkMeasurement(D.upgrade(stored))) return { error: 'The saved record for this day could not be read, so it was not changed.' };
+      if (record) store.put(record); else store.delete(id);
+      return { before: stored };
+    }),
+    // The days from `from` to `to` with food logged: the entries there that pass their check (the strip's dots).
+    entryDaysBetween: (from, to) => run(['entries'], 'readonly', async tx =>
+      D.foodDots((await ask(tx.objectStore('entries').index('day').getAll(IDBKeyRange.bound(from, to)))).map(D.upgrade))),
+
     readSetting: key => run(['settings'], 'readonly', async tx => (await ask(tx.objectStore('settings').get(key)))?.value ?? null),
     saveSetting: (key, value) => run(['settings'], 'readwrite', tx => { tx.objectStore('settings').put({ key, value }); return value; }),
     tombstones: () => run(['deleted'], 'readonly', tx => ask(tx.objectStore('deleted').getAll())),
+    // The History page's read-only read of the whole log (above).
+    readHistoryLog,
   };
   root.nutritionStorage = api;
 })(typeof window === 'object' ? window : globalThis);

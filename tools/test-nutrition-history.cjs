@@ -9,6 +9,15 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const H = require(process.env.NH_MODULE || path.join(root, 'nutrition-history.js'));
 const D = require(path.join(root, 'nutrition-data.js'));
+// nutrition-storage.js (NS_MODULE=<path> for a changed copy) holds History's read since the merge (NH11): run as the page
+// runs it, with nutritionData on its window, and the timers it uses.
+const vm = require('node:vm');
+const storageFile = process.env.NS_MODULE || path.join(root, 'nutrition-storage.js');
+const sandbox = { window: { nutritionData: D }, setTimeout, clearTimeout, DOMException, Promise };
+vm.runInNewContext(fs.readFileSync(storageFile, 'utf8'), sandbox, { filename: 'nutrition-storage.js' });
+const Sraw = sandbox.window.nutritionStorage;
+// Results come back as plain data (the sandbox has its own Array and Object), so deepEqual compares values only.
+const S = { readHistoryLog: async (...args) => JSON.parse(JSON.stringify(await Sraw.readHistoryLog(...args))) };
 
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
@@ -177,6 +186,11 @@ test('highest and lowest day by calories; on a tie, the latest day', () => {
 const water = (day, value, more = {}) => ({ id: `${day}:water`, day, site: 'water', unit: 'ml', value, v: 1, ...more });
 test('water: the contract\'s shape only', () => {
   assert.equal(H.checkWater(water('2026-12-01', 2000)), true);
+  assert.equal(H.checkWater(water('2026-12-01', 20000)), true, 'the most a day holds');
+  assert.equal(H.checkWater(water('2026-12-01', 20000.1)), false, 'more than 20,000 ml');
+  assert.equal(H.checkWater(water('2026-12-01', 473.2)), true, '16 oz as the day screen saves it');
+  assert.equal(H.checkWater(water('2026-12-01', 473.25)), false, 'to 0.1 ml only');
+  assert.equal(H.checkWater({ ...water('2026-12-01', 2000), createdAt: 'yesterday' }), false, 'a bad time');
   assert.equal(H.checkWater(water('2026-12-01', 0)), false, 'above 0');
   assert.equal(H.checkWater(water('2026-12-01', -5)), false);
   assert.equal(H.checkWater(water('2026-12-01', Infinity)), false);
@@ -187,9 +201,11 @@ test('water: the contract\'s shape only', () => {
   assert.equal(H.checkWater(water('2026-02-30', 2000)), false, 'a real day');
   assert.equal(H.checkWater({ ...water('2026-12-01', 2000), site: 'steps', id: '2026-12-01:steps' }), false);
   assert.equal(H.checkWater(null), false);
+  const steps = D.makeSteps({ day: '2026-12-01', steps: 8000, now: '2026-12-01T10:00:00.000Z' });
+  assert.deepEqual([D.checkMeasurement(steps), H.checkWater(steps)], [true, false], 'a good steps record is not water');
 });
 
-test('water averages skip days with none, in fl oz with lb and ml with kg', () => {
+test('water averages skip days with none, in oz with lb and ml with kg, in the day screen\'s words', () => {
   const window = H.frameWindow('week', today);
   const records = [water('2026-12-01', 2000), water('2026-12-03', 1500), water('2026-11-20', 9000), water('2026-12-02', 0), { ...water('2026-12-04', 3000), unit: 'oz' }];
   const lb = H.waterStats(records, window, 'lb');
@@ -199,7 +215,8 @@ test('water averages skip days with none, in fl oz with lb and ml with kg', () =
   assert.deepEqual(H.waterStats([], window, 'kg'), { days: 0 });
   assert.deepEqual([H.waterStats([water('2026-12-01', 2366)], window, 'lb').amount, H.waterStats([water('2026-12-01', 2366)], window, 'lb').text], [80, '80 oz a day'], '2,366 / 29.5735 = 80.004 oz');
   assert.equal(H.waterStats([water('2026-12-01', 1000), water('2026-12-02', 1001)], window, 'kg').amount, 1001, 'a half rounds up: 1,000.5 ml is 1,001');
-  assert.equal(H.waterStats([water('2026-12-01', 14.7867)], window, 'lb').amount, 0.5, '14.7867 ml is 0.49999 oz, shown 0.5');
+  assert.equal(H.waterStats([water('2026-12-01', 14.8)], window, 'lb').amount, 0.5, '14.8 ml is 0.50045 oz, shown 0.5');
+  assert.equal(H.waterStats([water('2026-12-01', 2000)], window, 'lb').text, D.waterText(2000, 'oz') + ' a day', 'the day screen\'s own words: ' + D.waterText(2000, 'oz'));
   assert.deepEqual(H.waterStats([water('2026-12-05', 2000), water('2026-11-27', 2000)], window, 'kg'), { days: 0 }, 'after the end and before the start of the frame: none');
 });
 
@@ -378,11 +395,11 @@ function fakeIdb({ exists = true, stores = {}, failTx = false, missingStore = fa
 const asyncTests = [];
 const atest = (name, run) => asyncTests.push([name, run]);
 atest('no IndexedDB: an error that says so, never an empty log', async () => {
-  await assert.rejects(H.readFoodLog({ idb: null }), error => error.name === 'Unavailable');
+  await assert.rejects(S.readHistoryLog({ idb: null }), error => error.name === 'Unavailable');
 });
 atest('a food log that does not exist yet is not created: the upgrade is cancelled and the log reads as empty', async () => {
   const { idb, log } = fakeIdb({ exists: false });
-  const read = await H.readFoodLog({ idb });
+  const read = await S.readHistoryLog({ idb });
   assert.equal(read.exists, false);
   assert.deepEqual([read.entries, read.targets, read.water], [[], [], []]);
   assert.equal(log.aborted, true, 'the upgrade was cancelled');
@@ -395,7 +412,7 @@ atest('a read: read-only, closed after, bad entries and water left out and count
     targets: [target('2026-11-01', 2000)],
     measurements: [water('2026-12-01', 2000), water('2026-12-02', 0), { id: '2026-12-01:waist', day: '2026-12-01', site: 'waist', unit: 'cm', value: 80, v: 1 }],
   } });
-  const read = await H.readFoodLog({ idb });
+  const read = await S.readHistoryLog({ idb });
   assert.deepEqual(read.entries, [good]);
   assert.deepEqual(read.skipped, { entries: 2, water: 1 });
   assert.equal(read.water.length, 1, 'water only; the waist is not water');
@@ -405,43 +422,43 @@ atest('a read: read-only, closed after, bad entries and water left out and count
 });
 atest('a failed read is an error, and the connection is closed', async () => {
   const { idb, log } = fakeIdb({ failTx: true });
-  await assert.rejects(H.readFoodLog({ idb }), /read failed/);
+  await assert.rejects(S.readHistoryLog({ idb }), /read failed/);
   assert.equal(log.closed, 1);
 });
 atest('another tab asking for a new version closes the connection at once', async () => {
   const { idb, log } = fakeIdb({ versionchange: true });
-  await H.readFoodLog({ idb });
+  await S.readHistoryLog({ idb });
   assert.equal(log.closedOnVersionchange, 1, 'closed when asked, so the other tab is never blocked');
 });
 atest('an open that lands after the timeout is closed, and nothing is read', async () => {
   const { idb, log } = fakeIdb({ delayMs: 60 });
-  await assert.rejects(H.readFoodLog({ idb, timeoutMs: 10 }), error => error.name === 'Timeout');
+  await assert.rejects(S.readHistoryLog({ idb, timeoutMs: 10 }), error => error.name === 'Timeout');
   await new Promise(resolve => setTimeout(resolve, 100));
   assert.deepEqual([log.closed, log.modes], [1, []]);
 });
 atest('a food log without its stores reads as empty, and is closed', async () => {
   const { idb, log } = fakeIdb({ missingStore: true });
-  const read = await H.readFoodLog({ idb });
+  const read = await S.readHistoryLog({ idb });
   assert.deepEqual([read.exists, read.entries, log.closed, log.modes], [false, [], 1, []]);
 });
 atest('a transaction that cannot start is an error, and the connection is closed', async () => {
   const { idb, log } = fakeIdb({ txThrows: true });
-  await assert.rejects(H.readFoodLog({ idb }), error => error.name === 'InvalidStateError');
+  await assert.rejects(S.readHistoryLog({ idb }), error => error.name === 'InvalidStateError');
   assert.equal(log.closed, 1);
 });
 atest('where the browser lists its databases, a food log not listed is never opened', async () => {
   const none = fakeIdb({ exists: false, listed: [{ name: 'other', version: 1 }] });
-  const read = await H.readFoodLog({ idb: none.idb });
+  const read = await S.readHistoryLog({ idb: none.idb });
   assert.deepEqual([read.exists, none.log.opened.length], [false, 0], 'not opened at all');
   const listed = fakeIdb({ listed: [{ name: 'workout-optimizer-nutrition', version: 1 }], stores: { entries: [entry('2026-12-01', 100)] } });
-  assert.equal((await H.readFoodLog({ idb: listed.idb })).entries.length, 1, 'listed: read');
+  assert.equal((await S.readHistoryLog({ idb: listed.idb })).entries.length, 1, 'listed: read');
   const failing = fakeIdb({ exists: false, listed: new Error('no list') });
-  assert.equal((await H.readFoodLog({ idb: failing.idb })).exists, false);
+  assert.equal((await S.readHistoryLog({ idb: failing.idb })).exists, false);
   assert.deepEqual([failing.log.opened.length, failing.log.aborted], [1, true], 'the list fails: the cancelled opening is the fallback');
 });
 atest('a read that never answers gives up with an error', async () => {
   const idb = { open: () => ({}) };
-  await assert.rejects(H.readFoodLog({ idb, timeoutMs: 20 }), error => error.name === 'Timeout');
+  await assert.rejects(S.readHistoryLog({ idb, timeoutMs: 20 }), error => error.name === 'Timeout');
 });
 
 // ---------- speed ----------
@@ -466,14 +483,18 @@ test('a year of logging (about 5,000 entries) is worked out quickly', () => {
 // ---------- read-only and offline ----------
 test('History never writes the food log, and loads its files offline', () => {
   const source = fs.readFileSync(process.env.NH_MODULE || path.join(root, 'nutrition-history.js'), 'utf8');
-  assert.ok(!/readwrite|\.put\(|\.add\(|\.delete\(|\.clear\(|deleteDatabase/.test(source), 'nutrition-history.js has no write');
+  assert.ok(!/indexedDB|readwrite|\.put\(|\.add\(|\.delete\(|\.clear\(|deleteDatabase/.test(source), 'nutrition-history.js touches no storage');
+  const reader = Sraw.readHistoryLog.toString();
+  assert.ok(/'readonly'/.test(reader) && !/readwrite|\.put\(|\.add\(|\.delete\(|\.clear\(|deleteDatabase|createObjectStore|\bopen\(\)|\brun\(/.test(reader), 'readHistoryLog: one read-only transaction of its own, no write, never open() or run()');
+  assert.ok(/idb\.open\(name\)/.test(reader), 'opened with no version');
   const page = fs.readFileSync(path.join(root, 'history-page.js'), 'utf8');
-  assert.ok(!/nutritionStorage|saveBodyweight|removeBodyweight|localStorage\.setItem/.test(page), 'history-page.js writes nothing');
+  assert.deepEqual([...new Set(page.match(/nutritionStorage\??\.\w+/g).map(call => call.replace('?', '')))], ['nutritionStorage.readHistoryLog'], 'history-page.js calls only the read');
+  assert.ok(!/saveBodyweight|removeBodyweight|localStorage\.setItem/.test(page), 'history-page.js writes nothing');
   const html = fs.readFileSync(path.join(root, 'history.html'), 'utf8');
-  const order = ['chart.js', 'nutrition-data.js', 'nutrition-history.js', 'history-page.js'].map(file => html.indexOf(`src="${file}"`));
+  const order = ['chart.js', 'nutrition-data.js', 'nutrition-storage.js', 'nutrition-history.js', 'history-page.js'].map(file => html.indexOf(`src="${file}"`));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), 'scripts in order: ' + order);
   const shell = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
-  for (const file of ['nutrition-history.js', 'nutrition-data.js', 'chart.js']) assert.ok(shell.includes(`'${file}'`), file + ' is saved for offline');
+  for (const file of ['nutrition-history.js', 'nutrition-data.js', 'nutrition-storage.js', 'chart.js']) assert.ok(shell.includes(`'${file}'`), file + ' is saved for offline');
 });
 
 // ---------- run ----------

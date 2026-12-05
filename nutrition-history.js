@@ -11,11 +11,8 @@
   // Every judgment number is here, so a different answer is one edit.
   const settings = {
     withinShare: 0.10,         // a day is within target when its calories are within 10 % of that day's calorie target (NH7)
-    mlPerFlOz: 29.5735,        // water in fluid ounces when the app's unit is lb (the lead's contract)
     caloriesFrame: 'quarter',  // Calories open on 3 months of weekly averages (NH4)
     macrosFrame: 'weeks8',     // Macros open on 8 weekly averages (the owner's brief)
-    timeoutMs: 10000,          // the food log read gives up after this and says so (NH13)
-    waterSite: 'water',
   };
   // The time frames: each bar is a day, a Monday-to-Sunday week or a calendar month (NH3).
   const frames = [
@@ -221,24 +218,20 @@
   }
 
   // ---------- water (the lead's contract, 2026-12-04) ----------
-  // { id: 'YYYY-MM-DD:water', day, site: 'water', unit: 'ml', value: the day's total in ml, above 0, v: 1 }, one a day.
-  // Checked here by its own shape, since checkMeasurement does not take water yet (NH12).
-  function checkWater(m) {
-    return Boolean(m) && typeof m === 'object' && !Array.isArray(m) && m.v === 1 && D.isDay(m.day) && m.site === settings.waterSite &&
-      m.unit === 'ml' && m.id === `${m.day}:${settings.waterSite}` && typeof m.value === 'number' && Number.isFinite(m.value) && m.value > 0;
-  }
-  // The average a day over the days in the window with water logged (a day with none is skipped, like food). In ounces
-  // to 0.1 with lb ("oz", as the day screen), whole millilitres with kg. Gives { days, averageMl, amount, unit, text } or
-  // { days: 0 }.
+  // { id: 'YYYY-MM-DD:water', day, site: 'water', unit: 'ml', value: the day's total in ml, v: 1 }, one a day. Checked by
+  // the shared nutritionData.checkMeasurement, as the Nutrition tab's day screen checks it (NH12, changed at merge).
+  const checkWater = m => Boolean(m) && m.site === D.waterSite && D.checkMeasurement(m);
+  // The average a day over the days in the window with water logged (a day with none is skipped, like food), in the day
+  // screen's words (nutritionData.waterUnit and waterNumber): ounces to 0.1 with lb, whole millilitres with kg. Gives
+  // { days, averageMl, amount, unit, text } or { days: 0 }.
   function waterStats(records, window, unit) {
     const byDay = new Map();
     for (const record of records) if (checkWater(record) && record.day >= window.from && record.day <= window.to) byDay.set(record.day, record.value);
     if (!byDay.size) return { days: 0 };
     const averageMl = [...byDay.values()].reduce((sum, ml) => sum + ml, 0) / byDay.size;
-    const inOunces = unit === 'lb';
-    const amount = inOunces ? D.round1(averageMl / settings.mlPerFlOz) : D.round0(averageMl);
-    const label = inOunces ? 'oz' : 'ml';
-    return { days: byDay.size, averageMl, amount, unit: label, text: `${inOunces ? D.fmtGrams(amount) : D.fmtInt(amount)} ${label} a day` };
+    const shownIn = D.waterUnit(unit);
+    const amount = shownIn === 'oz' ? D.round1(D.waterIn(averageMl, 'oz')) : D.round0(averageMl);
+    return { days: byDay.size, averageMl, amount, unit: shownIn, text: `${D.waterText(averageMl, shownIn)} a day` };
   }
 
   // A weight change as shown: the start and end in your unit to 0.1, and the change worked from those two shown numbers,
@@ -311,80 +304,10 @@
     return `${D.fmtInt(Math.abs(diff))} ${unit} ${diff < 0 ? 'under' : 'over'}${limit ? ' your limit' : ''}`;
   }
 
-  // ---------- the read (read-only, NH11) ----------
-  // nutrition-storage.js has no reader for every entry, so History opens the food log itself, read-only: no version, so
-  // it never upgrades it; a database that does not exist yet is not created (the upgrade is cancelled) and reads as an
-  // empty log; one transaction reads entries, targets and measurements; the connection closes after the read and at once
-  // when another tab needs a new version. Entries are checked with nutritionData.checkEntry, water with checkWater; bad
-  // ones are left out and counted. Gives { exists, entries, targets, water, skipped: { entries, water } }.
-  const dbName = 'workout-optimizer-nutrition';
-  // Where the browser can list its databases (indexedDB.databases), a food log that is not listed is never opened at all;
-  // the cancelled opening stays as the fallback where it cannot (review, optional 2).
-  async function readFoodLog({ idb = root.indexedDB, timeoutMs = settings.timeoutMs } = {}) {
-    const empty = { exists: false, entries: [], targets: [], water: [], skipped: { entries: 0, water: 0 } };
-    if (idb && typeof idb.databases === 'function') {
-      let listed = null;
-      try { listed = await idb.databases(); } catch { /* fall back to opening */ }
-      if (Array.isArray(listed) && !listed.some(entry => entry && entry.name === dbName)) return empty;
-    }
-    return openAndRead({ idb, timeoutMs, empty });
-  }
-  function openAndRead({ idb, timeoutMs, empty }) {
-    return new Promise((resolve, reject) => {
-      const fail = (name, message) => { const error = new Error(message); error.name = name; return error; };
-      if (!idb) { reject(fail('Unavailable', 'This browser has no IndexedDB.')); return; }
-      let settled = false;
-      let fresh = false;
-      const timer = setTimeout(() => finish(reject, fail('Timeout', 'The food log took too long to open.')), timeoutMs);
-      function finish(done, value) {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        done(value);
-      }
-      let request;
-      try { request = idb.open(dbName); } catch (error) { finish(reject, error); return; }
-      request.onupgradeneeded = () => {
-        // Only a database that does not exist yet asks for an upgrade here: cancel it, so History creates nothing.
-        fresh = true;
-        try { request.transaction.abort(); } catch { /* already gone */ }
-      };
-      request.onerror = event => {
-        if (fresh) { event?.preventDefault?.(); finish(resolve, empty); return; }
-        finish(reject, request.error || fail('Error', 'The food log could not be opened.'));
-      };
-      request.onsuccess = () => {
-        const db = request.result;
-        db.onversionchange = () => db.close();
-        const close = () => { try { db.close(); } catch { /* already closed */ } };
-        if (settled) { close(); return; }
-        const stores = ['entries', 'targets', 'measurements'];
-        if (!stores.every(store => db.objectStoreNames.contains(store))) { close(); finish(resolve, empty); return; }
-        let tx;
-        try { tx = db.transaction(stores, 'readonly'); } catch (error) { close(); finish(reject, error); return; }
-        const got = {};
-        for (const store of stores) {
-          const read = tx.objectStore(store).getAll();
-          read.onsuccess = () => { got[store] = read.result; };
-        }
-        tx.oncomplete = () => {
-          close();
-          const rawEntries = Array.isArray(got.entries) ? got.entries : [];
-          const entries = rawEntries.map(D.upgrade).filter(D.checkEntry);
-          const rawWater = (Array.isArray(got.measurements) ? got.measurements : []).filter(m => m && m.site === settings.waterSite);
-          const water = rawWater.filter(checkWater);
-          finish(resolve, { exists: true, entries, targets: Array.isArray(got.targets) ? got.targets : [], water,
-            skipped: { entries: rawEntries.length - entries.length, water: rawWater.length - water.length } });
-        };
-        tx.onabort = tx.onerror = () => { close(); finish(reject, tx.error || fail('Error', 'The food log could not be read.')); };
-      };
-    });
-  }
-
   const api = {
     settings, frames, weekStart, monthOf, addMonths, monthEnd, longDay, short,
     frameWindow, dailyTotals, inWindow, upTo, earliestDay, averageOf, bucketValues, chartBars, emptyText, loggedCount, streak, againstTarget, withinTarget, extremes,
-    checkWater, waterStats, weightChange, weightAlong, targetPicker, statistics, diffText, readFoodLog,
+    checkWater, waterStats, weightChange, weightAlong, targetPicker, statistics, diffText,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionHistory = api;

@@ -17,6 +17,7 @@
   <script src="chart.js" defer></script>
   <script src="records.js" defer></script>
   <script src="weekly-sets.js" defer></script>
+  <script src="calendar-strip.js" defer></script>
   <script src="home.js" defer></script>
   <script src="home-data.js" defer></script>
   <script src="nutrition-data.js" defer></script>
@@ -58,12 +59,12 @@
       </div>
       <p class="home-empty" data-storage-error role="status" hidden>Saved workouts could not be read from this browser.</p>
 
-      <!-- Food today (home-nutrition.js, 2026-12-03). A fixed structure: numbers start as dashes and every row,
+      <!-- Nutrition today (home-nutrition.js, 2026-12-03; named Food today until 2026-12-04). A fixed structure: numbers start as dashes and every row,
            bars included, is always there, so nothing below moves when the numbers land. The row under the calories
            holds either "left / over" (with targets) or the card's note, never both. -->
       <section class="home-food" aria-labelledby="food-title" data-food hidden>
         <a class="home-food-head" href="nutrition.html">
-          <h2 id="food-title">Food today</h2>
+          <h2 id="food-title">Nutrition today</h2>
           <span class="home-food-go" aria-hidden="true">›</span>
         </a>
         <div class="home-food-kcal" data-food-kcal>
@@ -89,6 +90,24 @@
           </div>
         </div>
         <a class="button button-primary home-food-add" href="nutrition.html?add=1" data-food-add>Add food</a>
+        <!-- Water and steps (2026-12-04): always there, dashes until read, so the card keeps one height. -->
+        <div class="home-food-extras">
+          <div class="home-food-extra" data-food-extra="water">
+            <a class="home-food-extra-main" href="nutrition.html?water=1" aria-label="Water, not read yet" data-food-extra-label>
+              <span class="goal-ring goal-ring-water" aria-hidden="true" data-food-ring><span class="goal-ring-text" data-food-ring-text>–</span></span>
+              <span class="home-food-extra-words" aria-hidden="true"><span class="home-food-extra-name">Water <span class="home-food-go">›</span></span><span class="home-food-extra-nums" data-food-extra-nums>–</span></span>
+            </a>
+            <button class="button home-food-extra-go" type="button" data-food-water-quick disabled>+500 ml</button>
+          </div>
+          <div class="home-food-extra" data-food-extra="steps">
+            <div class="home-food-extra-main" role="img" aria-label="Steps, not read yet" data-food-extra-label>
+              <span class="goal-ring goal-ring-steps" aria-hidden="true" data-food-ring><span class="goal-ring-text" data-food-ring-text>–</span></span>
+              <span class="home-food-extra-words" aria-hidden="true"><span class="home-food-extra-name">Steps</span><span class="home-food-extra-nums" data-food-extra-nums>–</span></span>
+            </div>
+            <a class="button home-food-extra-go" href="nutrition.html?steps=1" data-food-steps-go>Enter steps</a>
+          </div>
+          <p class="home-food-status" role="status" data-food-extra-status></p>
+        </div>
       </section>
 
       <div class="workout-grid">
