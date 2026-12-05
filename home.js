@@ -387,47 +387,33 @@
     return model;
   }
 
+  // The strip's buttons, scrolling and keys are calendar-strip.js, shared with the Nutrition day screen (2026-12-04);
+  // what each day says and which days get a dot are worked out here, as before.
   function renderCalendar(model, recenter) {
     const now = parseDate(model.today);
-    const days = Math.round((parseDate(model.last) - parseDate(model.first)) / 86400000) + 1;
-    const strip = $('[data-calendar-days]');
-    const scrollLeft = strip.scrollLeft;
-    const focusedDate = strip.contains(document.activeElement) ? document.activeElement.dataset.date : null;
+    const count = Math.round((parseDate(model.last) - parseDate(model.first)) / 86400000) + 1;
     $('[data-calendar-month]').textContent = `Today · ${fmt(now, { weekday: 'short', month: 'short', day: 'numeric' })}`;
     $('[data-calendar]').setAttribute('aria-label', `${fmt(now, { month: 'long', year: 'numeric' })}. Pick a day to see its workout.`);
-    strip.replaceChildren(...Array.from({ length: days }, (unused, i) => {
+    const days = Array.from({ length: count }, (unused, i) => {
       const day = new Date(now.getFullYear(), now.getMonth(), i + 1);
       const date = iso(day);
       const nextMonth = day.getMonth() !== now.getMonth();
       const entry = model.month.get(date);
       const logged = model.byDate.has(date);
       const status = entry && entry.status !== 'open' && !(entry.status === 'rest' && logged) ? STATUS[entry.status] : logged ? 'Logged' : '';
-      const label = [longDate(date), date === model.today ? 'today' : null, entry?.name, status].filter(Boolean).join(', ');
       // A teal dot marks a planned or logged workout. The exact status is in the button's label.
-      const hasWorkout = logged || ['done', 'due', 'planned', 'missed'].includes(entry?.status);
-      const button = el('button', { class: nextMonth ? 'home-calendar-day home-calendar-day--next' : 'home-calendar-day', type: 'button', 'aria-pressed': String(date === view.selected), 'aria-label': label, 'aria-controls': 'workout-day', 'data-date': date },
-        el('span', { class: 'home-calendar-weekday', 'aria-hidden': 'true' }, fmt(day, nextMonth && day.getDate() === 1 ? { month: 'short' } : { weekday: 'short' })),
-        el('span', { class: 'home-calendar-number', 'aria-hidden': 'true' }, String(day.getDate())),
-        hasWorkout ? el('span', { class: 'home-calendar-dot', 'aria-hidden': 'true' }) : null);
-      if (date === model.today) button.setAttribute('aria-current', 'date');
-      button.tabIndex = date === view.selected ? 0 : -1;
-      button.addEventListener('click', () => selectDate(date));
-      return button;
-    }));
-    if (recenter) {
-      const picked = strip.querySelector('[aria-pressed="true"]');
-      if (picked) strip.scrollLeft = picked.offsetLeft - strip.offsetLeft - (strip.clientWidth - picked.offsetWidth) / 2;
-    } else strip.scrollLeft = scrollLeft;
-    if (focusedDate === view.selected) strip.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
+      return { date, next: nextMonth, weekday: fmt(day, nextMonth && day.getDate() === 1 ? { month: 'short' } : { weekday: 'short' }), number: String(day.getDate()),
+        label: [longDate(date), date === model.today ? 'today' : null, entry?.name, status].filter(Boolean).join(', '),
+        dot: logged || ['done', 'due', 'planned', 'missed'].includes(entry?.status) };
+    });
+    window.calendarStrip.render($('[data-calendar-days]'), { days, selected: view.selected, today: model.today, controls: 'workout-day', recenter, onPick: date => selectDate(date) });
   }
 
   function selectDate(date, recenter = false) {
     view.selected = date;
     renderCalendar(view.model, recenter);
     renderPanel(view.model);
-    const selected = $(`[data-calendar-days] [data-date="${date}"]`);
-    selected?.focus({ preventScroll: true });
-    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    window.calendarStrip.show($('[data-calendar-days]'), date);
   }
 
   // What the rules ask for next time, in a line. null when they can't say.
@@ -672,15 +658,9 @@
   async function init() {
     $('[data-preview-banner]').hidden = !preview;
     setUpStats();
-    $('[data-calendar-days]').addEventListener('keydown', event => {
-      const current = event.target.closest('[data-date]');
-      if (!current) return;
-      const { first, last } = view.model;
-      const dates = { Home: first, End: last, ArrowLeft: current.previousElementSibling?.dataset.date, ArrowRight: current.nextElementSibling?.dataset.date };
-      if (!Object.hasOwn(dates, event.key)) return;
-      event.preventDefault();
-      if (dates[event.key]) selectDate(dates[event.key]);
-    });
+    const strip = $('[data-calendar-days]');
+    window.calendarStrip.keys(strip, { range: () => view.model, onPick: date => selectDate(date) });
+    window.calendarStrip.drag(strip);
     renderDashboard();
     await loadLibrary();
     renderDashboard();

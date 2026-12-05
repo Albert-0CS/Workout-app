@@ -121,6 +121,9 @@ section[id] { scroll-margin-top: 18px; }
 /* Five tabs beside the brand overflow the header row below 900 px, so the header layout drops their icons there. */
 @media (min-width: 701px) and (max-width: 899px) {
   .app-tab .app-icon { display: none; }
+  /* "Nutrition" (2026-12-04) is wider than "Food": a narrower tab keeps the header on one row at 701 px with a desktop
+     scrollbar showing (review 2026-12-04, optional 8). */
+  .app-tab { padding-inline: var(--space-2); }
 }
 
 @media (max-width: 700px) {
@@ -417,3 +420,52 @@ h2 { font-size: 1.125rem; font-weight: 500; line-height: 1.2; }
   .button, .exercise-tags :is(a, button) { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease); }
   .button-primary { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 140ms var(--ease); }
 }
+
+/* The calendar strip (calendar-strip.js), shared by Home and the Nutrition day screen (moved here from home.css on
+   2026-12-04; the class names are Home's, kept so nothing about Home's strip changed). No scrollbar: you scroll by
+   swiping or dragging the days themselves, or with the wheel (the owner's direction, 2026-12-04, D81). */
+.home-calendar-heading { margin-bottom: var(--space-2); color: var(--text); font-size: var(--font-label); font-weight: 600; }
+.home-calendar-days { display: flex; padding-block: 2px var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; }
+.home-calendar-days::-webkit-scrollbar { display: none; }
+.home-calendar-days.is-dragging { cursor: grabbing; user-select: none; }
+.home-calendar-day {
+  display: grid;
+  flex: 0 0 clamp(44px, calc(100% / 7), 84px);
+  grid-template-rows: auto 32px 6px;
+  justify-items: center;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.home-calendar-days.is-dragging .home-calendar-day { cursor: grabbing; }
+.home-calendar-day:focus-visible { outline-offset: 0; }
+/* Home: the first days of next month, shown only while they are within the 7 days that carry targets. */
+.home-calendar-day--next .home-calendar-number { color: var(--text-soft); }
+/* Nutrition: days after the last day you can open, shown so the month reads whole, never picked. */
+.home-calendar-day--off { cursor: default; }
+.home-calendar-day--off .home-calendar-number { color: var(--muted); font-weight: 400; }
+.home-calendar-day--off:hover .home-calendar-number { background: transparent; }
+.home-calendar-weekday { color: var(--muted); font-size: .75rem; }
+.home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); }
+.home-calendar-day[aria-current="date"] .home-calendar-number { color: var(--primary); }
+.home-calendar-day[aria-pressed="true"] .home-calendar-number { background: var(--primary); color: var(--on-primary); }
+.home-calendar-dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); }
+/* Goal circles for water and steps (2026-12-04), on the Nutrition day screen and Home's Nutrition today card. The
+   ring fills to the share of the goal (--fill, 0 to 100) and the percent is written inside, so it never relies on
+   colour alone; the words for a screen reader are on the element around it. */
+:root { --water: #38bdf8; --steps: var(--green); }
+.goal-ring { position: relative; display: grid; flex: none; width: var(--ring-size, 52px); height: var(--ring-size, 52px); place-items: center; border-radius: 50%;
+  background: conic-gradient(var(--ring-color, var(--primary)) calc(var(--fill, 0) * 1%), var(--surface-raised) 0); }
+.goal-ring::before { content: ''; position: absolute; inset: var(--ring-width, 6px); border-radius: 50%; background: var(--ring-hole, var(--surface)); }
+.goal-ring-text { position: relative; color: var(--text); font-size: .6875rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.goal-ring-text.is-long { font-size: .5rem; letter-spacing: -.03em; }   /* "999%+" stays inside a 40 px ring */
+.goal-ring-water { --ring-color: var(--water); }
+.goal-ring-steps { --ring-color: var(--steps); }

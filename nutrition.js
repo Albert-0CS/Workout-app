@@ -1,4 +1,4 @@
-// The Food tab: the day screen, the add sheet, the amount step, quick add, My foods, saved meals, Copy yesterday,
+// The Nutrition tab (named Food until 2026-12-04): the day screen, the add sheet, the amount step, quick add, My foods, saved meals, Copy yesterday,
 // and (2c) calorie and macro targets: the setup, the result, typing your own, About your targets, the training-day
 // chip and the 2 kg prompt.
 // Spec: "Nutrition - Day Log", "Nutrition - Food Entry" and "Nutrition - Targets" in the vault one level up.
@@ -38,8 +38,11 @@
   // profile: your setup answers (settings.profile).
   // bodyFats: your body-fat readings (2d), for the re-check card and the setup's body-fat field.
   // view: 'day' or 'progress' (D27: Progress is the Food tab's second view; ?view=progress opens on it).
+  // dots: the days of the strip's month with food logged; extras: the shown day's water and steps records;
+  // waterGoal, stepGoal: the settings (null: the defaults). (2026-12-04)
   const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null, todayTarget: null, profile: null,
-    bodyFats: [], view: new URLSearchParams(location.search).get('view') === 'progress' ? 'progress' : 'day' };
+    bodyFats: [], dots: [], extras: { water: null, steps: null }, waterGoal: null, stepGoal: null,
+    view: new URLSearchParams(location.search).get('view') === 'progress' ? 'progress' : 'day' };
   const day = $('[data-day]');
   const views = $('[data-views]');
   const progressBox = $('[data-progress]');
@@ -110,17 +113,21 @@
   // ---------- loading a day ----------
   // Home's Add food links to nutrition.html?add=1: the add sheet opens once, after the first day has loaded.
   let askedToAdd = new URLSearchParams(location.search).get('add') === '1';
+  let askedFor = ['water', 'steps'].find(key => new URLSearchParams(location.search).get(key) === '1') ?? null;
   let loadCount = 0;
   async function load() {
     const ticket = ++loadCount;
     const shown = state.shown;
     renderDate();
     try {
-      const [entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
+      // The strip runs from its lead-in (in a month's first week) to the month's end, so its food days are read for all of it.
+      const month = D.stripRange(shown, shown);
+      const [entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats, dots, extras, waterGoal, stepGoal] = await Promise.all([S.entriesForDay(shown), S.latestEntryDay(), S.targetFor(shown), S.allFoods(),
         S.allMeals(), S.entriesForDay(D.addDays(shown, -1), { count: false }), S.targetFor(state.today, { count: false }), S.readSetting('profile'),
-        S.targetsOffOn(state.today), S.readSetting('recheckNotNow'), S.bodyFatReadings()]);
+        S.targetsOffOn(state.today), S.readSetting('recheckNotNow'), S.bodyFatReadings(), S.entryDaysBetween(month.from, month.monthEnd), S.dayExtras(shown),
+        S.readSetting('waterGoal'), S.readSetting('stepGoal')]);
       if (ticket !== loadCount) return;
-      Object.assign(state, { entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats, loaded: shown });
+      Object.assign(state, { entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats, dots, extras, waterGoal, stepGoal, loaded: shown });
       render();
       // Records that failed their check are left out (D31); say so quietly rather than lose them silently.
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
@@ -132,11 +139,18 @@
         // so a reload or a return through Back does not open the sheet again.
         openAdd();
         history.replaceState(null, '', 'nutrition.html');
+      } else if (askedFor) {
+        // Home's water and steps links (2026-12-04): ?water=1 or ?steps=1 opens that sheet once, on today.
+        const open = askedFor;
+        askedFor = null;
+        history.replaceState(null, '', 'nutrition.html');
+        // Done then leaves focus on the card's own button, never the page (review 2026-12-04, optional 5).
+        if (state.view === 'day' && state.shown === state.today) { extraOpener = open === 'water' ? 'data-water-edit' : 'data-steps-edit'; begin(); if (open === 'water') showWater(); else showSteps(); }
       }
     } catch (error) {
       if (ticket !== loadCount) return;
       console.warn('Food log could not be read.', error);
-      showMessage('Your food log could not be read in this browser. Reload the page to try again. Your workouts are not affected.');
+      showMessage('Your nutrition log could not be read in this browser. Reload the page to try again. Your workouts are not affected.');
     }
   }
 
@@ -158,7 +172,15 @@
     if (!progressBox.hidden) window.foodProgress?.open();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkToday(); });
-  window.addEventListener('pageshow', checkToday);
+  // Back to this page from the back/forward cache (from Home, where water or a weigh-in may have been added): read the
+  // day, or Progress, again (M1, review 2026-12-04).
+  window.addEventListener('pageshow', event => {
+    const before = state.today;
+    checkToday();
+    if (!event.persisted || state.today !== before) return;
+    if (!day.hidden) load();
+    if (!progressBox.hidden) window.foodProgress?.open();
+  });
   window.addEventListener('focus', checkToday);
   setInterval(checkToday, 30000);
 
@@ -172,6 +194,53 @@
     put($('[data-under-date]'), shown !== today
       ? h('button', { class: 'button button-link', type: 'button', text: 'Back to today', 'data-back-today': true, onclick: () => goTo(state.today) })
       : null);
+    renderStrip();
+  }
+
+  // ---------- the calendar strip (2026-12-04, D80, D81) ----------
+  // Home's strip (calendar-strip.js), for the month of the day shown, up to the last day you can open. A dot marks a day
+  // with food logged (entries only; never water, steps or weigh-ins). A tap moves the day log to that day.
+  const strip = $('[data-strip-days]');
+  let stripMonth = null;
+  const longDay = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
+  const stripRangeNow = () => D.stripRange(state.shown, lastDay());
+  function renderStrip() {
+    if (!strip || !window.calendarStrip) return;
+    const { first, from, last, monthEnd } = stripRangeNow();
+    const dots = new Set(state.dots);
+    const days = [];
+    for (let date = from; date <= monthEnd; date = D.addDays(date, 1)) {
+      const [y, m, d] = date.split('-').map(Number);
+      const when = new Date(y, m - 1, d);
+      const off = date > last;
+      // The lead-in from the month before is drawn as Home draws the next month's first days; the month's 1st then
+      // shows its month's name in place of the weekday.
+      const before = date < first;
+      days.push({ date, next: before, weekday: from < first && date === first ? when.toLocaleDateString('en-US', { month: 'short' }) : when.toLocaleDateString('en-US', { weekday: 'short' }),
+        number: String(d), dot: !off && dots.has(date), off,
+        label: [longDay(date), date === state.today ? 'today' : null, off ? 'not yet' : dots.has(date) ? 'food logged' : null].filter(Boolean).join(', ') });
+    }
+    const month = first.slice(0, 7);
+    const [y, m] = month.split('-').map(Number);
+    const monthName = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    $('[data-strip-month]').textContent = monthName;
+    $('[data-strip]').setAttribute('aria-label', `${monthName}. Pick a day to see its food.`);
+    // A new month (or the first drawing) brings the day shown to the middle; otherwise the strip stays where it was
+    // scrolled, moving only as far as needed to keep the day shown in sight (never the page).
+    const laidOut = strip.clientWidth > 0;
+    const recenter = laidOut && stripMonth !== month;
+    if (laidOut) stripMonth = month;
+    window.calendarStrip.render(strip, { days, selected: state.shown, today: state.today, controls: 'food-day', recenter, keepInView: true, onPick: pickDay });
+  }
+  function pickDay(date) {
+    goTo(date);
+    window.calendarStrip.show(strip, state.shown);
+  }
+  if (strip && window.calendarStrip) {
+    // The arrows cross a month's edge as Previous and Next do (optional 9); Home and End stay within the strip.
+    window.calendarStrip.keys(strip, { range: () => { const r = stripRangeNow(); return { first: r.from, last: r.last }; }, onPick: pickDay,
+      beyond: (date, step) => D.addDays(date, step) });
+    window.calendarStrip.drag(strip);
   }
 
   function bar(progress, extra = '') {
@@ -297,6 +366,237 @@
         h('button', { class: 'button button-link', type: 'button', text: 'Not now', 'data-recheck-later': true, onclick: notNow }))));
   }
 
+  // ---------- water, steps and the last weigh-in (2026-12-04, D79 to D92) ----------
+  // Standalone: none of them counts toward calories, macros or the diet style. Water and steps are one record a day in
+  // the measurements store (the day's total), with no tombstones (D9), so clearing a day is honest about a backup.
+  // A goal circle: filled to the share of the goal, with the percent inside, so it never relies on colour alone.
+  // Its words are on the element that holds it (role img), so a screen reader hears "Water 1,200 of 1,893 ml, 63 %".
+  function ring(progress, kind) {
+    const node = h('span', { class: `goal-ring goal-ring-${kind}${progress.done ? ' is-done' : ''}`, 'aria-hidden': 'true' },
+      h('span', { class: `goal-ring-text${D.ringText(progress.percent).length > 4 ? ' is-long' : ''}`, text: D.ringText(progress.percent) }));
+    node.style.setProperty('--fill', String(progress.fill));
+    return node;
+  }
+  const whenText = day => (day === state.today ? 'today' : `on ${D.dayDate(day, state.today)}`);
+  const clearNote = 'A backup made before you clear a day still has it, and restoring that backup brings it back.';
+
+  // Focus is kept where it was when the cards are drawn again (after a save), and comes back to the button that opened
+  // a sheet when the sheet closes with focus nowhere, so it never falls to the page itself.
+  const extraKeys = ['data-water-quick', 'data-water-edit', 'data-steps-edit', 'data-last-weight'];
+  let extraOpener = null;
+  const focusExtra = key => document.querySelector(`[${key}]`)?.focus({ preventScroll: true });
+  sheet.addEventListener('close', () => {
+    const key = extraOpener;
+    extraOpener = null;
+    if (key) setTimeout(() => { if (!sheet.open && (document.activeElement === document.body || !document.activeElement)) focusExtra(key); }, 0);
+  });
+  function renderExtras() {
+    const box = $('[data-extras]');
+    if (!box) return;
+    const had = extraKeys.find(key => document.activeElement?.hasAttribute?.(key) && box.contains(document.activeElement)) ?? null;
+    const unit = unitNow();
+    const water = D.waterSummary(state.extras.water, state.waterGoal, unit);
+    const steps = D.stepsSummary(state.extras.steps, state.stepGoal);
+    const quick = D.waterQuick(unit);
+    const weight = D.lastWeighIn(weighIns(), state.shown, unit);
+    const words = (name, text, rest) => h('span', { class: 'extra-words', 'aria-hidden': 'true' },
+      h('span', { class: 'extra-name', text: name }), h('span', { class: 'extra-nums' }, h('span', { text }), h('small', { text: rest })));
+    const weightLabel = weight ? `Last weigh-in: ${weight.text} on ${D.dayDate(weight.day, state.today)}. Open Progress` : 'Last weigh-in: no weigh-in yet. Open Progress';
+    put(box,
+      h('div', { class: 'extra-cards' },
+        h('div', { class: 'extra', 'data-extra': 'water' },
+          h('div', { class: 'extra-top', role: 'img', 'aria-label': water.label, 'data-water-total': water.ml }, ring(water, 'water'), words('Water', water.text, ` / ${water.goalText} ${water.unit}`)),
+          h('div', { class: 'extra-actions' },
+            h('button', { class: 'button extra-quick', type: 'button', text: quick.text, 'aria-label': `${quick.text} of water`, 'data-water-quick': true, onclick: quickWater }),
+            h('button', { class: 'button button-link', type: 'button', text: 'Edit', 'aria-label': 'Edit water', 'data-water-edit': true, onclick: () => { extraOpener = 'data-water-edit'; begin(); showWater(); } }))),
+        h('div', { class: 'extra', 'data-extra': 'steps' },
+          h('div', { class: 'extra-top', role: 'img', 'aria-label': steps.label, 'data-steps-total': steps.steps }, ring(steps, 'steps'), words('Steps', steps.text, ` / ${steps.goalText}`)),
+          h('div', { class: 'extra-actions' },
+            h('button', { class: 'button', type: 'button', text: steps.steps ? 'Change steps' : 'Enter steps', 'data-steps-edit': true, onclick: () => { extraOpener = 'data-steps-edit'; begin(); showSteps(); } })))),
+      h('button', { class: 'row extra-weight', type: 'button', 'data-last-weight': weight ? weight.day : '', 'aria-label': weightLabel, onclick: () => showView('progress') },
+        h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: 'Last weigh-in' }),
+          h('span', { class: 'row-sub', text: weight ? D.dayDate(weight.day, state.today) : 'No weigh-in yet' })),
+        h('span', { class: 'row-nums' }, weight ? h('span', { text: weight.text }) : null, h('span', { class: 'extra-go', 'aria-hidden': 'true', text: '›' }))));
+    if (had) focusExtra(had);
+  }
+
+  const putBack = (before, id) => S.changeMeasurements(before ? { put: [before] } : { remove: [id] });
+  // Undo of an add takes off what was added, in one transaction, so water added meanwhile (Home, another window) stays,
+  // and says so when the day changed since (review 2026-12-04, optional 3).
+  const undoAdd = (day, ml, wrote, shownIn) => async () => {
+    const done = await S.undoWater(day, ml, wrote);
+    await load();
+    if (done.error) toast(done.error);
+    else if (done.changed) toast(`Took ${D.waterText(ml, shownIn)} off. Water added or changed since then is kept.`);
+  };
+  // +500 ml (or +16 oz): one tap adds to the day shown, in one transaction, with Undo.
+  const quickWater = () => once(async () => {
+    if (state.loaded !== state.shown) return;
+    const day = state.loaded;
+    const unit = unitNow();
+    const quick = D.waterQuick(unit);
+    let done;
+    try {
+      done = await S.addWater(day, quick.ml, nowIso());
+    } catch (error) {
+      console.warn(error);
+      saveFailed();
+      return;
+    }
+    if (done.error) { toast(done.error); return; }
+    await load();
+    toast(`Added ${quick.text.slice(1)} of water. ${D.waterText(done.record.value, D.waterUnit(unit))} ${whenText(day)}.`, undoAdd(day, quick.ml, done.record, D.waterUnit(unit)));
+  });
+
+  // The water sheet: add an amount, change the day's total (0 clears the day), and the daily goal.
+  // One sheet, three saves: each refuses while another field holds something not saved, so a tap never throws typing
+  // away (review 2026-12-04, optional 1). opened: what the total and goal fields opened with.
+  function showWater(typed = {}, errors = {}, opened = null) {
+    const day = sheetDay;
+    const unit = unitNow();
+    const shownIn = D.waterUnit(unit);
+    const record = day === state.loaded ? state.extras.water : null;
+    const summary = D.waterSummary(record, state.waterGoal, unit);
+    const start = opened ?? { total: summary.ml ? D.waterNumber(summary.ml, shownIn).replace(/,/g, '') : '0', goal: D.waterNumber(summary.goalMl, shownIn).replace(/,/g, '') };
+    const amount = numberInput(typed.amount ?? '', 'decimal', { 'data-water-amount': true });
+    const total = numberInput(typed.total ?? start.total, 'decimal', { 'data-water-total-field': true });
+    const goal = numberInput(typed.goal ?? start.goal, 'decimal', { 'data-water-goal': true });
+    const now = () => ({ amount: amount.value, total: total.value, goal: goal.value });
+    const again = problems => { showWater(now(), problems, start); body.querySelector('[aria-invalid="true"]')?.focus(); };
+    const pending = { amount: () => amount.value.trim() !== '', total: () => total.value.trim() !== start.total, goal: () => goal.value.trim() !== start.goal };
+    const names = { amount: 'Amount to add', total: 'The day\'s total', goal: 'The goal' };
+    // The other fields that hold something not saved, as words for the field being saved, or null.
+    const others = self => {
+      const left = Object.keys(pending).filter(key => key !== self && pending[key]());
+      return left.length ? `${left.map((key, i) => (i ? names[key].replace(/^The /, 'the ') : names[key])).join(' and ')} ${left.length === 1 ? 'is' : 'are'} not saved yet. Save ${left.length === 1 ? 'it' : 'them'} or clear ${left.length === 1 ? 'it' : 'them'} first.` : null;
+    };
+    const add = async () => {
+      if (others('amount')) { again({ amount: others('amount') }); return; }
+      const read = D.readWater(amount.value, shownIn);
+      if (read.error) { again({ amount: read.error }); return; }
+      let done;
+      try {
+        done = await S.addWater(day, read.ml, nowIso());
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      if (done.error) { again({ amount: done.error }); return; }
+      sheet.close();
+      await load();
+      toast(`Added ${D.waterText(read.ml, shownIn)} of water. ${D.waterText(done.record.value, shownIn)} ${whenText(day)}.`, undoAdd(day, read.ml, done.record, shownIn));
+    };
+    const saveTotal = async () => {
+      if (others('total')) { again({ total: others('total') }); return; }
+      // The field still holds what it opened with: nothing is written (the shown number is rounded, so writing it would
+      // change the day; review 2026-12-04, optional 2).
+      if (!pending.total()) { sheet.close(); toast(`The day's total was not changed.`); return; }
+      const read = D.readWater(total.value, shownIn, { zero: true });
+      if (read.error) { again({ total: read.error }); return; }
+      const id = `${day}:${D.waterSite}`;
+      const made = D.makeWater({ day, ml: read.ml, now: nowIso(), before: record });
+      let done;
+      try {
+        // Never over a record that could not be read (optional 4).
+        done = await S.setExtra(id, made);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      if (done.error) { again({ total: done.error }); return; }
+      sheet.close();
+      await load();
+      toast(made ? `Water ${whenText(day)}: ${D.waterText(made.value, shownIn)}.` : `Cleared water ${whenText(day)}.`, async () => { await putBack(done.before, id); await load(); });
+    };
+    const saveGoal = async () => {
+      if (others('goal')) { again({ goal: others('goal') }); return; }
+      const read = D.readWaterGoal(goal.value, shownIn);
+      if (read.error) { again({ goal: read.error }); return; }
+      const previous = state.waterGoal;
+      try {
+        await S.saveSetting('waterGoal', read.goal);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      sheet.close();
+      await load();
+      toast(`Water goal: ${D.waterText(read.goal.ml, shownIn)} a day.`, async () => { await S.saveSetting('waterGoal', previous); await load(); });
+    };
+    const unitWord = shownIn === 'oz' ? 'fl oz' : 'ml';
+    show(top('Water', null),
+      h('p', { class: 'note', 'data-water-sofar': true, text: `${D.waterText(summary.ml, shownIn)} so far ${whenText(day)}, of ${D.waterText(summary.goalMl, shownIn)}. Water does not count toward your calories or macros.` }),
+      field(`Amount to add, in ${unitWord}`, amount, errors.amount),
+      h('div', { class: 'extra-form' },
+        h('h3', { text: 'Change the day\'s total' }),
+        field(`Total ${whenText(day)}, in ${unitWord}`, total, errors.total),
+        h('p', { class: 'note', text: `0 clears the day. ${clearNote}` }),
+        h('button', { class: 'button', type: 'button', text: 'Save total', 'data-action': true, 'data-water-save-total': true, onclick: () => once(saveTotal) })),
+      h('div', { class: 'extra-form' },
+        h('h3', { text: 'Daily goal' }),
+        field(`Goal, in ${unitWord}`, goal, errors.goal),
+        h('p', { class: 'note', text: `Half a US gallon (64 fl oz, about 1,893 ml) unless you change it. It applies to every day.` }),
+        h('button', { class: 'button', type: 'button', text: 'Save goal', 'data-action': true, 'data-water-save-goal': true, onclick: () => once(saveGoal) })),
+      actions(action('Add water', 'data-water-add', add)));
+  }
+
+  // The steps sheet: the day's steps, typed by hand (0 clears the day), and the daily goal.
+  function showSteps(typed = {}, errors = {}) {
+    const day = sheetDay;
+    const record = day === state.loaded ? state.extras.steps : null;
+    const summary = D.stepsSummary(record, state.stepGoal);
+    const count = numberInput(typed.count ?? (summary.steps ? String(summary.steps) : ''), 'numeric', { 'data-steps-field': true });
+    const goal = numberInput(typed.goal ?? String(summary.goal), 'numeric', { 'data-steps-goal': true });
+    const now = () => ({ count: count.value, goal: goal.value });
+    const again = problems => { showSteps(now(), problems); body.querySelector('[aria-invalid="true"]')?.focus(); };
+    const save = async () => {
+      const read = D.readSteps(count.value);
+      if (read.error) { again({ count: read.error }); return; }
+      const made = D.makeSteps({ day, steps: read.steps, now: nowIso(), before: record });
+      const id = `${day}:${D.stepsSite}`;
+      let done;
+      try {
+        // Never over a record that could not be read (optional 4).
+        done = await S.setExtra(id, made);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      if (done.error) { again({ count: done.error }); return; }
+      sheet.close();
+      await load();
+      toast(made ? `Steps ${whenText(day)}: ${fmtInt(made.value)}.` : `Cleared steps ${whenText(day)}.`, async () => { await putBack(done.before, id); await load(); });
+    };
+    const saveGoal = async () => {
+      const read = D.readStepGoal(goal.value);
+      if (read.error) { again({ goal: read.error }); return; }
+      const previous = state.stepGoal;
+      try {
+        await S.saveSetting('stepGoal', read.goal);
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      sheet.close();
+      await load();
+      toast(`Step goal: ${fmtInt(read.goal.steps)} a day.`, async () => { await S.saveSetting('stepGoal', previous); await load(); });
+    };
+    show(top('Steps', null),
+      field(`Steps ${whenText(day)}`, count, errors.count),
+      h('p', { class: 'note', text: `Type the number from your phone or watch. A web app can't read Apple Health, so it can't fill this in for you. 0 clears the day. ${clearNote}` }),
+      h('div', { class: 'extra-form' },
+        h('h3', { text: 'Daily goal' }),
+        field('Goal, in steps', goal, errors.goal),
+        h('p', { class: 'note', text: '7,000 unless you change it. Studies link about 7,000 steps a day to most of the benefit. It applies to every day.' }),
+        h('button', { class: 'button', type: 'button', text: 'Save goal', 'data-action': true, 'data-steps-save-goal': true, onclick: () => once(saveGoal) })),
+      actions(action('Save steps', 'data-steps-save', save)));
+  }
+
   function entryRow(entry) {
     const amount = D.amountText(entry);
     const sub = entry.kind === 'quick' && entry.name === 'Quick add' ? 'Typed numbers' : amount;
@@ -392,6 +692,7 @@
     renderChip();
     renderSummary();
     renderRecheck();
+    renderExtras();
     renderSlots();
   }
 
@@ -1675,7 +1976,7 @@
   let opened = false;
   // A database that never answers (another window holding it, a stuck browser) would leave a blank page.
   const slow = setTimeout(() => {
-    if (!opened) showMessage('Your food log is taking too long to open. Close other windows of this app, then reload.');
+    if (!opened) showMessage('Your nutrition log is taking too long to open. Close other windows of this app, then reload.');
   }, 5000);
   S.open().then(() => {
     opened = true;

@@ -163,8 +163,8 @@
     renderBackup(`Downloaded ${storage.backupName()}: ${count(data.workouts.length, 'workout')}${data.program ? ', your program' : ''}` +
       `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}${foodWords}. Keep it somewhere other than this phone.` +
       (withFood ? '' : food.state === 'reading'
-        ? ' This backup has no food data: it was still being read. Download again in a moment to include it.'
-        : ' This backup has no food data: it could not be read in this browser.'));
+        ? ' This backup has no nutrition data: it was still being read. Download again in a moment to include it.'
+        : ' This backup has no nutrition data: it could not be read in this browser.'));
   }
 
   async function choose(file) {
@@ -190,9 +190,16 @@
   }
 
   // The food part's additions, in words: "412 food entries, 20 foods and 3 meals".
-  const foodParts = done => [done.entries ? entriesWord(done.entries) : null, done.foods ? count(done.foods, 'food') : null,
-    done.meals ? count(done.meals, 'meal') : null, done.targets ? count(done.targets, 'target') : null,
-    done.measurements ? count(done.measurements, 'measurement') : null, done.settings ? 'your food settings' : null].filter(Boolean);
+  // Water and steps (2026-12-04) are measurements; they are named on their own (counts.water, counts.steps), so the
+  // measurement count here is the rest.
+  const daysOf = (n, what) => (n === 1 ? `1 day of ${what}` : `${n} days of ${what}`);
+  const foodParts = done => {
+    const others = (done.measurements ?? 0) - (done.water ?? 0) - (done.steps ?? 0);
+    return [done.entries ? entriesWord(done.entries) : null, done.foods ? count(done.foods, 'food') : null,
+      done.meals ? count(done.meals, 'meal') : null, done.targets ? count(done.targets, 'target') : null,
+      others > 0 ? count(others, 'measurement') : null, done.water ? daysOf(done.water, 'water') : null, done.steps ? daysOf(done.steps, 'steps') : null,
+      done.settings ? 'your nutrition settings' : null].filter(Boolean);
+  };
   const joinWords = parts => parts.join(', ').replace(/, ([^,]*)$/, ' and $1');
   const blockedWords = n => ` ${count(n, 'food record')} you deleted ${n === 1 ? 'was' : 'were'} left out.`;
 
@@ -231,9 +238,9 @@
         done.program ? 'the program' : null, ...(foodDone ? foodParts(foodDone) : [])].filter(Boolean);
       const skipped = done.skipped ? ` ${count(done.skipped, 'workout')} you deleted ${done.skipped === 1 ? 'was' : 'were'} left out.` : '';
       const deletions = done.deletions ? ` ${count(done.deletions, 'deleted workout')} ${done.deletions === 1 ? 'is' : 'are'} now noted here, so an older backup won't bring ${done.deletions === 1 ? 'it' : 'them'} back.` : '';
-      const unread = fileFood?.total ? ` ${count(fileFood.total, 'food record')} in the file could not be read and ${fileFood.total === 1 ? 'was' : 'were'} left out.` : '';
+      const unread = fileFood?.total ? ` ${count(fileFood.total, 'nutrition record')} in the file could not be read and ${fileFood.total === 1 ? 'was' : 'were'} left out.` : '';
       const lead = foodFailed
-        ? `${parts.length ? `Restored ${joinWords(parts)}. ` : ''}Your food data could not be restored; nothing of it was changed. Try Restore again: it only adds what is missing.`
+        ? `${parts.length ? `Restored ${joinWords(parts)}. ` : ''}Your nutrition data could not be restored; nothing of it was changed. Try Restore again: it only adds what is missing.`
         : parts.length ? `Restored ${joinWords(parts)}. Nothing in this browser was deleted.` : 'Nothing new to add. Everything in the file is already here.';
       renderBackup(lead + skipped + deletions + (foodFailed ? '' : (foodDone?.blocked ? blockedWords(foodDone.blocked) : '') + unread));
       changed();
@@ -256,20 +263,19 @@
     if (summary.skipped) lines.push(`${count(summary.skipped, 'workout')} in it ${summary.skipped === 1 ? 'was' : 'were'} deleted, and won't be brought back.`);
     const fileFood = pending.food;
     if (fileFood) {
-      const entries = fileFood.data.entries.length;
-      const has = [entries ? entriesWord(entries) : null, fileFood.data.foods.length ? count(fileFood.data.foods.length, 'food') : null,
-        fileFood.data.meals.length ? count(fileFood.data.meals.length, 'meal') : null,
-        fileFood.data.targets.length ? count(fileFood.data.targets.length, 'target') : null,
-        fileFood.data.measurements.length ? count(fileFood.data.measurements.length, 'measurement') : null,
-        fileFood.data.settings.profile || fileFood.data.settings.goal ? 'your food settings' : null].filter(Boolean);
+      const fileData = fileFood.data;
+      const site = name => fileData.measurements.filter(m => m.site === name).length;
+      const has = foodParts({ entries: fileData.entries.length, foods: fileData.foods.length, meals: fileData.meals.length, targets: fileData.targets.length,
+        measurements: fileData.measurements.length, water: site('water'), steps: site('steps'),
+        settings: ['profile', 'goal', 'waterGoal', 'stepGoal'].some(key => fileData.settings[key]) });
       if (has.length) {
         const fresh = fileFood.adds ? joinWords(foodParts(fileFood.adds)) : null;
-        lines.push(`Food: ${joinWords(has)}` + (fileFood.adds ? (fresh ? ` (new here: ${fresh})` : ' (all already here)') : '') + '.');
+        lines.push(`Nutrition: ${joinWords(has)}` + (fileFood.adds ? (fresh ? ` (new here: ${fresh})` : ' (all already here)') : '') + '.');
       }
-      if (!fileFood.adds) lines.push('The food log in this browser could not be read, so the food part may not restore here.');
+      if (!fileFood.adds) lines.push('The nutrition log in this browser could not be read, so the nutrition part may not restore here.');
       if (fileFood.adds?.blocked) lines.push(`${count(fileFood.adds.blocked, 'food record')} in it ${fileFood.adds.blocked === 1 ? 'was' : 'were'} deleted here, and won't be brought back.`);
-      if (fileFood.total) lines.push(`${count(fileFood.total, 'food record')} in it could not be read and will be left out.`);
-    } else if (pending.backup.nutrition === null) lines.push('It has no food data.');
+      if (fileFood.total) lines.push(`${count(fileFood.total, 'nutrition record')} in it could not be read and will be left out.`);
+    } else if (pending.backup.nutrition === null) lines.push('It has no nutrition data.');
     lines.push('Restoring adds what this browser doesn\'t have yet. Nothing here is deleted.');
     let programChoice = null;
     if (summary.program) {
@@ -325,7 +331,7 @@
     const due = reminderDue();
     const slot = el('div', { 'data-backup-reminder-slot': '' });
     if (due) slot.append(el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason },
-      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've trained or logged food since.`));
+      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've trained or logged on the Nutrition tab since.`));
     return slot;
   }
   // The food part lands after Home is drawn: only the reminder line is drawn again, so focus and typing stay put.
@@ -343,7 +349,7 @@
     const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, 'data-backup-file': '',
       onchange: event => { choose(event.target.files?.[0]); event.target.value = ''; } });
     dataPanel.replaceChildren(
-      el('p', { class: 'home-data-note' }, 'Your workouts and food log are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
+      el('p', { class: 'home-data-note' }, 'Your workouts and nutrition log are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
       ...[keepLine(), reminderLine(), sizeLine()].filter(Boolean),
       el('div', { class: 'home-data-actions' },
         el('button', { class: 'button button-primary', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'),
@@ -365,6 +371,8 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') readFood(); });
   // A click into this window (from another one where food was logged) reads before the click lands.
   window.addEventListener('focus', readFood);
+  // Water added on Home's Nutrition today card (home-nutrition.js, 2026-12-04): the part read before is stale.
+  window.addEventListener('nutrition-data-changed', readFood);
   window.addEventListener('pageshow', event => {
     if (event.persisted) readFood();
     if (!event.persisted || pending) return;

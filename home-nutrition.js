@@ -1,4 +1,4 @@
-// Home's Food today card (2026-12-03, the owner's direction): today's calories, protein, carbs and fat, and an
+// Home's Nutrition today card (2026-12-03, the owner's direction; named Food today until 2026-12-04): today's calories, protein, carbs and fat, and an
 // Add food button that opens the Food tab's add sheet. It reads through nutritionStorage and words the numbers
 // with nutritionData.daySummary, as the Food tab does, then closes the database so Home stays light.
 // The card's markup is in index.html with a fixed structure, so nothing below it moves when the numbers land.
@@ -78,9 +78,111 @@
       setBar(block.querySelector('[data-food-bar]'), null);
     }
     fitAll();
-    setNote('Food log is not available in this browser.');
+    setNote('Nutrition log is not available in this browser.');
     card.dataset.state = 'failed';
   }
+
+  // ---------- water and steps (2026-12-04) ----------
+  // Today's water and steps, each with its goal circle, at the foot of the card. Water has its quick-add button here
+  // (+500 ml, or +16 oz with lb); its row opens the Nutrition day screen's water sheet, and Enter steps the steps sheet.
+  const unitNow = () => { try { return window.workoutStorage?.readUnit() === 'kg' ? 'kg' : 'lb'; } catch { return 'lb'; } };
+  const extra = key => card.querySelector(`[data-food-extra="${key}"]`);
+  const quickButton = card.querySelector('[data-food-water-quick]');
+  const status = card.querySelector('[data-food-extra-status]');
+  let adding = false;   // a quick add is being saved
+  // The button's words follow the unit at once, before the read, so the row never changes width when it lands.
+  function setQuick() {
+    const quick = D?.waterQuick(unitNow());
+    if (!quick) return;
+    quickButton.textContent = quick.text;
+    quickButton.setAttribute('aria-label', `${quick.text} of water`);
+  }
+  function setRing(row, progress) {
+    const ring = row.querySelector('[data-food-ring]');
+    ring.style.setProperty('--fill', String(progress ? progress.fill : 0));
+    const text = ring.querySelector('[data-food-ring-text]');
+    text.textContent = progress ? D.ringText(progress.percent) : '–';
+    text.classList.toggle('is-long', text.textContent.length > 4);
+  }
+  function setNums(row, text, rest) {
+    const nums = row.querySelector('[data-food-extra-nums]');
+    const small = document.createElement('small');
+    small.textContent = rest;
+    nums.replaceChildren(text, rest ? small : '');
+    fit(nums);
+  }
+  function drawExtras(extras, waterGoal, stepGoal) {
+    const unit = unitNow();
+    const water = D.waterSummary(extras.water, waterGoal, unit);
+    const steps = D.stepsSummary(extras.steps, stepGoal);
+    const waterRow = extra('water');
+    const stepsRow = extra('steps');
+    setRing(waterRow, water);
+    // A refused or failed add shows on the numbers line for a few seconds (M3, review 2026-12-04): seen as well as
+    // spoken, in the row's own fixed-height line, so the card never changes height.
+    if (notice && notice.until > Date.now()) {
+      setNums(waterRow, notice.text, '');
+      waterRow.querySelector('[data-food-extra-nums]').classList.add('is-notice');
+    } else {
+      waterRow.querySelector('[data-food-extra-nums]').classList.remove('is-notice');
+      setNums(waterRow, water.text, ` / ${water.goalText} ${water.unit}`);
+    }
+    waterRow.querySelector('[data-food-extra-label]').setAttribute('aria-label', `${water.label}. Add or change water`);
+    setRing(stepsRow, steps);
+    setNums(stepsRow, steps.text, ` / ${steps.goalText}`);
+    stepsRow.querySelector('[data-food-extra-label]').setAttribute('aria-label', steps.label);
+    setQuick();
+    quickButton.disabled = adding;
+  }
+  function failExtras() {
+    for (const [key, name] of [['water', 'Water'], ['steps', 'Steps']]) {
+      const row = extra(key);
+      setRing(row, null);
+      setNums(row, '–', '');
+      row.querySelector('[data-food-extra-label]').setAttribute('aria-label', `${name}, not read yet`);
+    }
+    quickButton.disabled = true;
+  }
+  // A short line for the numbers row, while the full words are spoken.
+  let notice = null;
+  let noticeTimer = 0;
+  function show(text) {
+    notice = { text, until: Date.now() + noticeMs };
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { notice = null; refresh(); }, noticeMs);
+  }
+  const noticeMs = 4000;
+  function say(text) {
+    // Spoken once: cleared first, so the same words twice are said twice.
+    status.textContent = '';
+    setTimeout(() => { status.textContent = text; }, 50);
+  }
+  // +500 ml: added to today in one transaction (nutritionStorage.addWater), then the card reads again. One at a time.
+  quickButton.addEventListener('click', async () => {
+    if (adding || !S) return;
+    adding = true;
+    quickButton.disabled = true;
+    const unit = unitNow();
+    const quick = D.waterQuick(unit);
+    const day = D.dayKey();
+    try {
+      const done = await S.addWater(day, quick.ml, new Date().toISOString());
+      if (done.error) {
+        say(done.error);
+        show(/20,000/.test(done.error) ? `Not added: over ${D.waterUnit(unit) === 'oz' ? '676.2 oz' : '20,000 ml'} today` : 'Not added: today\'s water can\'t be read');
+      }
+      else say(`Added ${quick.text.slice(1)} of water. ${D.waterText(done.record.value, D.waterUnit(unit))} today.`);
+      // The backup's food part (home-data.js) is read again, so a Download straight after has this water in it.
+      window.dispatchEvent(new Event('nutrition-data-changed'));
+    } catch (error) {
+      console.warn('Water could not be saved.', error);
+      say('That could not be saved. Try again.');
+      show('Not saved. Try again.');
+    } finally {
+      adding = false;
+      await refresh();
+    }
+  });
 
   let shownDay = null;
   let reading = 0;
@@ -88,26 +190,34 @@
     const day = D.dayKey();
     const ticket = ++reading;
     shownDay = day;
-    // Both reads are allowed to finish before the connection is closed, so a read that fails alone never leaves
-    // the other one holding a connection opened after the close.
-    const [entries, target] = await Promise.allSettled([S.entriesForDay(day), S.targetFor(day)]);
+    // Every read is allowed to finish before the connection is closed, so a read that fails alone never leaves
+    // another one holding a connection opened after the close.
+    const [entries, target, extras, waterGoal, stepGoal] = await Promise.allSettled([S.entriesForDay(day), S.targetFor(day), S.dayExtras(day),
+      S.readSetting('waterGoal'), S.readSetting('stepGoal')]);
     // Closed after reading, so Home stays eligible for the back/forward cache and never holds up an update.
     if (ticket === reading) S.close();
     if (ticket !== reading) return;
     if (entries.status === 'rejected' || target.status === 'rejected') {
       console.warn('The food log could not be read.', entries.reason ?? target.reason);
       fail();
+      failExtras();
       return;
     }
-    // targetFor checks the record first (2c): a bad one is no target, counted with the skipped entries.
+    // targetFor checks the record first (2c): a bad one is no target, counted with the skipped entries; so is a bad
+    // water or steps record (2026-12-04).
+    const extrasRead = [extras, waterGoal, stepGoal].every(read => read.status === 'fulfilled');
+    if (extrasRead) drawExtras(extras.value, waterGoal.value, stepGoal.value);
+    else { console.warn('Water and steps could not be read.', extras.reason ?? waterGoal.reason ?? stepGoal.reason); failExtras(); }
     const skipped = S.skipped();
-    draw(D.daySummary(entries.value, target.value), skipped.entries + (skipped.targets ?? 0));
+    draw(D.daySummary(entries.value, target.value), skipped.entries + (skipped.targets ?? 0) + (extrasRead ? skipped.extras ?? 0 : 0));
   }
 
   if (!D || !S) {
     fail();
+    failExtras();
     return;
   }
+  setQuick();
   refresh();
   // Back from the Food tab through the back/forward cache, back in the foreground, or a new day.
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });

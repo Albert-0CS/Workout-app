@@ -5,7 +5,7 @@
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Food · Workout Optimizer</title>
+  <title>Nutrition · Workout Optimizer</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="nutrition.css">
   <script src="nutrition-data.js" defer></script>
@@ -14,6 +14,7 @@
        (2c), and read and written by Progress (2d) only through workoutStorage's weigh-in functions. -->
   <script src="program.js" defer></script>
   <script src="workout-storage.js" defer></script>
+  <script src="calendar-strip.js" defer></script>
   <script src="nutrition.js" defer></script>
   <!-- 2d: the Progress view (weight trend, goal, body fat, measurements) and its line chart. -->
   <script src="chart.js" defer></script>
@@ -36,7 +37,7 @@
 
   <main id="main-content" class="shell food" tabindex="-1">
     <div class="food-top">
-      <h1>Food</h1>
+      <h1>Nutrition</h1>
       <button class="button food-menu-button" type="button" aria-label="More" aria-haspopup="dialog" data-open-menu hidden>
         <span aria-hidden="true">⋯</span>
       </button>
@@ -50,7 +51,13 @@
     <p class="food-message" data-message role="status" hidden></p>
     <noscript><p class="food-message">Logging food needs JavaScript.</p></noscript>
 
-    <div data-day hidden>
+    <div id="food-day" data-day hidden>
+      <!-- The calendar strip (calendar-strip.js, shared with Home; 2026-12-04): the month of the day shown, a dot on each
+           day with food logged. -->
+      <section class="food-calendar" aria-label="Pick a day" data-strip>
+        <p class="home-calendar-heading" data-strip-month aria-hidden="true"></p>
+        <div class="home-calendar-days" data-strip-days></div>
+      </section>
       <nav class="date-row" aria-label="Day">
         <button class="button date-step" type="button" data-step="-1" aria-label="Previous day"><span aria-hidden="true">‹</span></button>
         <button class="date-label" type="button" data-pick-date aria-live="polite"><strong data-date-title></strong><span data-date-sub></span></button>
@@ -62,6 +69,8 @@
 
       <section class="summary" aria-label="This day's totals" data-summary></section>
       <div data-recheck></div>
+      <!-- Water, steps and the last weigh-in (2026-12-04). Standalone: none of them counts toward the day's calories. -->
+      <section class="extras" aria-label="Water, steps and weight" data-extras></section>
       <div class="slots" data-slots></div>
       <p class="note skipped-note" data-skipped hidden></p>
     </div>

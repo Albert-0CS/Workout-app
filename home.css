@@ -137,35 +137,9 @@
 .stats-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--text-soft); font-size: var(--font-label); }
 .stats-scope select { max-width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
 
-/* Calendar strip: the current month, at the very top. Added with the program work on 2026-11-27. */
+/* Calendar strip: the current month, at the very top. Added with the program work on 2026-11-27. The strip's days
+   are drawn by calendar-strip.js and styled in styles.css, shared with the Nutrition day screen (2026-12-04). */
 .home-calendar { margin-bottom: var(--space-6); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
-.home-calendar-heading { margin-bottom: var(--space-2); color: var(--text); font-size: var(--font-label); font-weight: 600; }
-.home-calendar-days { display: flex; padding-block: 2px var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) var(--bg); }
-.home-calendar-day {
-  display: grid;
-  flex: 0 0 clamp(44px, calc(100% / 7), 84px);
-  grid-template-rows: auto 32px 6px;
-  justify-items: center;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-soft);
-  font: inherit;
-  line-height: 1.2;
-  cursor: pointer;
-}
-.home-calendar-day:focus-visible { outline-offset: 0; }
-/* The first days of next month, shown only while they are within the 7 days that carry targets. */
-.home-calendar-day--next .home-calendar-number { color: var(--text-soft); }
-.home-calendar-weekday { color: var(--muted); font-size: .75rem; }
-.home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: 600; font-variant-numeric: tabular-nums; }
-.home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); }
-.home-calendar-day[aria-current="date"] .home-calendar-number { color: var(--primary); }
-.home-calendar-day[aria-pressed="true"] .home-calendar-number { background: var(--primary); color: var(--on-primary); }
-.home-calendar-dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); }
 
 /* Workout panel: the selected day's exercises, and what can be done about it. */
 .workout-feature h3 { margin: var(--space-4) 0 0; font-size: 1.125rem; }
@@ -221,10 +195,34 @@
 [data-food-macro="carbs"] { --food-bar: var(--carbs); }
 [data-food-macro="fat"] { --food-bar: var(--fat); }
 .home-food-add { justify-self: start; min-width: 160px; }
+/* Water and steps at the foot of the card (2026-12-04): one row each, a goal circle, the words, and a quick way in.
+   Each row has a fixed height and its numbers stay on one line (smaller text from home-nutrition.js when long), so the
+   card keeps one height before and after the read. The status line only speaks (it takes no space). */
+.home-food-extras { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.home-food-extra { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); height: 52px; }
+.home-food-extra-main { display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 44px; color: var(--text); text-decoration: none; }
+a.home-food-extra-main:hover .home-food-extra-name { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+.home-food-extra .goal-ring { --ring-size: 44px; --ring-width: 5px; }
+.home-food-extra-words { display: grid; flex: 1 1 auto; min-width: 0; }
+.home-food-extra-name { display: flex; align-items: center; gap: var(--space-1); font-size: .75rem; font-weight: 500; line-height: 1.1rem; }
+.home-food-extra-name .home-food-go { font-size: 1.125rem; }
+.home-food-extra-nums { overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-food-extra-nums small { color: var(--muted); font-size: .8em; font-weight: 400; }
+/* A refused or failed quick add, for a few seconds (M3): up to two lines in the same fixed row, so nothing moves. */
+.home-food-extra-nums.is-notice { color: var(--amber); font-size: .8125rem; font-weight: 600; line-height: 1rem; white-space: normal; }
+.home-food-extra-go { min-width: 108px; padding-inline: var(--space-3); white-space: nowrap; }
+.home-food-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.home-food-extras { position: relative; }
 /* Below 360 px "139.6 / 274 g" no longer fits a third of the card, so each macro is laid out on two lines in every
    state (the number, then its unit or "/ target g"): the card stays one height before and after the read. */
 @media (max-width: 359px) {
   .home-food-macro-nums small { display: block; line-height: 1.0875rem; }
+  /* Water and steps: the goal on its own line, in every state, so the row keeps one (taller) height. */
+  .home-food-extra { height: 60px; gap: var(--space-2); }
+  .home-food-extra-main { gap: var(--space-2); }
+  .home-food-extra .goal-ring { --ring-size: 40px; }
+  .home-food-extra-nums small { display: block; line-height: 1.0875rem; }
+  .home-food-extra-go { min-width: 0; padding-inline: var(--space-2); }
 }
 /* History (history.html): its own line under the summary link. */
 .home .last-workout-all { display: flex; width: fit-content; }

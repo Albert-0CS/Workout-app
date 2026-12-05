@@ -280,3 +280,31 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
   .range-switch .button { padding-inline: 0; font-size: .75rem; }
   .progress-card { padding: var(--space-3); }
 }
+
+/* The calendar strip on the day screen (2026-12-04): Home's strip (styles.css), above the date row. */
+.food-calendar { margin-top: var(--space-4); padding-bottom: var(--space-1); border-bottom: 1px solid var(--border); }
+.food-calendar + .date-row { margin-top: var(--space-3); }
+
+/* Water, steps and the last weigh-in (2026-12-04): two cards side by side, then the weigh-in row. */
+.extras { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.extra-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.extra { display: grid; align-content: space-between; gap: var(--space-2); min-width: 0; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface); }
+.extra-top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.extra-words { display: grid; min-width: 0; }
+.extra-name { font-size: .8125rem; font-weight: 500; }
+.extra-nums { font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.extra-nums small { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.extra-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.extra-actions .button:not(.button-link) { flex: 1 1 auto; min-width: 0; padding-inline: var(--space-2); }
+.extra-actions .button-link { padding-inline: var(--space-2); }
+.extra-weight { background: var(--surface); border-radius: var(--radius-lg); }
+.extra-weight .row-nums { display: flex; align-items: center; gap: var(--space-2); }
+.extra-go { color: var(--primary); font-size: 1.25rem; line-height: 1; }
+.extra-form { display: grid; gap: var(--space-2); justify-items: start; margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.extra-form h3 { font-size: .9375rem; font-weight: 600; }
+.extra-form .field { width: 100%; }
+@media (max-width: 360px) {
+  .extra { padding: var(--space-2); }
+  .extra .goal-ring { --ring-size: 44px; --ring-width: 5px; }
+  .extra-nums small { display: block; }
+}

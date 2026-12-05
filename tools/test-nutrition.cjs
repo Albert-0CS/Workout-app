@@ -1086,7 +1086,7 @@ test('the page builds text with textContent only, and the storage creates every 
   assert.match(storage, /const tombstoned = new Set\(\['foods', 'meals', 'entries', 'photos'\]\);/, 'tombstones only for random ids');
   const worker = read('service-worker.js');
   for (const file of ['nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js']) assert.ok(worker.includes(`'${file}'`), `${file} is saved for offline`);
-  assert.ok(read('app-navigation.js').includes("['nutrition.html', 'Food', 'fork-knife']"), 'the Food tab');
+  assert.ok(read('app-navigation.js').includes("['nutrition.html', 'Nutrition', 'fork-knife']"), 'the Nutrition tab (renamed from Food 2026-12-04, D2)');
   const html = read('nutrition.html');
   assert.ok(html.indexOf('nutrition-data.js') < html.indexOf('nutrition-storage.js') && html.indexOf('nutrition-storage.js') < html.indexOf('nutrition.js"'), 'script order');
   // 2c: the chip, the unit and the weigh-ins are read through program.js and workout-storage.js, which load first,
