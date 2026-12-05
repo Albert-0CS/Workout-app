@@ -492,6 +492,156 @@ const test = async (name, run) => { await run(); passed.push(name); };
     assert.equal(b.storage.backupReminder({ lastExport: b.storage.readLastExport(), workouts: b.storage.readWorkouts(), now }), null);
   });
 
+  // ---------- weigh-ins and nutrition settings count for the reminder (2026-12-05) ----------
+  const W = (date, weight, unit = 'kg') => ({ date, weight, unit });
+  const TARGET = { from: '2026-11-01', v: 1, kcal: 2200, protein: 160, carbs: 220, fat: 70, edited: false, createdAt: '2026-11-01T08:00:00.000Z' };
+  const part = (settings = {}, targets = [TARGET]) => ({ foods: [], meals: [], entries: [], targets, measurements: [], deleted: [],
+    settings: { profile: null, goal: null, waterGoal: null, stepGoal: null, ...settings } });
+
+  await test('backup marks: a fingerprint ignores key order and unreadable weigh-ins, and sees any real change', () => {
+    const { storage } = browser();
+    const a = storage.backupMarks({ weighIns: [W('2026-11-02', 80), W('2026-11-01', 81)], nutrition: part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' } }) });
+    const reordered = storage.backupMarks({ weighIns: [{ unit: 'kg', weight: 81, date: '2026-11-01' }, W('2026-11-02', 80), { date: 'junk', weight: 1, unit: 'kg' }],
+      nutrition: part({ goal: { goal: 'lose', setOn: '2026-11-01', unit: 'kg', weight: 75 } }) });
+    assert.deepEqual(p(reordered), p(a), 'the same data in another order and an unreadable entry: the same marks');
+    assert.match(a.weighIns, /^[0-9a-f]{8}-\d+$/);
+    assert.notEqual(storage.backupMarks({ weighIns: [W('2026-11-01', 81), W('2026-11-02', 80.1)] }).weighIns, a.weighIns, 'one weight changed by 0.1');
+    assert.notEqual(storage.backupMarks({ weighIns: [W('2026-11-01', 81)] }).weighIns, a.weighIns, 'one deleted');
+    assert.notEqual(storage.backupMarks({ weighIns: [W('2026-11-01', 81, 'lb'), W('2026-11-02', 80)] }).weighIns, a.weighIns, 'a unit changed');
+    const goals = [
+      part({ goal: { weight: 74, unit: 'kg', setOn: '2026-11-01', goal: 'lose' } }),
+      part({ goal: { cleared: true, setOn: '2026-11-01' } }),
+      part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' }, waterGoal: { ml: 2500 } }),
+      part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' }, stepGoal: { steps: 9000 } }),
+      part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' }, profile: { sex: 'male', bodyFat: 18 } }),
+      part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' } }, [TARGET, { ...TARGET, from: '2026-11-20', kcal: 2000, createdAt: '2026-11-20T08:00:00.000Z' }]),
+      part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' } }, []),
+    ];
+    for (const [i, changed] of goals.entries()) assert.notEqual(storage.backupMarks({ nutrition: changed }).nutrition, a.nutrition, `nutrition change ${i}`);
+    const twoTargets = [TARGET, { ...TARGET, from: '2026-11-20', createdAt: '2026-11-20T08:00:00.000Z' }];
+    assert.equal(storage.backupMarks({ nutrition: part({}, twoTargets) }).nutrition, storage.backupMarks({ nutrition: part({}, [...twoTargets].reverse()) }).nutrition,
+      'the targets in another order: the same');
+    assert.equal(storage.backupMarks({ weighIns: [] }).nutrition, null, 'a file with no food part has no nutrition mark');
+    // Food records are foodBackupDue's, not part of this fingerprint.
+    assert.equal(storage.backupMarks({ nutrition: { ...part(), entries: [{ id: 'e1' }] } }).nutrition, storage.backupMarks({ nutrition: part() }).nutrition);
+  });
+
+  await test('backup marks: markExported keeps them with the time, and drops old ones when made without', () => {
+    const b = browser();
+    const marks = b.storage.backupMarks({ weighIns: [W('2026-11-01', 80)], nutrition: part() });
+    assert.equal(b.storage.markExported(new Date('2026-12-01T09:30:00Z'), marks), true);
+    assert.deepEqual(p(b.storage.readExportMarks()), { v: 1, at: '2026-12-01T09:30:00.000Z', weighIns: marks.weighIns, nutrition: marks.nutrition });
+    assert.ok(!JSON.stringify(b.storage.exportAll()).includes(marks.weighIns), 'device state, not backup content');
+    b.storage.markExported(new Date('2026-12-02T09:30:00Z'));
+    assert.equal(b.storage.readExportMarks(), null, 'a backup marked without marks leaves none to be read against it');
+    for (const bad of ['{oops', '42', 'null', '{"weighIns":"x"}']) assert.equal(browser({ [KEY('last-export-marks')]: bad }).storage.readExportMarks(), null, bad);
+  });
+
+  await test('the backup reminder counts a new or changed weigh-in and a nutrition settings change', () => {
+    const { storage } = browser();
+    const now = new Date('2026-12-02T12:00:00Z');
+    const at = '2026-11-10T12:00:00.000Z';   // 22 days before now
+    const old = { ...workout('o', '2026-11-01'), finishedAt: '2026-11-01T18:00:00.000Z' };   // before the backup
+    const weighed = [W('2026-11-01', 81)];
+    const goal = { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' };
+    const food = part({ goal });
+    const marks = { at, ...storage.backupMarks({ weighIns: weighed, nutrition: food }) };
+    const remind = more => p(storage.backupReminder({ lastExport: at, workouts: [old], now, marks, ...more }));
+    // Nothing changed since the backup.
+    assert.equal(remind({ weighIns: weighed, nutrition: food }), null, 'the same weigh-ins and settings: nothing new');
+    // Weigh-ins: a new one, a backdated one, a changed one, a deleted one.
+    assert.deepEqual(remind({ weighIns: [...weighed, W('2026-11-25', 80)], nutrition: food }), { reason: 'old', days: 22 }, 'a new weigh-in');
+    assert.deepEqual(remind({ weighIns: [W('2026-10-01', 83), ...weighed], nutrition: food }), { reason: 'old', days: 22 }, 'a weigh-in dated before the backup, added after it');
+    assert.deepEqual(remind({ weighIns: [W('2026-11-01', 80.5)], nutrition: food }), { reason: 'old', days: 22 }, 'a weigh-in changed');
+    assert.deepEqual(remind({ weighIns: [], nutrition: food }), { reason: 'old', days: 22 }, 'a weigh-in deleted');
+    // Nutrition settings: a goal set again, cleared; a new targets record; a water goal.
+    assert.deepEqual(remind({ weighIns: weighed, nutrition: part({ goal: { ...goal, weight: 72, setOn: '2026-11-20' } }) }), { reason: 'old', days: 22 }, 'a goal changed');
+    assert.deepEqual(remind({ weighIns: weighed, nutrition: part({ goal: { cleared: true, setOn: '2026-11-20' } }) }), { reason: 'old', days: 22 }, 'a goal cleared');
+    assert.deepEqual(remind({ weighIns: weighed, nutrition: part({ goal }, [TARGET, { ...TARGET, from: '2026-11-20', kcal: 2000, createdAt: '2026-11-20T08:00:00.000Z' }]) }),
+      { reason: 'old', days: 22 }, 'new calorie targets');
+    assert.deepEqual(remind({ weighIns: weighed, nutrition: part({ goal, waterGoal: { ml: 3000 } }) }), { reason: 'old', days: 22 }, 'a water goal set');
+    // The food part could not be read: the settings say nothing (the weigh-ins still do).
+    assert.equal(remind({ weighIns: weighed, nutrition: null }), null, 'no food part: nothing from the settings');
+    // Within 14 days: quiet, whatever changed.
+    assert.equal(p(storage.backupReminder({ lastExport: '2026-11-20T12:00:00.000Z', workouts: [old], weighIns: [W('2026-11-25', 80)], now,
+      marks: { ...marks, at: '2026-11-20T12:00:00.000Z' } })), null, '12 days: quiet');
+  });
+
+  await test('the reminder without marks (a backup made before 2026-12-05, or marks from another backup): dates decide', () => {
+    const { storage } = browser();
+    const now = new Date('2026-12-02T12:00:00Z');
+    const at = '2026-11-10T12:00:00.000Z';
+    const remind = more => p(storage.backupReminder({ lastExport: at, workouts: [], now, ...more }));
+    assert.deepEqual(remind({ weighIns: [W('2026-11-12', 80)] }), { reason: 'old', days: 22 }, 'a weigh-in dated after the backup');
+    assert.equal(remind({ weighIns: [W('2026-11-09', 80)] }), null, 'a weigh-in dated before: cannot be told, no reminder');
+    const morning = new Date(2026, 10, 10, 9, 0).toISOString();
+    assert.equal(p(storage.backupReminder({ lastExport: morning, weighIns: [W('2026-11-10', 80)], now }))?.reason, 'old', 'dated the day of the backup: remind');
+    assert.deepEqual(remind({ nutrition: part({}, [{ ...TARGET, createdAt: '2026-11-20T08:00:00.000Z' }]) }), { reason: 'old', days: 22 }, 'targets made after the backup');
+    assert.equal(remind({ nutrition: part() }), null, 'targets made before');
+    assert.deepEqual(remind({ nutrition: part({ goal: { cleared: true, setOn: '2026-11-15' } }) }), { reason: 'old', days: 22 }, 'a goal cleared after');
+    assert.equal(remind({ nutrition: part({ goal: { weight: 75, unit: 'kg', setOn: '2026-11-01', goal: 'lose' } }) }), null, 'a goal set before');
+    assert.equal(remind({ nutrition: part({ waterGoal: { ml: 3000 } }) }), null, 'a water goal has no date: not counted without marks');
+    // Marks kept with a different backup are not used: the dates decide.
+    const other = { at: '2026-11-01T12:00:00.000Z', ...storage.backupMarks({ weighIns: [W('2026-11-09', 80)] }) };
+    assert.equal(remind({ weighIns: [W('2026-11-09', 80), W('2026-11-08', 81)], marks: other }), null, 'marks for another time are ignored');
+    assert.deepEqual(remind({ weighIns: [W('2026-11-09', 80), W('2026-11-08', 81)], marks: { ...other, at } }), { reason: 'old', days: 22 }, 'the same marks at the right time are used');
+  });
+
+  await test('the reminder: a backup with no food part covers no nutrition setting; marks of another version are not used', () => {
+    const { storage } = browser();
+    const now = new Date('2026-12-02T12:00:00Z');
+    const at = '2026-11-10T12:00:00.000Z';
+    const weighed = [W('2026-11-01', 81)];
+    const noFood = { at, ...storage.backupMarks({ weighIns: weighed, nutrition: null }) };
+    assert.equal(noFood.nutrition, null);
+    const remind = more => p(storage.backupReminder({ lastExport: at, workouts: [], weighIns: weighed, now, ...more }));
+    // Targets made on 2026-11-01, before the backup: the dates alone would say nothing new, but the file had no food part.
+    assert.deepEqual(remind({ nutrition: part(), marks: noFood }), { reason: 'old', days: 22 }, 'settings saved, the backup had no food part: remind');
+    assert.equal(remind({ nutrition: part({}, []), marks: noFood }), null, 'no setting saved: nothing to cover');
+    assert.equal(remind({ nutrition: null, marks: noFood }), null, 'the food part cannot be read now: nothing from the settings');
+    // Marks of another version: the dates decide (the targets, made before the backup, do not count).
+    const food = part();
+    const other = { ...storage.backupMarks({ weighIns: weighed, nutrition: food }), at, v: 2 };
+    assert.equal(remind({ nutrition: part({ waterGoal: { ml: 3000 } }), marks: other }), null, 'v 2 marks ignored: a water goal cannot be told by date');
+    assert.deepEqual(remind({ nutrition: part({ waterGoal: { ml: 3000 } }), marks: { ...other, v: 1 } }), { reason: 'old', days: 22 }, 'the same marks at v 1 are used');
+    assert.equal(remind({ nutrition: food, marks: { ...other, v: undefined } }), null, 'marks with no version are not used either');
+    assert.equal(storage.backupMarks({}).v, 1);
+  });
+
+  await test('without marks, a goal weight set on the backup\'s own day counts (the end of that day), the day before does not', () => {
+    const { storage } = browser();
+    const now = new Date(2026, 11, 2, 12, 0);
+    const morning = new Date(2026, 10, 10, 9, 0).toISOString();
+    const remind = goal => p(storage.backupReminder({ lastExport: morning, nutrition: part({ goal }, []), now }))?.reason ?? null;
+    assert.equal(remind({ weight: 75, unit: 'kg', setOn: '2026-11-10', goal: 'lose' }), 'old', 'set the same day, maybe after the backup: remind');
+    assert.equal(remind({ cleared: true, setOn: '2026-11-10' }), 'old', 'cleared the same day: remind');
+    assert.equal(remind({ weight: 75, unit: 'kg', setOn: '2026-11-09', goal: 'lose' }), null, 'the day before: no reminder');
+  });
+  await test('the reminder with no backup yet counts weigh-ins and nutrition settings too', () => {
+    const { storage } = browser();
+    const remind = more => p(storage.backupReminder({ lastExport: null, workouts: [], ...more }));
+    assert.deepEqual(remind({ weighIns: [W('2026-11-01', 80)] }), { reason: 'never' }, 'a weigh-in only');
+    assert.deepEqual(remind({ nutrition: part() }), { reason: 'never' }, 'calorie targets only');
+    assert.deepEqual(remind({ nutrition: part({ stepGoal: { steps: 8000 } }, []) }), { reason: 'never' }, 'a step goal only');
+    assert.equal(remind({ nutrition: part({}, []), weighIns: [{ date: 'junk', weight: 80, unit: 'kg' }] }), null, 'nothing readable saved');
+  });
+
+  await test('Download then the reminder: marks from the real storage keep the reminder quiet until something changes', async () => {
+    const b = browser({ [KEY('workouts')]: [{ ...workout('a', '2026-11-01'), finishedAt: '2026-11-01T18:00:00.000Z' }], [KEY('bodyweight')]: [W('2026-11-01', 80)] });
+    const exportedAt = new Date('2026-11-10T12:00:00Z');
+    const food = part();
+    const data = b.storage.exportAll(exportedAt);
+    b.storage.markExported(exportedAt, b.storage.backupMarks({ weighIns: data.bodyweight, nutrition: food }));
+    const now = new Date('2026-12-02T12:00:00Z');
+    const due = () => p(b.storage.backupReminder({ lastExport: b.storage.readLastExport(), workouts: b.storage.readWorkouts(), weighIns: b.storage.readBodyweight(),
+      nutrition: food, marks: b.storage.readExportMarks(), now }));
+    assert.equal(due(), null, '22 days, nothing new');
+    await b.storage.saveBodyweight(W('2026-10-20', 82));
+    assert.deepEqual(due(), { reason: 'old', days: 22 }, 'a backdated weigh-in saved afterwards');
+    await b.storage.removeBodyweight('2026-10-20');
+    assert.equal(due(), null, 'taken away again: the same as the file');
+  });
+
   await test('data safety: the storage used counts only the app\'s own keys', () => {
     const b = browser({ [KEY('workouts')]: [workout('a', '2026-11-20')], 'someone-else': 'x'.repeat(5000) });
     const expected = KEY('workouts').length + b.get('workouts').length;

@@ -103,6 +103,19 @@
 .program-day-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .program-day-tools .program-field { margin-top: 0; }
 
+/* Sets per muscle for the whole program (2026-12-05): whole sets, helper sets beside them (as on the History page). */
+.program-sets { margin-top: var(--space-5); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.program-sets > h2 { margin: 0; }
+.program-sets-missing, .program-sets-note { margin-top: var(--space-3); overflow-wrap: anywhere; }
+.program-sets-missing { color: var(--amber); font-weight: 500; }   /* the one warning: a muscle with no sets at all */
+.program-sets-details > summary { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-2); color: var(--primary); font-weight: 650; cursor: pointer; }
+.program-sets-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.program-sets-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-raised); }
+.program-sets-name { font-weight: 500; overflow-wrap: anywhere; }
+.program-sets-count { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-2); font-variant-numeric: tabular-nums; text-align: right; }
+.program-sets-count span { color: var(--muted); font-size: .8125rem; }
+.program-sets-none .program-sets-count strong { color: var(--muted); font-weight: 500; }
+
 /* One picker opens inside the day being edited. */
 .program-picker { margin-top: var(--space-4); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
 .program-picker > .program-hint { margin-bottom: var(--space-3); }

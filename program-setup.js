@@ -74,6 +74,7 @@
     // Only an answer given here is written, when the new program is saved.
     coach: null,
     brokenProgram: false,
+    setsOpen: false,   // the builder's Sets per muscle list, open or closed across redraws
   };
   let programDirty = false;
   let savingProgram = false;
@@ -656,6 +657,32 @@
       choice(true, 'Build separate variations', 'Edit each scheduled workout separately as A/B or A/B/C.'));
   }
 
+  // Sets per muscle for the whole program (added 2026-12-05; Programs - Template Builder, "Consider"), counted by
+  // weeklySets.planSets: whole sets where a muscle is a main muscle, helper sets beside them, never added in. The words
+  // are weeklySets.planText: muscles the days are meant to train with no sets at all (amber, the one warning), muscles
+  // only helped (plain text, information). Shown once a day has an exercise.
+  function setsCheck(program) {
+    if (catalogFailed || !window.weeklySets || !program.days.some(day => day.exercises.length)) return null;
+    const W = window.weeklySets;
+    const counted = W.planSets(program, [...catalog.values()]);
+    const words = W.planText(counted);
+    return el('section', { class: 'program-sets', 'aria-labelledby': 'program-sets-title', 'data-sets-check': '' },
+      el('h2', { id: 'program-sets-title' }, 'Sets per muscle'),
+      el('p', { class: 'program-hint', 'data-sets-lead': '' }, words.lead),
+      words.noSets ? el('p', { class: 'program-sets-missing', 'data-sets-none': '' }, words.noSets) : null,
+      words.helperOnly ? el('p', { class: 'program-sets-note', 'data-sets-helper': '' }, words.helperOnly) : null,
+      words.done ? el('p', { class: 'program-sets-note', 'data-sets-done': '' }, words.done) : null,
+      counted.unknown ? el('p', { class: 'program-hint' }, `${counted.unknown} ${counted.unknown === 1 ? 'set is' : 'sets are'} of exercises the library here doesn't list, so ${counted.unknown === 1 ? 'it isn\'t' : 'they aren\'t'} counted for a muscle.`) : null,
+      el('details', { class: 'program-sets-details', open: state.setsOpen, ontoggle: event => { state.setsOpen = event.target.open; } },
+        el('summary', { 'data-key': 'sets-check' }, `Sets for each muscle (${counted.muscles.length})`),
+        el('ul', { class: 'program-sets-list' }, ...counted.muscles.map(muscle => {
+          const words = W.rowText(muscle);
+          return el('li', { 'data-muscle': muscle.key.slice('muscle-group:'.length), class: muscle.primarySets ? null : 'program-sets-none' },
+            el('span', { class: 'program-sets-name' }, muscle.label), ' ',
+            el('span', { class: 'program-sets-count' }, el('strong', {}, words.headline), words.detail ? [' ', el('span', {}, words.detail)] : null));
+        }))));
+  }
+
   // A program without its skips, as text: what the builder edits, for telling whether another tab changed it.
   const template = program => JSON.stringify({ ...program, skipped: undefined });
   const reviewLabel = program => program.schedule === 'weekly' ? 'Check your week' : 'Check your plan';
@@ -729,6 +756,7 @@
       state.unitNote ? el('p', { class: 'program-hint', role: 'status' }, `You changed to ${state.unitNote}, so each exercise's weight jump was set again. Check the ones you had changed.`) : null,
       workoutMode(program),
       ...P.workoutGroups(program).map(slots => daySection(program, slots)),
+      setsCheck(program),
       problemList(),
       actions(primary(state.editing ? 'Save changes' : reviewLabel(program), save),
         state.editing ? quiet('Cancel', () => {

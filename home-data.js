@@ -72,6 +72,7 @@
         const now = onScreen();
         renderBodyweight(`${existing ? 'Changed' : 'Saved'}: ${weighInText(saved)} on ${dateWord(saved.date)}.`, now.weight && now.weight !== sent ? now : null);
         changed();
+        updateReminder();
       } catch (error) {
         // A refused weight keeps what was typed, so it can be corrected.
         renderBodyweight(error instanceof RangeError ? error.message : 'It could not be saved in this browser.', onScreen());
@@ -100,6 +101,7 @@
                 await storage.removeBodyweight(entry.date);
                 renderBodyweight(`Deleted the weigh-in on ${dateWord(entry.date)}.`);
                 changed();
+                updateReminder();
               } catch {
                 renderBodyweight('It could not be deleted in this browser.');
               }
@@ -158,7 +160,8 @@
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    storage.markExported();
+    // What the file holds that has no saved-at time (weigh-ins, nutrition settings) is fingerprinted beside the time.
+    storage.markExported(new Date(), storage.backupMarks({ weighIns: data.bodyweight, nutrition: withFood ? food.part : null }));
     const foodWords = withFood && foodCount(food.part) ? `, ${entriesWord(foodCount(food.part))}` : '';
     renderBackup(`Downloaded ${storage.backupName()}: ${count(data.workouts.length, 'workout')}${data.program ? ', your program' : ''}` +
       `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}${foodWords}. Keep it somewhere other than this phone.` +
@@ -319,19 +322,24 @@
     });
     return line;
   }
-  // Workouts (workoutStorage.backupReminder) and the food log (nutritionData.foodBackupDue, from the part read ahead)
-  // each say whether there is something new since the last backup; either one is enough for the reminder.
+  // Workouts, weigh-ins and the nutrition settings (workoutStorage.backupReminder, 2026-12-05: weigh-ins and goals
+  // against the fingerprints kept with the last backup) and the food log (nutritionData.foodBackupDue), from the part
+  // read ahead, each say whether there is something new since the last backup; either one is enough for the reminder.
+  const savedWeighIns = () => { try { return storage.readBodyweight(); } catch { return []; } };
   function reminderDue() {
     const lastExport = storage.readLastExport();
-    const workouts = storage.backupReminder({ lastExport, workouts: savedWorkouts() });
+    const workouts = storage.backupReminder({ lastExport, workouts: savedWorkouts(), weighIns: savedWeighIns(),
+      nutrition: food.state === 'ready' ? food.part : null, marks: storage.readExportMarks() });
     const meals = food.state === 'ready' && window.nutritionData ? window.nutritionData.foodBackupDue({ lastExport, part: food.part }) : null;
     return [workouts, meals].find(due => due?.reason === 'never') ?? workouts ?? meals;
   }
   function reminderLine() {
-    const due = reminderDue();
+    // The reminder must never stop Your data from being drawn (Download, Restore): if it fails, there is no line.
+    let due = null;
+    try { due = reminderDue(); } catch (error) { console.warn('The backup reminder could not be worked out.', error); }
     const slot = el('div', { 'data-backup-reminder-slot': '' });
     if (due) slot.append(el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason },
-      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've trained or logged on the Nutrition tab since.`));
+      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've added or changed data since.`));
     return slot;
   }
   // The food part lands after Home is drawn: only the reminder line is drawn again, so focus and typing stay put.
@@ -393,6 +401,7 @@
         renderBodyweight($('#bodyweight-status')?.textContent ?? '', typed);
         if (open) weightPanel.querySelector('details')?.setAttribute('open', '');
         if (focusKey) (weightPanel.querySelector(focusKey) ?? weightPanel.querySelector('[data-focus="history"]') ?? $('#bodyweight-weight'))?.focus();
+        updateReminder();
       }
       // A backup read before another tab changed the data is read again, so its counts stay right.
       if (pending) {

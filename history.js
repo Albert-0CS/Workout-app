@@ -165,10 +165,20 @@
     return loggedOn >= start && loggedOn < end;
   });
 
+  // The month the Month view shows: the month of your last session, stepped back monthOffset months, only to
+  // months with a session; the earliest it can go is the month of your first session.
+  let monthOffset = 0;
+  const monthIndex = date => date.getUTCFullYear() * 12 + date.getUTCMonth();
+  // The months with a session, as offsets from the last session's month (0): the steps skip the empty ones.
+  const loggedMonths = [...new Set(sessions.map(session => monthIndex(toDate(session.date)) - monthIndex(lastWorkout)))];
+  const shownMonth = () => window.weeklySets.shiftMonth(lastWorkout.getUTCFullYear(), lastWorkout.getUTCMonth() + 1, monthOffset);
+
   function buildPeriods(range) {
     // Month: the calendar month of your last session, Monday-to-Sunday weeks, the first and last cut at the month's edges.
+    // monthOffset steps back from that month, to each month with a session in turn (added 2026-12-05).
     if (range === 'month' && window.weeklySets) {
-      return window.weeklySets.monthWeeks(lastWorkout.getUTCFullYear(), lastWorkout.getUTCMonth() + 1)
+      const { year, month } = shownMonth();
+      return window.weeklySets.monthWeeks(year, month)
         .map(({ start, end }) => periodOf(toDate(start), toDate(end), sessionsIn(toDate(start), toDate(end))));
     }
     const monthly = range === 'year';
@@ -216,6 +226,11 @@
           <button type="button" data-range="month" aria-pressed="false">Month</button>
           <button type="button" data-range="year" aria-pressed="true">Year</button>
         </div>
+      </div>
+      <div class="history-month-step" hidden>
+        <button type="button" data-month-step="-1" aria-label="Previous month"><span aria-hidden="true">‹</span></button>
+        <p class="history-month-name" aria-live="polite"></p>
+        <button type="button" data-month-step="1" aria-label="Next month"><span aria-hidden="true">›</span></button>
       </div>
       <div class="history-chart-heading">
         <div><h3></h3><p class="history-chart-note"></p></div>
@@ -437,6 +452,34 @@
     drawChart();
   }
 
+  // Previous and next month, under the range buttons, while Month shows calendar months with something logged.
+  const monthStep = history.querySelector('.history-month-step');
+  function updateMonthStep() {
+    monthStep.hidden = !(range === 'month' && window.weeklySets && lastSession);
+    if (monthStep.hidden) return;
+    const { year, month } = shownMonth();
+    monthStep.querySelector('.history-month-name').textContent = monthYearLabel.format(new Date(Date.UTC(year, month - 1, 1)));
+    // With every session in one month there is nowhere to step: the buttons go and the month's name stays.
+    const single = loggedMonths.length < 2;
+    for (const button of monthStep.querySelectorAll('[data-month-step]')) {
+      button.hidden = single;
+      button.disabled = window.weeklySets.stepMonth(loggedMonths, monthOffset, Number(button.dataset.monthStep)) === null;
+    }
+  }
+  for (const button of monthStep.querySelectorAll('[data-month-step]')) {
+    button.addEventListener('click', () => {
+      const step = Number(button.dataset.monthStep);
+      monthOffset = window.weeklySets.stepMonth(loggedMonths, monthOffset, step) ?? monthOffset;
+      periods = buildPeriods(range);
+      selectedPeriod = null;
+      periodTrigger = null;
+      updateMonthStep();
+      updateTrends();
+      // At the first or last month the button turns off, so the focus goes to the other one.
+      if (button.disabled) monthStep.querySelector(`[data-month-step="${-step}"]`).focus();
+    });
+  }
+
   function switchHistoryView(viewId) {
     for (const option of switches) option.setAttribute('aria-pressed', String(option.getAttribute('aria-controls') === viewId));
     trends.hidden = viewId !== trends.id;
@@ -458,7 +501,9 @@
   for (const button of rangeButtons) {
     button.addEventListener('click', () => {
       range = button.dataset.range;
+      monthOffset = 0;
       periods = buildPeriods(range);
+      updateMonthStep();
       selectedPeriod = null;
       periodTrigger = null;
       for (const option of rangeButtons) option.setAttribute('aria-pressed', String(option === button));
