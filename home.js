@@ -392,7 +392,7 @@
   function renderCalendar(model, recenter) {
     const now = parseDate(model.today);
     const count = Math.round((parseDate(model.last) - parseDate(model.first)) / 86400000) + 1;
-    $('[data-calendar-month]').textContent = `Today · ${fmt(now, { weekday: 'short', month: 'short', day: 'numeric' })}`;
+    $('[data-calendar-month]').textContent = fmt(now, { weekday: 'short', month: 'short', day: 'numeric' });   // beside the page's h1, Today
     $('[data-calendar]').setAttribute('aria-label', `${fmt(now, { month: 'long', year: 'numeric' })}. Pick a day to see its workout.`);
     const days = Array.from({ length: count }, (unused, i) => {
       const day = new Date(now.getFullYear(), now.getMonth(), i + 1);
@@ -454,7 +454,12 @@
   const planOf = (model, dayId) => {
     try { return P.plans(model.program, dayId).map(entry => ({ ...entry, waitsOn: null })); } catch { return []; }
   };
-  const startHref = (model, slot) => `workout.html?day=${encodeURIComponent(slot.dayId)}${slot.date ? `&date=${slot.date}` : ''}&program=${encodeURIComponent(model.program.id ?? '')}${model.agenda.schedule === 'flexible' ? `&turn=${model.agenda.turn}` : ''}`;
+  // Every start goes through start-flow.js (2026-12-08), the same path as the tab bar's "+": its addresses and wording.
+  // If start-flow.js is ever missing (an old page meeting new scripts mid-update), the same addresses, so Home still draws
+  // the rest of the page rather than stopping at the panel (review 2, O1).
+  const flow = window.startFlow ?? { EMPTY: 'workout.html?quick=1', RESUME: 'workout.html',
+    dayHref: (program, agenda, slot) => `workout.html?day=${encodeURIComponent(slot.dayId)}${slot.date ? `&date=${slot.date}` : ''}&program=${encodeURIComponent(program?.id ?? '')}${agenda?.schedule === 'flexible' ? `&turn=${agenda.turn}` : ''}` };
+  const startHref = (model, slot) => flow.dayHref(model.program, model.agenda, slot);
   const primaryLink = (href, label) => el('a', { class: 'button button-primary start-workout-button', href }, el('span', {}, label), el('span', { 'aria-hidden': 'true' }, '→'));
   const textLink = (href, label) => el('a', { class: 'history-link', href }, label);
   const plainButton = (label, run) => {
@@ -492,21 +497,24 @@
   // Today: the draft, a missed workout, today's own workout, or a rest day.
   function todayPanel(model) {
     const { agenda, draft } = model;
-    const custom = textLink('workout.html?quick=1', 'Start a custom workout');
+    const custom = textLink(flow.EMPTY, 'Start an empty workout');
     const edit = textLink('program.html', 'Edit program');
     if (draft) {
-      return { children: [status('Workout in progress'), el('h2', {}, draft.name || 'Untitled workout'),
+      // A quick-start workout is named "Workout", the card's own heading: then the title says it is in progress, once,
+      // instead of "Workout / Workout in progress / Workout" (review 1, optional 1).
+      const plain = !draft.name || draft.name === 'Workout';
+      return { children: [plain ? null : status('Workout in progress'), el('h3', {}, plain ? 'Workout in progress' : draft.name),
         detail(`Started ${fmt(parseDate(draft.date), { month: 'short', day: 'numeric', year: 'numeric' })} · ${countLabel(draft.exercises.length, 'exercise')} · ${countLabel(everySet(draft).length, 'set')} logged`),
-        el('div', { class: 'workout-feature-actions' }, primaryLink('workout.html', 'Resume workout'))] };
+        el('div', { class: 'workout-feature-actions' }, primaryLink(flow.RESUME, 'Resume workout'))] };
     }
     if (agenda.kind === 'none') {
-      return { children: [el('h2', {}, 'Ready to train?'), detail('Pick your first exercise and log sets as you go.'),
-        el('div', { class: 'workout-feature-actions' }, primaryLink('workout.html?quick=1', 'Start new workout')),
+      return { children: [el('h3', {}, 'Ready to train?'), detail('Pick your first exercise and log sets as you go.'),
+        el('div', { class: 'workout-feature-actions' }, primaryLink(flow.EMPTY, 'Start a new workout')),
         el('div', { class: 'workout-feature-links' }, textLink('program.html', 'Set up a program'))] };
     }
     if (agenda.kind === 'broken') {
-      return { children: [el('h2', {}, 'Your program needs a look'), detail('Something in it can\'t be read, so no workout is planned. You can still log a workout.'),
-        el('div', { class: 'workout-feature-actions' }, primaryLink('workout.html?quick=1', 'Start new workout')),
+      return { children: [el('h3', {}, 'Your program needs a look'), detail('Something in it can\'t be read, so no workout is planned. You can still log a workout.'),
+        el('div', { class: 'workout-feature-actions' }, primaryLink(flow.EMPTY, 'Start a new workout')),
         el('div', { class: 'workout-feature-links' }, textLink('program.html', 'Set up a program'))] };
     }
     const { open, pending, today, next } = agenda;
@@ -525,14 +533,14 @@
         ? `Planned for ${longDate(open.date)}. Do it or skip it${missed.length > 1 ? ' to reach the next one' : waiting ? `, and today's ${waiting.name} opens` : ' to move on'}.`
         : agenda.schedule === 'flexible' ? 'You train on your own schedule. This is the next one in order.' : null;
       return { children: [status(open.missed ? (missed.length > 1 ? `Missed workout, 1 of ${missed.length}` : 'Missed workout') : agenda.schedule === 'flexible' ? 'Your next workout' : 'Today\'s workout'),
-        el('h2', {}, open.name), line ? detail(line) : null,
+        el('h3', {}, open.name), line ? detail(line) : null,
         el('div', { class: 'workout-feature-actions' }, ...actions), el('div', { class: 'workout-feature-links' }, custom, edit),
         previewList(model, slot, true)] };
     }
     const heading = today.status === 'done' ? `${today.name} is done` : today.status === 'skipped' ? `${today.name} skipped` : 'Rest day';
-    return { rest: true, children: [status(today.status === 'rest' ? 'Today' : 'Today\'s workout'), el('h2', {}, heading),
+    return { rest: true, children: [status(today.status === 'rest' ? 'Today' : 'Today\'s workout'), el('h3', {}, heading),
       nextLine(next) ? detail(nextLine(next)) : null,
-      el('div', { class: 'workout-feature-actions' }, primaryLink('workout.html?quick=1', 'Start a custom workout')),
+      el('div', { class: 'workout-feature-actions' }, primaryLink(flow.EMPTY, 'Start a new workout')),
       el('div', { class: 'workout-feature-links' }, edit)] };
   }
 
@@ -548,11 +556,11 @@
       const nothing = entry?.status === 'missed' ? [`Missed: ${entry.name}`, 'It is waiting on today\'s panel. Do it or skip it there.']
         : entry?.status === 'skipped' ? [`Skipped: ${entry.name}`, 'You chose to skip this one.']
           : entry?.status === 'rest' ? ['Rest day', 'Nothing was planned.'] : ['Nothing logged', 'No workout was saved on this day.'];
-      children.push(el('h2', {}, nothing[0]), detail(nothing[1]));
+      children.push(el('h3', {}, nothing[0]), detail(nothing[1]));
     }
     done.forEach((workout, i) => {
       const sets = everySet(workout);
-      children.push(el(i ? 'h3' : 'h2', {}, workout.name || entry?.name || 'Workout'),
+      children.push(el(i ? 'h4' : 'h3', {}, workout.name || entry?.name || 'Workout'),
         detail(`${workout.date !== date ? `Done on ${longDate(workout.date)} · ` : ''}${countLabel(workout.exercises.length, 'exercise')} · ${countLabel(sets.length, 'set')}`),
         workout.note ? detail(`Note: ${workout.note}`) : null,
         el('ul', { class: 'workout-preview-list' }, ...workout.exercises.map(exercise => el('li', {},
@@ -569,22 +577,22 @@
     const entry = model.month.get(date);
     const children = [status(longDate(date))];
     if (model.agenda.kind !== 'program') {
-      children.push(el('h2', {}, 'Nothing planned'), detail('Set up a program to plan your days ahead.'));
+      children.push(el('h3', {}, 'Nothing planned'), detail('Set up a program to plan your days ahead.'));
       return { rest: true, children };
     }
     if (model.agenda.schedule === 'flexible') {
       const { open } = model.agenda;
-      children.push(el('h2', {}, `Next: ${open.name}`), detail('You train on your own schedule, so no day is set. This is the next workout in order.'),
+      children.push(el('h3', {}, `Next: ${open.name}`), detail('You train on your own schedule, so no day is set. This is the next workout in order.'),
         previewList(model, model.upcoming[0] ?? { exercises: planOf(model, open.dayId) }, true));
       return { children };
     }
     if (!entry || entry.status === 'rest') {
-      children.push(el('h2', {}, 'Rest day'), detail('Nothing is planned.'),
-        el('div', { class: 'workout-feature-actions' }, primaryLink('workout.html?quick=1', 'Start a custom workout today')));
+      children.push(el('h3', {}, 'Rest day'), detail('Nothing is planned.'),
+        el('div', { class: 'workout-feature-actions' }, primaryLink(flow.EMPTY, 'Start a new workout today')));
       return { rest: true, children };
     }
     const soon = model.upcoming.find(slot => slot.dayId === entry.dayId && slot.date === date);
-    children.push(el('h2', {}, entry.name), detail(`Planned for ${weekdayWord(date)}. A workout can't be started before its day, or before a missed one is done or skipped.`),
+    children.push(el('h3', {}, entry.name), detail(`Planned for ${weekdayWord(date)}. A workout can't be started before its day, or before a missed one is done or skipped.`),
       previewList(model, soon ?? { exercises: planOf(model, entry.dayId) }, Boolean(soon)),
       soon ? null : detail('Targets show for the next 7 days.'));
     return { children };
@@ -595,11 +603,15 @@
     const panel = date === model.today ? todayPanel(model) : date < model.today ? pastPanel(model, date) : futurePanel(model, date);
     if (date !== model.today) {
       const links = [];
-      if (model.draft) panel.children.push(el('div', { class: 'workout-feature-actions' }, primaryLink('workout.html', 'Resume workout')));
+      if (model.draft) panel.children.push(el('div', { class: 'workout-feature-actions' }, primaryLink(flow.RESUME, 'Resume workout')));
       const back = el('button', { class: 'button button-quiet', type: 'button' }, 'Back to today');
       back.addEventListener('click', () => selectDate(model.today, true));
       panel.children.push(el('div', { class: 'workout-feature-links' }, back, ...links));
     }
+    // The Nutrition card always shows today's food. Its heading says so: "today" while the strip shows today, and
+    // today's own day name while another day is picked, so it never reads as that day's (lead's ruling, 2026-12-08).
+    const foodTitle = $('#food-title');
+    if (foodTitle) foodTitle.textContent = date === model.today ? 'Nutrition today' : `Nutrition, ${weekdayWord(model.today)}`;
     const feature = $('.workout-feature');
     feature.classList.toggle('workout-feature--rest', Boolean(panel.rest));
     $('[data-workout-panel]').replaceChildren(...panel.children.filter(Boolean));

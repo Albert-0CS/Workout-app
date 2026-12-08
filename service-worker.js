@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '5aba372550';
+const shellVersion = '44a000282a';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -55,9 +55,13 @@ const shellFiles = [
   'nutrition-photos.js', 'nutrition-zip.js',
   'nutrition-barcode.js', 'nutrition-scan.js', 'nutrition-scan.css',
   'calendar-strip.js',
+  // The one way to start a workout (2026-12-08): Home loads it, and the tab bar's "+" fetches it on other pages.
+  'start-flow.js',
   // 2e: the Open Food Facts client. Its answers are never saved here: the fetch handler leaves other origins alone.
   'nutrition-online.js',
-  'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
+  // The font: WOFF2 first. The TTF stays in the saved set for this release (lead's ruling, review 2 S2), so a phone
+  // whose browser rejects the WOFF2 still has the font offline; drop it once the iPhone check in font-preview.html passes.
+  'assets/type/PlusJakartaSans.woff2', 'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
   'assets/app-icon-192.png', 'assets/app-icon-512.png',
 ];
 const shellPaths = new Set(shellFiles);

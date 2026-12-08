@@ -5,7 +5,8 @@
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>History · Workout Optimizer</title>
+  <title>Progress · Workout Optimizer</title>
+  <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="anatomy-rotation.css">
   <link rel="stylesheet" href="history-page.css">
@@ -38,13 +39,14 @@
   </header>
 
   <main id="main-content" class="shell workout-history" tabindex="-1">
-    <h1>History</h1>
+    <!-- The page is Progress since 2026-12-08, the name of its tab (lead's ruling); file and address unchanged. -->
+    <h1>Progress</h1>
     <!-- Workouts | Nutrition (2026-12-04). ?view=nutrition keeps the choice on reload and Back. -->
-    <div class="history-views" role="group" aria-label="History of" data-history-views>
+    <div class="history-views" role="group" aria-label="Progress in" data-history-views>
       <button class="button" type="button" data-history-view="workouts" aria-pressed="true">Workouts</button>
       <button class="button" type="button" data-history-view="nutrition" aria-pressed="false">Nutrition</button>
     </div>
-    <noscript><p class="history-page-lead">The history needs JavaScript.</p></noscript>
+    <noscript><p class="history-page-lead">This page needs JavaScript.</p></noscript>
 
     <div data-view-panel="workouts">
     <p class="history-page-lead" data-history-lead>Loading your workouts.</p>

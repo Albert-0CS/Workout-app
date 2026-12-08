@@ -14,7 +14,7 @@
 }
 .library-discovery:has([data-library-equipment][hidden]) { grid-template-columns: minmax(0, 1fr); }
 .library-field { display: grid; min-width: 0; gap: var(--space-1); }
-.library-field label { font-size: var(--font-label); font-weight: 650; }
+.library-field label { font-size: var(--font-label); font-weight: var(--weight-text); }
 .library-field :is(input, select) {
   width: 100%;
   min-width: 0;
@@ -54,7 +54,7 @@
 .library-path :is(a, [aria-current]) { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .library-path a { color: var(--primary); text-underline-offset: .2em; }
 .library-path a:hover { color: var(--primary-hover); }
-.library-path [aria-current] { font-weight: 650; }
+.library-path [aria-current] { font-weight: var(--weight-text); }
 .library-path li:has(.path-divider) [aria-current] { color: var(--primary); }
 .path-divider { color: var(--muted); }
 
@@ -71,7 +71,7 @@
   gap: var(--space-2);
   margin-bottom: var(--space-2);
   font-size: var(--font-label);
-  font-weight: 650;
+  font-weight: var(--weight-title);
 }
 .library-filters h2::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--section-color); }
 #lower-body-filters { --section-color: var(--lower-body); }
@@ -107,7 +107,7 @@
 .exercise-result-body { min-width: 0; padding-block: var(--space-1); }
 .exercise-result h2 {
   font-size: clamp(1.125rem, 2.5vw, 1.4rem);
-  font-weight: 600;
+  font-weight: var(--weight-title);
   letter-spacing: -.01em;
   line-height: 1.3;
   overflow-wrap: anywhere;

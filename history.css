@@ -28,7 +28,7 @@
 
 .history-heading h2 {
   font-size: clamp(1.125rem, 3.2vw, 1.5rem);
-  font-weight: 600;
+  font-weight: var(--weight-title);
   line-height: 1.1;
 }
 
@@ -103,7 +103,7 @@
 .history-section button[aria-pressed="true"] {
   background: var(--surface-tonal);
   color: var(--primary);
-  font-weight: 600;
+  font-weight: var(--weight-control);
 }
 
 .history-section :is(.history-period, .history-range) button { border: 1px solid transparent; }
@@ -154,7 +154,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-weight: 500;
+  font-weight: var(--weight-title);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -266,7 +266,7 @@
 .history-table td {
   padding: 8px 4px;
   border-bottom: 1px solid var(--border);
-  font-weight: 400;
+  font-weight: var(--weight-text);
   text-align: left;
 }
 
@@ -324,10 +324,10 @@
   overflow-wrap: anywhere;
 }
 
-.history-sets strong span { color: var(--muted); font-size: .8rem; font-weight: 500; }
+.history-sets strong span { color: var(--muted); font-size: .8rem; font-weight: var(--weight-text); }
 /* A new personal best (records.js), in strength's own chart colour. */
 .history-sets li.history-set-best { border-color: var(--chart-strength); }
-.history-sets .history-set-best small { color: var(--chart-strength); font-size: .75rem; font-weight: 600; }
+.history-sets .history-set-best small { color: var(--chart-strength); font-size: .75rem; font-weight: var(--weight-text); }
 
 .history-sr-only {
   position: absolute;
