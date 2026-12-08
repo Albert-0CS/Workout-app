@@ -21,6 +21,10 @@
     bar.classList.toggle('is-over', Boolean(progress?.isOver));
     bar.style.setProperty('--fill', `${progress ? progress.fill : 0}%`);
   }
+  function setName(block, name) {
+    const head = block.querySelector('.home-food-macro-name');
+    if (head && head.textContent !== name) head.textContent = name;
+  }
   // The row under the calories holds "left / over" or the note, never both. The note is a live region, so its
   // text is only set when it changes: a refresh with the same words says nothing again.
   function setNote(text) {
@@ -48,7 +52,11 @@
     setBar($('[data-food-kcal] [data-food-bar]'), kcal.progress);
     for (const line of summary.macros) {
       const block = $(`[data-food-macro="${line.key}"]`);
-      block.setAttribute('aria-label', line.label);
+      // Keto and Lower carb count net carbs (D128): the line is named so, seen and spoken (final review, optional 4).
+      // "Net carbs" fits the third of the card on one line (home.css keeps the name to one line), so the card keeps its height.
+      const name = line.net ? 'Net carbs' : names[line.key];
+      setName(block, name);
+      block.setAttribute('aria-label', line.net ? line.label.replace(/^Carbs\b/, 'Net carbs') : line.label);
       block.querySelector('[data-food-macro-value]').textContent = line.text;
       block.querySelector('[data-food-macro-unit]').textContent = line.unit;
       setBar(block.querySelector('[data-food-bar]'), line.progress);
@@ -72,6 +80,7 @@
     setBar($('[data-food-kcal] [data-food-bar]'), null);
     for (const [key, name] of Object.entries(names)) {
       const block = $(`[data-food-macro="${key}"]`);
+      setName(block, name);
       block.setAttribute('aria-label', `${name}, not read yet`);
       block.querySelector('[data-food-macro-value]').textContent = '–';
       block.querySelector('[data-food-macro-unit]').textContent = 'g';

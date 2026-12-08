@@ -10,11 +10,11 @@
 // what opens when the camera can't be used. The camera stops on success, on leaving the view, on closing the sheet,
 // when the page is hidden and when the camera is taken away.
 //
-// The caller (nutrition.js) hands open() its context: foods(), showAmount(food), newFood({ barcode, found, note }),
+// The caller (nutrition.js) hands open() its context: foods(), showAmount(food), newFood({ barcode, note }),
 // back(), and optionally settle() (the sheet's "not saved yet" guard is cleared), and the merge hooks: lookup(code)
 // (the online lookup, nutritionOnline.scanLookup; without it, no online lookup), beforeLookup() (awaited at the Scan
 // tap, for the privacy notice; false means no online lookup for this scan) and found(food, gtin) (where a food the
-// lookup found goes: the food search's check screen; without it, newFood with the found food). The contract is written
+// lookup found goes: the food search's check screen; without it, newFood with the code and the plain line). The contract is written
 // out in planning/PROGRESSION_HANDOFF.md. Uses window.foodTab (nutrition.js) for the sheet; every text goes on screen
 // as textContent.
 (() => {
@@ -254,7 +254,7 @@
       settle();
       // The scanned code is the one kept, whatever code the service files the product under (review 1, M4).
       if (outcome.status === 'found' && typeof ctx.found === 'function') ctx.found(outcome.food, code.gtin);
-      else ctx.newFood({ barcode: code.gtin, found: outcome.status === 'found' ? outcome.food : null, note: B.outcomeNote(outcome) });
+      else ctx.newFood({ barcode: code.gtin, note: B.outcomeNote(outcome) });
     }
 
     function scanView() {

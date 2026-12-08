@@ -12,6 +12,10 @@
   const settings = {
     origin: 'https://world.openfoodfacts.org',
     timeoutMs: 8000,              // then "No answer from Open Food Facts."
+    // A barcode lookup, its second try (D172) included, ends within this, under the scanner's own 15 s
+    // (nutritionBarcode.settings.lookupMs). The second try gets what is left, and is skipped under secondLeastMs.
+    lookupTotalMs: 14000,
+    secondLeastMs: 3000,
     windowMs: 60000,              // the limits are per minute (the service's documented limits, D121)
     reads: 15,                    // product reads a minute
     searches: 10,                 // searches a minute
@@ -354,17 +358,19 @@
   // fetch, now (ms) and onLine are given, so the tests run it on fixtures with a clock they move.
   // Every answer is { ok: true, ... } or { ok: false, error, message, waitMs? }; it never throws.
   function makeClient({ fetch = root.fetch?.bind(root), now = () => Date.now(), onLine = () => root.navigator?.onLine !== false,
-    limiter = makeLimiter(), timeoutMs = settings.timeoutMs } = {}) {
+    limiter = makeLimiter(), timeoutMs = settings.timeoutMs, lookupTotalMs = settings.lookupTotalMs,
+    secondLeastMs = settings.secondLeastMs } = {}) {
     const fail = (error, extra = {}) => ({ ok: false, error, message: messages[error], ...extra });
 
-    async function get(url, kind, allow404) {
+    // waitMs: this request's own limit, when less than timeoutMs (the second try of a lookup).
+    async function get(url, kind, allow404, waitMs = timeoutMs) {
       if (!onLine()) return fail('offline');
       const taken = limiter.take(kind, now());
       if (!taken.ok) return fail('limit', { waitMs: taken.waitMs, message: limitText(kind, taken.waitMs) });
       const stop = typeof AbortController === 'function' ? new AbortController() : null;
       let timedOut = false;
       let timer;
-      const late = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; stop?.abort(); resolve('late'); }, timeoutMs); });
+      const late = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; stop?.abort(); resolve('late'); }, waitMs); });
       try {
         // No cookies, no page address (D19); no extra headers, so no preflight (D124).
         const response = await Promise.race([fetch(url, { method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: stop?.signal }), late]);
@@ -412,18 +418,22 @@
       // { ok, notFound: true, barcode } or a failure. The barcode kept is always the code asked for, as 13 digits.
       // A UPC-A not found is asked for once more under its 8-digit UPC-E (upcEAlias), as one more read of the same
       // limit; when the limit or the network says no to that second read, the answer is the first one: not found.
+      // The whole lookup ends within lookupTotalMs: the second read gets only what is left, and is not sent when less
+      // than secondLeastMs is left, so the scanner's own limit never gives up on an answer still on its way.
       async lookupBarcode(code) {
         const barcode = barcodeKey(code);
         if (!barcode) return { ok: false, error: 'code', message: 'That number doesn\'t look right. Check the last digit.' };
-        const ask = async sent => {
-          const got = await get(productUrl(sent), 'read', true);
+        const started = now();
+        const ask = async (sent, waitMs) => {
+          const got = await get(productUrl(sent), 'read', true, waitMs);
           if (!got.ok) return got;
           const read = readProduct(got.body);
           return read ? { ok: true, ...read } : fail('bad');
         };
-        let got = await ask(sentCode(code));
-        if (got.ok && got.notFound && upcEAlias(barcode)) {
-          const again = await ask(upcEAlias(barcode));
+        let got = await ask(sentCode(code), Math.min(timeoutMs, lookupTotalMs));
+        const left = lookupTotalMs - (now() - started);
+        if (got.ok && got.notFound && upcEAlias(barcode) && left >= secondLeastMs) {
+          const again = await ask(upcEAlias(barcode), Math.min(timeoutMs, left));
           if (again.ok) got = again;
         }
         if (!got.ok) return got;
@@ -448,7 +458,8 @@
     makeClient, client,
     search: words => client().search(words),
     lookupBarcode: code => client().lookupBarcode(code),
-    // The scanner's adapter (D171): through the page's one client, so a scan counts against the same limit as a search.
+    // The scanner's adapter (D171): through the page's one client and its limiter; lookups and searches are counted
+    // apart (15 lookups and 10 searches a minute, D121), so a scan never uses up a search.
     scanLookup: code => client().scanLookup(code),
     attribution: 'Food data from Open Food Facts (openfoodfacts.org), available under the Open Database License.',
     sourceLine: 'From Open Food Facts, entered by its contributors. Check the numbers against the label.',

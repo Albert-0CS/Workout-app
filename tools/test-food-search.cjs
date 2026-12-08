@@ -334,6 +334,11 @@ test('the day on Keto and Lower carb counts net carbs against the limit and name
   assert.deepEqual([plainDay.macros.find(line => line.key === 'carbs').eaten, plainDay.fibreOff], [86, 0], 'Balanced counts carbs as logged');
   assert.deepEqual([N.daySummary(day, null).macros[1].eaten, N.daySummary(day, null).fibreOff], [86, 0], 'no targets: as logged');
   assert.equal(N.daySummary([entry(plain, 100)], keto).fibreOff, 0, 'nothing to take off: no line');
+  // Home names the line "Net carbs" whenever the day counts net (final review, optional 4); only the carbs line.
+  assert.deepEqual(ketoDay.macros.map(line => line.net), [false, true, false], 'Keto: the carbs line is net');
+  assert.equal(N.daySummary([entry(plain, 100)], keto).macros[1].net, true, 'net on Keto even with no fibre taken off');
+  assert.equal(N.daySummary(day, { ...keto, style: 'lowerCarb', carbs: 150 }).macros[1].net, true, 'Lower carb too');
+  assert.deepEqual([plainDay.macros[1].net, N.daySummary(day, null).macros[1].net], [false, false], 'Balanced and no targets: plain carbs');
   // History's days count the same way.
   const days = H.dailyTotals(day, () => keto);
   assert.deepEqual([days[0].carbs, days[0].carbsLimit], [82, true]);
@@ -765,6 +770,29 @@ test('a UPC-A not found is asked for once more under its UPC-E (D171), within th
   const busy = fakeFetch(() => response(503, {}));
   assert.equal((await O.makeClient({ fetch: busy, now: () => 0, onLine: () => true }).scanLookup('049000006346')).status, 'error');
   assert.equal(busy.calls.length, 1);
+});
+
+test('the second try fits inside the lookup\'s own time (final review, optional 2): given what is left, or skipped', async () => {
+  // The defaults: one lookup ends under the scanner's 15 s, the second try's 8 s included.
+  assert.ok(O.settings.lookupTotalMs < B.settings.lookupMs, 'the lookup gives up before the scanner does');
+  // Late first answer (12 s of the 14 used): too little left, so no second read, and the answer is not found.
+  let clock = 0;
+  const late = fakeFetch(() => { clock += 12000; return response(404, fixture('v2-not-found.json')); });
+  assert.deepEqual(await O.makeClient({ fetch: late, now: () => clock, onLine: () => true }).scanLookup('049000006346'), { status: 'not-found' });
+  assert.equal(late.calls.length, 1, 'no second read with 2 s left');
+  // With time left, the second read is sent and is given only what is left (real time, small numbers): the first
+  // answers "not found" at 300 ms, the second never does. 400 ms each would end at 700 ms; the lookup ends near 600 ms,
+  // so a scanner limit of 650 ms gets "not found", not "didn't answer".
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  const hang = fakeFetch(async (url, options) => {
+    if (hang.calls.length === 1) { await wait(300); return response(404, fixture('v2-not-found.json')); }
+    return new Promise((done, fail) => options.signal?.addEventListener('abort', () => fail(new Error('aborted'))));
+  });
+  const client = O.makeClient({ fetch: hang, now: () => Date.now(), onLine: () => true, timeoutMs: 400, lookupTotalMs: 600, secondLeastMs: 100 });
+  const started = Date.now();
+  assert.deepEqual(await B.lookup('049000006346', { lookupBarcode: code => client.scanLookup(code) }, 650), { status: 'not-found' });
+  assert.equal(hang.calls.length, 2, 'the second read was sent');
+  assert.ok(Date.now() - started < 650, `ended at ${Date.now() - started} ms`);
 });
 
 (async () => {

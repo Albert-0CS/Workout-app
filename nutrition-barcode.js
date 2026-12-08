@@ -23,7 +23,7 @@
   const settings = {
     sameReads: 2,        // a code must read the same this many times in a row to count
     frameMs: 160,        // about 6 frames a second
-    lookupMs: 15000,     // the lookup's own limit is 8 s (2e); this only stops a lookup that never answers
+    lookupMs: 15000,     // the lookup ends within 14 s, second try included (2e's lookupTotalMs); this only stops one that never answers
     messageLength: 200,  // the longest message from the lookup shown as it is
     sameWithinMs: 1500,  // the second read must come this soon after the first (review 2, optional 6)
     bandMostPx: 1280,    // the widest band read (D164: from 960, with the camera asked for 1920 x 1080)
@@ -216,10 +216,10 @@
     return { status: 'unavailable' };
   }
 
-  // What the new food form says about the code, by the lookup's outcome. Every line is plain text.
+  // What the new food form says about the code, by the lookup's outcome. Every line is plain text. A found food goes to
+  // the food search's check screen, which has its own line (D173), so 'found' has none here.
   function outcomeNote(outcome) {
     switch (outcome?.status) {
-      case 'found': return 'From Open Food Facts, entered by its contributors. Check the numbers against the label.';
       case 'not-found': return 'This barcode isn\'t in Open Food Facts. Add the food once, and the next scan finds it.';
       case 'offline': return 'No signal, so only your own foods were checked. Add the food once, and the next scan finds it, offline too.';
       case 'error': return outcome.message || 'Open Food Facts didn\'t answer. Add the food yourself, or go back and try again.';

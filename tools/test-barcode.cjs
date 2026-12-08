@@ -290,7 +290,8 @@ test('the online lookup: the four answers pass through, and anything else is "un
 });
 
 test('what the new food form says for each outcome', () => {
-  assert.match(B.outcomeNote({ status: 'found' }), /^From Open Food Facts, entered by its contributors\./);
+  // A found food goes to the check screen (D173), which has its own line; the form's note has no found line.
+  assert.match(B.outcomeNote({ status: 'found' }), /next scan of this barcode finds it/);
   assert.match(B.outcomeNote({ status: 'not-found' }), /isn't in Open Food Facts/);
   assert.match(B.outcomeNote({ status: 'offline' }), /^No signal/);
   assert.equal(B.outcomeNote({ status: 'error', message: 'Busy.' }), 'Busy.');

@@ -187,7 +187,8 @@
 .home-food-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .home-food-macro { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
 .home-food-macro p { margin: 0; }
-.home-food-macro-name { display: flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 500; }
+/* One line: "Net carbs" (Keto, Lower carb) never wraps, so the card keeps its height. */
+.home-food-macro-name { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: .75rem; font-weight: 500; white-space: nowrap; }
 .home-food-macro-name::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--food-bar); }
 /* One line, at a fixed line height: a long line ("1,234.5 / 2,500 g") gets smaller text from home-nutrition.js, never
    a second line, so the card keeps one height (review 2026-12-03). */

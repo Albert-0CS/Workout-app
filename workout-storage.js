@@ -464,8 +464,8 @@ window.workoutStorage = (() => {
   const hasSettings = set => Boolean(set && (set.targets.length || set.profile || set.goal || set.waterGoal || set.stepGoal || set.fatGoal));
   // What markExported keeps for a backup file: { v, weighIns, nutrition } fingerprints. nutrition is null when the file
   // had no food part (it was still being read, or could not be read). v is what the fingerprints cover: a later change
-  // to that (a new nutrition setting, say) raises it, and marks of another version are not used (the dates decide),
-  // so nobody gets a false reminder from the change.
+  // to that (a new nutrition setting, say) raises it. Marks of version 1 are still read for what they cover (see
+  // backupReminder); marks of any other version are not used (the dates decide), so nobody gets a false reminder.
   const backupMarks = ({ weighIns = [], nutrition = null } = {}) =>
     ({ v: MARKS_VERSION, weighIns: fingerprint(cleanWeighIns(weighIns)), nutrition: nutrition ? fingerprint(nutritionSettings(nutrition)) : null });
 
@@ -496,17 +496,28 @@ window.workoutStorage = (() => {
     const settings = nutritionSettings(nutrition);
     const exported = readTime(lastExport);
     if (exported === null) return list.some(isWorkout) || weights.length || hasSettings(settings) ? { reason: 'never' } : null;
-    const kept = marks && marks.v === MARKS_VERSION && readTime(marks.at) === exported ? marks : null;
+    // Marks of version 1 (main's, before the body-fat goal) are used for the parts they hold (final review 2026-12-08,
+    // optional 1): the weigh-ins' fingerprint is the same in both versions, and their nutrition fingerprint covers the
+    // settings without the body-fat goal, so it is compared with that while no body-fat goal is saved (one saved counts
+    // as a change: no version 1 backup held it). So the update never shows a reminder that a Download would clear.
+    const kept = marks && (marks.v === 1 || marks.v === MARKS_VERSION) && readTime(marks.at) === exported ? marks : null;
+    const settingsPrint = set => {
+      if (kept?.v !== 1) return fingerprint(set);
+      if (set.fatGoal !== null) return null;
+      const { fatGoal, ...before } = set;
+      return fingerprint(before);
+    };
     // The last backup had no food part (review 2026-12-05): the nutrition settings are compared at once with the last
     // backup that held it (foodSettings), or count when there is none, as foodBackupDue's 'no-food' does for the food log.
-    if (kept && kept.nutrition === null && settings &&
+    // Only marks of this version say so at once; version 1 marks with no food part count after 14 days, below, as before.
+    if (kept && kept.v === MARKS_VERSION && kept.nutrition === null && settings &&
       (typeof kept.foodSettings === 'string' ? fingerprint(settings) !== kept.foodSettings : hasSettings(settings))) return { reason: 'no-food' };
     const age = now.getTime() - exported;
     if (age <= REMIND_AFTER_DAYS * DAY) return null;
     const trained = list.some(workout => (savedTime(workout) ?? -Infinity) > exported);
     const weighed = typeof kept?.weighIns === 'string' ? fingerprint(weights) !== kept.weighIns
       : weights.some(entry => endOfDay(entry.date) > exported);
-    const changed = !settings ? false : typeof kept?.nutrition === 'string' ? fingerprint(settings) !== kept.nutrition
+    const changed = !settings ? false : typeof kept?.nutrition === 'string' ? settingsPrint(settings) !== kept.nutrition
       : kept && kept.nutrition === null ? (typeof kept.foodSettings === 'string' ? fingerprint(settings) !== kept.foodSettings : hasSettings(settings))
       : settings.targets.some(record => (readTime(record.createdAt) ?? -Infinity) > exported) ||
         (typeof settings.goal?.setOn === 'string' && endOfDay(settings.goal.setOn) > exported);

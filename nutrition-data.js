@@ -504,6 +504,8 @@
         key, name: macroNames[key], eaten, text: fmtGrams(eaten),
         unit: line ? `/ ${fmtGrams(aim)} g${limit ? ' limit' : ''}` : 'g',
         rest, progress: line, limit,
+        // net: this line counts net carbs (Keto and Lower carb, D128), so Home can name it "Net carbs".
+        net: key === 'carbs' && net !== null,
         // "Protein 89 of 170 grams, 81 left", as the Day Log note words it; "Carbs 32 of 50 gram limit, 18 left".
         label: line ? `${macroNames[key]} ${fmtGrams(eaten)} of ${fmtGrams(aim)} ${limit ? 'gram limit' : 'grams'}, ${line.isOver ? fmtGrams(line.over) + ' over' : fmtGrams(line.left) + ' left'}`
           : `${macroNames[key]} ${fmtGrams(eaten)} grams`,
