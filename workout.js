@@ -1,6 +1,6 @@
 (() => {
   const { workoutStorage, workoutProgram: P, workoutProgression: G, workoutEquipment: E, workoutCoach: C,
-    restTimer: R, exerciseNotes: N, exerciseSearch: S } = window;
+    restTimer: R, exerciseNotes: N, exerciseSearch: S, loggerOrder: O } = window;
   const $ = selector => document.querySelector(selector);
   const picker = $('#exercise-picker');
   const search = $('#exercise-search');
@@ -46,16 +46,28 @@
   let announcement;
   let clockTimer;
   let lastSubmit = -Infinity;
+  let lastTickClick = null;
   let tapGuard = { until: -Infinity, x: 0, y: 0 };
   let lightDismissTimer;
   let pickerOpener = null;
   let pickerCountTimer;      // the picker's spoken count waits for a pause in typing   // the button that opened the picker, for focus when it closes without a choice
   let leaving = false;
-  // The exercise just closed with Finish exercise, named in the next-exercise prompt (not saved).
+  // The exercise just closed with Finish exercise, named when no exercise is open (not saved).
   let finishedId = null;
-  // Where the user was before opening exercise `id` (another exercise, or null for the next-exercise
-  // prompt), so removing it goes back there. Not saved; after a reload, removal opens the last card.
-  let returnTo = null;
+  // Logger redesign (2026-12-08). None of these are saved.
+  // The open exercise has one more row than planned, after "+ Add set" (its id), until that set is logged.
+  let extraRowFor = null;
+  // The set just logged, { exerciseId, index }, and the exercise just finished: drawn once with their animation.
+  let justLogged = null;
+  let justFinished = null;
+  // "Bench Press done. Next: Overhead Press": shown at the next draw after Finish exercise, then dropped.
+  let finishBanner = null;
+  // The pop-up shown: { id, kind: 'menu' | 'details', edit: null | set index | 'new' }, or null.
+  let sheetView = null;
+  let sheetOpener = null;
+  // An empty workout opened with no exercise is held here, not saved, until its first exercise is added (2026-12-08),
+  // so a look at the logger never leaves a workout in progress behind it (Home, today's program day).
+  let draftUnsaved = false;
   // The reps-left choice for the set being typed, 0 to 4, or null for no choice.
   let rirChoice = null;
   // The set just logged with no reps-left choice, as { exerciseId, index }: the form asks for it once.
@@ -94,8 +106,14 @@
     node.append(...children);
     return node;
   }
-  // Shown on the open card of a planned exercise with nothing logged yet. It waits in #editor-parts otherwise.
-  const swapButton = element('button', { id: 'swap-exercise', className: 'button button-quiet swap-exercise', type: 'button' }, 'Swap exercise');
+  const sheet = $('#exercise-sheet');
+  // The warm-up toggle is a button ("W" in the table) with aria-pressed.
+  const warmupButton = $('#set-warmup');
+  const warmupOn = () => warmupButton.getAttribute('aria-pressed') === 'true';
+  const setWarmup = on => warmupButton.setAttribute('aria-pressed', String(Boolean(on)));
+  // An exercise's box, found by its id (never by its place on screen, which changes as exercises are done).
+  const boxFor = id => [...document.querySelectorAll('#exercise-stack [data-exercise-id]')].find(box => box.dataset.exerciseId === id) ?? null;
+  const findItem = id => draft?.exercises.find(exercise => exercise.exerciseId === id) ?? null;
 
   const titleCase = id => id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   const exerciseName = id => names.get(id)?.name || titleCase(id);
@@ -419,8 +437,9 @@
     if (!saved) return;
     coachDid([item], () => ({ chose: useRule ? 'rule' : 'coach' }));
     render();
+    if (sheet.open) drawSheet();
     announce(useRule ? 'Using the rule\'s target.' : 'Using the coach\'s target.');
-    $('#exercise-stack').children[draft.exercises.findIndex(exercise => exercise.exerciseId === item.exerciseId)]?.querySelector('.coach-choice')?.focus();
+    (sheet.open ? sheet : boxFor(item.exerciseId))?.querySelector('.coach-choice')?.focus();
   }
 
   // The coach's line on a card whose target it changed, until a working set is logged.
@@ -454,13 +473,13 @@
   // Where focus goes once a card has been drawn again: the next question on it, the set form when it is the open
   // card, or the closed card's own button.
   function focusCard(exerciseId) {
-    const card = $('#exercise-stack').children[draft.exercises.findIndex(exercise => exercise.exerciseId === exerciseId)];
+    const card = boxFor(exerciseId);
     const next = card?.querySelector('.exercise-question button, .exercise-fix a');
     if (next) {
       next.focus({ preventScroll: true });
       next.closest('.exercise-question').scrollIntoView({ block: 'nearest' });
     } else if (draft.active === exerciseId) focusForm();
-    else card?.querySelector('.add-set')?.focus();
+    else card?.querySelector('.ex-open')?.focus();
   }
 
   function questionBlock(item, question) {
@@ -535,8 +554,7 @@
       const back = question && question.kind !== 'lower' ? questionBlock(item, question) : null;
       if (back) block.replaceWith(back); else block.remove();
       announce('Swap cancelled.');
-      const onCard = swapButton.isConnected && !$('#editor-parts').contains(swapButton) && draft.active === item.exerciseId;
-      (back?.querySelector('button') ?? (onCard ? swapButton : $('#set-title'))).focus({ preventScroll: true });
+      (back?.querySelector('button') ?? $('#now-title') ?? heading).focus({ preventScroll: true });
     };
     block.append(element('div', { className: 'question-actions' }, button('Just this workout', () => completeSwap(false)),
       button('My whole split', () => completeSwap(true)), button('Cancel', cancel, true)));
@@ -596,11 +614,13 @@
       const fresh = { exerciseId: toId, sets: [], ...planFields(toId, plan, draft.date, answers), ...(whole ? {} : { splitExercise: inSplit }) };
       // Sets already logged stay where they were done. With a working set in, the old exercise is closed at what
       // was done. With warm-ups only, it stays as a plain entry with no plan.
+      // The closed one counts as done (logger redesign, 2026-12-08), so it goes to Done.
       const kept = !item.sets.length ? [] : done
-        ? [{ ...item, plannedSets: done, plan: { ...item.plan, sets: done }, typo: null, warmups: null, stall: null }]
-        : [{ exerciseId: fromId, sets: item.sets, ...(typeof item.note === 'string' && item.note ? { note: item.note } : {}) }];
-      const exercises = draft.exercises.flatMap(exercise => exercise === item ? [...kept, fresh] : [exercise]);
-      return { draft: { ...draft, exercises, active: draft.active === fromId ? toId : draft.active }, program: changed, answers: item.stall?.lastId ? answers : undefined };
+        ? [{ ...item, plannedSets: done, plan: { ...item.plan, sets: done }, typo: null, warmups: null, stall: null, done: true }]
+        : [{ exerciseId: fromId, sets: item.sets, ...(typeof item.note === 'string' && item.note ? { note: item.note } : {}), done: true }];
+      const active = draft.active === fromId ? toId : draft.active;
+      const exercises = O.ordered(draft.exercises.flatMap(exercise => exercise === item ? [...kept, fresh] : [exercise]), active);
+      return { draft: { ...draft, exercises, active }, program: changed, answers: item.stall?.lastId ? answers : undefined };
     }, 'The swap could not be saved. Try again.');
     if (!saved) return;
     if (changed) program = changed;
@@ -611,28 +631,27 @@
     focusCard(toId);
   }
 
-  function renderTarget(current, target, setIndex) {
+  // The line under the open exercise's name: why its targets are what they are (a break, a first time, a back-off),
+  // until a set is logged. The targets themselves fill the table's rows.
+  function renderTarget(current, target) {
     const line = $('#set-target');
-    let text = '';
-    if (target) {
-      text = target.weight === null ? 'Target · you pick the weight, ' + rangeText(current.repRange)
-        : 'Target, set ' + (setIndex + 1) + ' · ' + (current.plan?.step === null && target.weight === 0 ? 'bodyweight × ' + target.reps : setLabel(target));
-    }
+    const pick = target && target.weight === null ? 'You pick the weight. ' + rangeText(current.repRange) + '.' : '';
     const note = !current.sets.length && editing === null ? current.targetNote : '';
-    line.textContent = [text, note].filter(Boolean).join('. ');
+    line.textContent = note || pick;
     line.hidden = !line.textContent;
   }
 
+  // The reps-left choices go with a logged set being changed (a new set is rated right after it is logged).
   function renderEffort() {
-    const warmup = $('#set-warmup').checked;
-    $('#set-effort').hidden = warmup || !$('#effort-ask').hidden;
+    const warmup = warmupOn();
+    $('#set-effort').hidden = warmup;
     form.querySelectorAll('[data-rir]').forEach(button => {
       button.setAttribute('aria-pressed', String(!warmup && Number(button.dataset.rir) === rirChoice));
       button.disabled = warmup;
     });
-    // A warm-up has no target. The working set's target comes back when the tick is cleared.
-    const line = $('#set-target');
-    line.hidden = warmup || !line.textContent;
+    // The W toggle shows W while on, otherwise the set's number. In the editor of a logged set it says its word.
+    const inEditor = Boolean(warmupButton.closest('.set-editor'));
+    warmupButton.textContent = inEditor ? 'Warm-up' : warmup ? 'W' : warmupButton.dataset.number ?? '';
   }
 
   // A working set logged with no reps-left choice is asked about right after it (decided 2026-11-26), and the rating
@@ -644,13 +663,13 @@
     const show = index >= 0 && editing === null;
     askEffort = show ? { exerciseId: current.exerciseId, index } : null;
     $('#effort-ask').hidden = !show;
-    $('#set-effort').hidden = show || $('#set-warmup').checked;
     if (show) $('#effort-ask-text').textContent = setName(current.sets, index) + ' logged. How many more reps could you have done?';
   }
   // When a rating is still owed on the open exercise: says so, puts the focus on the choices, and gives true.
   function effortOwed() {
     if (!askEffort || askEffort.exerciseId !== draft.active || $('#effort-ask').hidden) return false;
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
+    closeSheet();
     announce('Pick how many reps you had left on ' + setName(current.sets, askEffort.index).toLowerCase() + ' first.');
     $('#effort-ask').scrollIntoView({ block: 'nearest' });
     $('#effort-ask button')?.focus({ preventScroll: true });
@@ -666,7 +685,8 @@
   }
 
   // The ask stays up until the rating is saved. A save that fails leaves it there, so the tap can be made again.
-  async function answerEffort(rir) {
+  // event: the tap, so its second half (a double tap) can't land on the − and + row that moves up under the finger.
+  async function answerEffort(rir, event) {
     if (saving) return;
     const asked = askEffort;
     if (!asked || !Number.isInteger(rir)) return;
@@ -677,16 +697,20 @@
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     // The nudge belongs under the newest set only.
     nudge = rir >= 3 && current && asked.index === current.sets.length - 1 ? asked : null;
-    if (!typed) render();   // Drawn again for the set card, unless that would wipe a set being typed.
-    else {
-      renderEffortAsk(current);
-      renderNudge(current);
-      persistEntry();
-    }
+    // Drawn again for the logged row, keeping a set being typed as it is.
+    render({ keepTyped: typed });
+    guardTaps(event);
     announce('Saved. ' + (rir === 4 ? '4 or more' : rir) + ' left.' + (nudge ? ' We recommend stopping 0 to 2 reps short.' : '') +
       (askEffort ? ' ' + $('#effort-ask-text').textContent : ''));
     if (askEffort) $('#effort-ask button')?.focus();
-    else $('.log-set').focus();
+    else focusEntry();
+  }
+
+  // Focus on the next thing to tap in the open exercise: the next row's tick, else Finish exercise or + Add set.
+  function focusEntry() {
+    const next = $('#set-rows .tick-log') ?? [$('#finish-exercise'), $('#add-set')].find(button => button?.isConnected && !button.hidden && !$('#editor-parts').contains(button));
+    next?.focus({ preventScroll: true });
+    next?.closest('tr, .ex-now > *')?.scrollIntoView({ block: 'nearest' });
   }
 
   const startTime = workout => typeof workout.startedAt === 'string' ? Date.parse(workout.startedAt) : NaN;
@@ -761,33 +785,51 @@
     tapGuard = { until: Math.min(event.timeStamp, performance.now()) + 500, x: event.clientX, y: event.clientY };
   };
 
-  // Focus the set form and scroll the least needed to show its exercise's name through Log set,
+  // Focus the open exercise's name and scroll the least needed to show it through the row being typed,
   // above the sticky footer (html's scroll-padding-bottom in workout.css reserves its height).
-  function focusForm() {
-    const title = $('#set-title');
+  // leads: what should also be in view above the name when it fits, the nearest to the name last (after Finish exercise,
+  // the finished Done box and the "done. Next:" banner, so the celebration is seen).
+  function focusForm(leads = []) {
+    const title = $('#now-title');
+    if (!title) return;
     title.focus({ preventScroll: true });
     // The visible part of the page (smaller than the window when a phone is pinch-zoomed).
     const view = window.visualViewport;
-    // The rest timer floats over the top of the screen, so the form counts as in view only below it.
+    // The rest timer floats over the top of the screen, so the box counts as in view only below it.
     const viewTop = Math.max(view ? view.offsetTop : 0, restBox.hidden ? 0 : restBox.getBoundingClientRect().bottom + 8);
     const viewBottom = (view ? view.offsetTop + view.height : innerHeight) -
       (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
     const room = viewBottom - viewTop;
-    const bottom = form.getBoundingClientRect().bottom;
-    const name = form.closest('.exercise-card')?.querySelector('.editor-heading');
-    // Leave the name out when it doesn't fit with the form, and on a short screen keep just the heading in view.
-    const first = name && bottom - name.getBoundingClientRect().top <= room ? name : form;
+    // The row being typed (with its row of − and + under it), else the whole table.
+    const rows = [...document.querySelectorAll('#set-rows .row-entry, #set-rows .set-editor, #set-rows .row-steps')];
+    const last = rows.at(-1) ?? form;
+    const bottom = last.getBoundingClientRect().bottom;
+    const head = title.closest('.ex-now')?.querySelector('.now-head') ?? title;
+    // The highest lead that fits with the row, else the name; leave the name out when it doesn't fit with the row, and
+    // on a short screen keep just the heading in view.
+    const fits = node => node?.isConnected && !node.hidden && bottom - node.getBoundingClientRect().top <= room;
+    const lead = leads.find(fits);
+    const first = lead ?? (fits(head) ? head : rows[0] ?? form);
+    if (lead) {
+      window.scrollBy(0, lead.getBoundingClientRect().top - viewTop);
+      return;
+    }
     const top = first.getBoundingClientRect().top;
     if (bottom - top > room) title.scrollIntoView({ block: 'nearest' });
     else if (top < viewTop) first.scrollIntoView({ block: 'start' });
-    else if (bottom > viewBottom) form.scrollIntoView({ block: 'end' });
+    else if (bottom > viewBottom) last.scrollIntoView({ block: 'end' });
   }
 
-  // True when the set form is showing values the user typed but has not logged.
+  // True when the row being typed shows values the user typed but has not logged.
   // (A half-typed number such as "-" reads as '' but sets validity.badInput.)
-  const hasUnsavedSet = () => !!draft && !$('#logger').hidden && !$('#editor-parts').contains(form) &&
+  const hasUnsavedSet = () => !!draft && !$('#logger').hidden && !$('#editor-parts').contains(form) && !$('#set-parts').contains(weightInput) &&
     (repsInput.validity.badInput || setInputs.some((input, index) => input.value !== initialSetValues[index]) ||
-      rirChoice !== initialExtras.rir || $('#set-warmup').checked !== initialExtras.warmup);
+      rirChoice !== initialExtras.rir || warmupOn() !== initialExtras.warmup);
+  // What is typed in that row, as the draft entry keeps it for a reload.
+  const typedEntry = () => ({
+    exerciseId: draft.active, editing, values: setInputs.map(input => input.value),
+    rir: rirChoice, warmup: warmupOn(), weightSource, clearedSource, clearedForWarmup,
+  });
   const confirmDiscardSet = () => !hasUnsavedSet() || confirm('Discard the set you entered but did not log?');
 
   const beforeLeaving = event => { if (!leaving) event.preventDefault(); };
@@ -811,6 +853,7 @@
   function renderNoteBox() {
     const open = noteOpenFor === noteInput.dataset.exerciseId || noteInput.value !== '';
     $('#exercise-note-field').hidden = !open;
+    noteBox.hidden = !open;
     $('#exercise-note-open').hidden = open;
   }
   // The note from earlier workouts, beside Last time. Shown as it was written: it never changes a target.
@@ -833,6 +876,7 @@
   }
   function renderRest() {
     let shown = null;
+    let popup = false;
     try { shown = restState(); } catch { /* no timer */ }
     if (!shown) {
       stopRest();
@@ -879,7 +923,10 @@
     const hadFocus = restBox.contains(document.activeElement);
     clearRest();
     announce('Rest timer dismissed.');
-    if (hadFocus) (draft.active ? $('.log-set') : $('#next-title')).focus({ preventScroll: true });
+    if (hadFocus) {
+      if (draft.active) focusEntry();
+      else $('#next-title').focus({ preventScroll: true });
+    }
   }
   // − and + move this rest and the length of the next ones (remembered on this device).
   function stepRest(delta) {
@@ -893,20 +940,35 @@
     announce(!now || now.done ? 'Rest over.' : R.spoken(Math.ceil(now.remaining / 1000)) + ' left. Your rests are now ' + R.spoken(rest.lengths[rest.timer.kind]) + '.');
   }
 
+  // The workout's name and muscle focus as typed in This workout. They go into the draft with the next save of any kind,
+  // as the notes do (a save of their own would swallow the next tap), and a reload brings them back (persistEntry).
+  function typedDetails() {
+    const boxes = [...document.querySelectorAll('#focus-groups input[name=focus]')];
+    const saved = Array.isArray(draft.focusTags) ? draft.focusTags : [];
+    // A saved focus with no box here (an older value) stays; the rest follow the boxes, in their saved order first.
+    const box = id => boxes.find(item => item.value === id);
+    const focusTags = boxes.length ? [...saved.filter(id => !box(id) || box(id).checked), ...boxes.filter(item => item.checked && !saved.includes(item.value)).map(item => item.value)] : saved;
+    return { name: nameInput.value.trim().slice(0, 80) || 'Workout', focusTags };
+  }
+  const withDetails = workout => $('#logger').hidden ? workout : { ...workout, ...typedDetails() };
+  const detailsChanged = () => {
+    const typed = typedDetails();
+    return typed.name !== (draft.name || 'Workout') || JSON.stringify(typed.focusTags) !== JSON.stringify(Array.isArray(draft.focusTags) ? draft.focusTags : []);
+  };
+
   function persistEntry() {
-    if (!draft || $('#logger').hidden) return;
+    // An empty workout not yet saved (nothing added) has no draft for an entry to belong to.
+    if (!draft || $('#logger').hidden || draftUnsaved) return;
     const note = $('#workout-note').value;
-    const set = hasUnsavedSet() ? {
-      exerciseId: draft.active, editing, values: setInputs.map(input => input.value),
-      rir: rirChoice, warmup: $('#set-warmup').checked, weightSource, clearedSource, clearedForWarmup,
-    } : null;
-    const noteChanged = note !== (draft.note ?? '');
+    const set = hasUnsavedSet() ? typedEntry() : null;
+    const noteChanged = note !== (draft.note ?? '') || detailsChanged();
+    const details = detailsChanged() ? typedDetails() : null;
     // A note on the exercise typed but not yet saved is kept here too, so a reload brings it back.
     const exerciseNote = typedNote();
     try {
       if (set || noteChanged || exerciseNote || entrySnapshot) {
         entrySnapshot = workoutStorage.saveDraftEntry(draft, draftSnapshot, entrySnapshot,
-          set || noteChanged || exerciseNote ? { note, set, ...(exerciseNote ? { exerciseNote } : {}) } : null);
+          set || noteChanged || exerciseNote ? { note, set, ...(exerciseNote ? { exerciseNote } : {}), ...(details ? { details } : {}) } : null);
       }
       entrySaved = !repsInput.validity.badInput || !set;
     } catch {
@@ -917,12 +979,13 @@
   }
 
   function restoreEntry(set, current) {
-    if (set?.exerciseId !== current.exerciseId || !Array.isArray(set.values) ||
+    if (set?.exerciseId !== current.exerciseId || $('#set-parts').contains(weightInput) || !Array.isArray(set.values) ||
       typeof set.values[0] !== 'string' || typeof set.values[1] !== 'string' || !['lb', 'kg'].includes(set.values[2])) return false;
     for (const [index, input] of setInputs.entries()) input.value = set.values[index];
     unitSelect.dataset.previous = unitSelect.value;
-    rirChoice = Number.isInteger(set.rir) && set.rir >= 0 && set.rir <= 4 ? set.rir : null;
-    $('#set-warmup').checked = set.warmup === true;
+    // A new set is rated after it is logged, so only a logged set being changed brings its rating back.
+    rirChoice = editing !== null && Number.isInteger(set.rir) && set.rir >= 0 && set.rir <= 4 ? set.rir : null;
+    setWarmup(set.warmup === true);
     const usableSource = source => Number.isFinite(source?.weight) && ['lb', 'kg'].includes(source.unit) ? source : null;
     weightSource = usableSource(set.weightSource);
     clearedSource = usableSource(set.clearedSource);
@@ -949,6 +1012,8 @@
       const stale = error.message === 'Draft changed in another tab';
       showError(stale ? staleError : error.shown ?? failure, stale);
       $('#logger-error').scrollIntoView({ block: 'nearest' });
+      // The page's message is behind an open pop-up, so the pop-up says it too.
+      if (sheet.open) sheetAlert(stale ? staleError : error.shown ?? failure, stale);
       return false;
     } finally {
       saving = false;
@@ -958,11 +1023,18 @@
   function save(nextDraft) {
     // The note box is part of the unfinished workout once the logger is open.
     // So is the note box of the open exercise.
-    nextDraft = withTypedNote({ ...nextDraft, revision: newId() });
+    nextDraft = withDetails(withTypedNote({ ...nextDraft, revision: newId() }));
     if (!$('#logger').hidden) nextDraft.note = $('#workout-note').value.trim().slice(0, 500);
+    // An empty workout is first saved with its first exercise; its clock starts then.
+    const first = draftUnsaved;
+    if (first) nextDraft.startedAt = new Date().toISOString();
     return changeDraft(async () => {
       draftSnapshot = await workoutStorage.saveDraft(nextDraft, draftSnapshot);
       draft = nextDraft;
+      if (first) {
+        draftUnsaved = false;
+        startClock(draft);
+      }
     }, 'This change could not be saved. Check that your browser allows site storage and try again.');
   }
 
@@ -975,7 +1047,7 @@
     return changeDraft(async () => {
       draftSnapshot = await workoutStorage.commit(draftSnapshot, () => {
         next = make();
-        next = { ...next, draft: withTypedNote({ ...next.draft, revision: newId() }) };
+        next = { ...next, draft: withDetails(withTypedNote({ ...next.draft, revision: newId() })) };
         // The note box is part of the unfinished workout once the logger is open, as in save().
         if (!$('#logger').hidden) next = { ...next, draft: { ...next.draft, note: $('#workout-note').value.trim().slice(0, 500) } };
         return next;
@@ -984,11 +1056,25 @@
     }, failure);
   }
 
+  // A picked exercise joins the workout: it opens when no exercise is open, otherwise it waits at the foot of Up next.
   function withExercise(workout, id) {
-    const exercises = workout.exercises.some(exercise => exercise.exerciseId === id)
-      ? workout.exercises
-      : [...workout.exercises, { exerciseId: id, sets: [] }];
-    return { ...workout, active: id, exercises };
+    if (workout.exercises.some(exercise => exercise.exerciseId === id)) return workout;
+    const active = workout.active ?? id;
+    return { ...workout, active, exercises: O.ordered([...workout.exercises, { exerciseId: id, sets: [] }], active) };
+  }
+
+  // The last workout that has this exercise (a workout called a typo is passed over): its sets, warm-ups included, its
+  // date, the workout's note and your note on the exercise. null when there is none.
+  function lastSession(id) {
+    let setAside = [];
+    try { setAside = workoutStorage.readAnswers().setAside; } catch { /* show every workout */ }
+    for (let index = workouts.length - 1; index >= 0; index--) {
+      if (setAside.includes(workouts[index].id)) continue;
+      const entry = workouts[index].exercises.find(exercise => exercise.exerciseId === id);
+      if (entry?.sets.length) return { sets: entry.sets, working: entry.sets.filter(isWorking), date: workouts[index].date,
+        workoutNote: workouts[index].note, note: typeof entry.note === 'string' ? entry.note : '' };
+    }
+    return null;
   }
 
   function lastSessionSet(id, setIndex) {
@@ -1029,41 +1115,28 @@
     return best && workout.exercises[best.exerciseIndex] === item ? best.setIndex : -1;
   }
 
-  // owner: the draft exercise the sets belong to (makes cards editable), or null for read-only cards.
+  // The summary's read-only set cards (the logger itself shows sets as a table since 2026-12-08).
   // range: the rep range the exercise was planned with, when it had one. A set under it says so.
   // best: the index of the set that is a new personal best, or -1.
-  function setCards(sets, owner, range = owner?.repRange, best = -1) {
+  function setCards(sets, range, best = -1) {
     return sets.map((set, index) => {
       const under = Array.isArray(range) && isWorking(set) && set.reps < range[0] ? 'Under your ' + range[0] + '–' + range[1] + ' range' : '';
       const isBest = index === best;
-      const card = element(owner ? 'button' : 'div', { className: (owner ? 'button set-card' : 'set-card') + (isBest ? ' set-card-best' : '') },
+      const card = element('div', { className: 'set-card' + (isBest ? ' set-card-best' : '') },
         element('span', {}, setName(sets, index)), element('strong', {}, setLabel(set)), ...(setNote(set) ? [element('small', {}, setNote(set))] : []),
         ...(under ? [element('small', {}, under)] : []), ...(isBest ? [element('small', { className: 'set-best' }, 'New best')] : []));
-      if (owner) {
-        card.type = 'button';
-        card.setAttribute('aria-label', 'Edit ' + exerciseName(owner.exerciseId) + ' ' + setName(sets, index).toLowerCase() + ', ' + setLabel(set) + (setNote(set) ? ', ' + setNote(set) : '') + (under ? ', ' + under.toLowerCase() : '') + (isBest ? ', a new personal best' : ''));
-        if (owner.exerciseId === draft.active && index === editing) card.setAttribute('aria-current', 'true');
-        card.addEventListener('click', event => activate(owner.exerciseId, index, event));
-      }
       return element('li', {}, card);
     });
   }
 
-  // event: the click that asked for this, so a quick second tap can't land on the moved form.
-  async function activate(id, setIndex = null, event) {
-    if (saving) return;
-    // Already showing this exercise and set: keep whatever is typed.
-    if (id !== draft.active || setIndex !== editing) {
-      if (!confirmDiscardSet()) return;
-      if (id !== draft.active) {
-        const from = draft.active;
-        if (!await save({ ...draft, active: id })) return;
-        returnTo = { id, active: from };
-      }
-      editing = setIndex;
-      render();
-    }
-    focusForm();
+  // A logged set of the open exercise opens for changes in its row. event: the tap that asked for it.
+  function editSet(index, event) {
+    if (saving || index === editing || !confirmDiscardSet()) return;
+    editing = index;
+    extraRowFor = null;
+    render();
+    weightInput.focus({ preventScroll: true });
+    $('#set-rows .set-editor')?.scrollIntoView({ block: 'nearest' });
     guardTaps(event);
   }
 
@@ -1082,115 +1155,306 @@
     return [list];
   }
 
-  function exerciseCard(item, active) {
-    const info = names.get(item.exerciseId);
+  // ---------- the session screen (logger redesign, 2026-12-08) ----------
+  // Done exercises above, the open one (Now) in the middle, Up next below, each in its own rounded box. The groups are
+  // worked out from the draft each time (logger-extras.js loggerOrder). The name is a link to the exercise's profile;
+  // a tap anywhere else on a Done or Up next box opens its pop-up and never leaves the workout.
+  function nameLink(id) {
+    const name = exerciseName(id);
+    return hasProfile(id) ? element('a', { className: 'ex-name', href: id + '.html' }, name) : element('span', { className: 'ex-name' }, name);
+  }
+  const inPounds = set => set.unit === 'kg' ? set.weight * KG_TO_LB : set.weight;
+  // "3 × 8, 8, 7 @ 185 lb": the working sets' reps, at the heaviest of them.
+  function doneSummary(item) {
+    const sets = item.sets.filter(isWorking);
+    if (!sets.length) return item.sets.length ? plural(item.sets.length, 'warm-up set') : 'No sets logged';
+    const top = sets.reduce((best, set) => inPounds(set) > inPounds(best) ? set : best);
+    return sets.length + ' × ' + sets.map(set => set.reps).join(', ') + ' @ ' + top.weight + ' ' + top.unit;
+  }
+  function targetWeightText(item, target) {
+    if (!target || target.weight === null) return '';
+    return item.plan?.step === null && target.weight === 0 ? 'bodyweight' : target.weight + ' ' + target.unit;
+  }
+  // "3 sets · 8–12 reps · 135 lb" for a planned exercise; last time's sets for one you added.
+  function planSummary(item) {
+    if (!item.plannedSets) {
+      const last = lastSession(item.exerciseId);
+      return last?.working.length ? 'Last time ' + doneSummary({ sets: last.working }) : 'Added by you';
+    }
+    const logged = workingCount(item);
+    const weight = targetWeightText(item, item.targets?.[logged] ?? item.targets?.[0]);
+    return (logged ? logged + ' of ' + plural(item.plannedSets, 'set') + ' logged' : plural(item.plannedSets, 'set')) +
+      ' · ' + rangeText(item.repRange) + (weight ? ' · ' + weight : '');
+  }
+  const svgNode = (tag, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+  };
+  // The check mark on a tick and on a Done badge. pathLength lets the animation draw it.
+  const checkIcon = () => {
+    const svg = svgNode('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+    svg.append(svgNode('path', { d: 'M5 12.5l4.5 4.5L19 7.5', pathLength: '1' }));
+    return svg;
+  };
+  const hidden = node => {
+    node.setAttribute('aria-hidden', 'true');
+    return node;
+  };
+
+  // The open exercise's muscle and movement tags, compact (the owner's direction, 2026-12-08: on the Now exercise only,
+  // never on Done or Up next boxes): the same order and colours as its library card, as plain words. Its ⋯ menu has the
+  // linked tags.
+  function compactTags(id) {
+    const tags = names.get(id)?.tags ?? [];
+    if (!tags.length) return [];
+    const list = element('ul', { className: 'ex-tags' }, ...tags.map(tag => {
+      const chip = element('span', { className: tag.key.startsWith('movement-action:') ? 'movement-action-tag' : '' }, tag.label);
+      if (tag.muscleRole) chip.dataset.muscleRole = tag.muscleRole;
+      return element('li', {}, chip);
+    }));
+    list.setAttribute('aria-label', exerciseName(id) + ' tags');
+    return [list];
+  }
+  // A Done box's sets as chips (2026-12-08; the reviewer's ruling): one chip for each run of sets in a row at the same
+  // weight, "185 lb × 8, 8, 7", the unit inside; warm-ups muted with a W; the chip holding the new best outlined and
+  // marked "best". A screen reader hears each set whole, one by one.
+  function setChips(item) {
+    const best = bestIndex(liveBests, draft, item);
+    const chips = O.setRuns(item.sets).map(run => {
+      const hasBest = run.indexes.includes(best);
+      const seen = hidden(element('span', {}, ...(run.warmup ? [element('b', {}, 'W')] : []),
+        run.weight + ' ' + run.unit + ' × ' + run.reps.join(', '), ...(hasBest ? [element('small', {}, 'best')] : [])));
+      const said = run.indexes.map(index => element('span', { className: 'logger-sr' }, (run.warmup ? 'Warm-up, ' : 'Set ' + (workingBefore(item.sets, index) + 1) + ', ') +
+        setLabel(item.sets[index]) + (index === best ? ', a new personal best' : '') + '. '));
+      return element('li', { className: 'set-chip' + (run.warmup ? ' chip-warmup' : '') + (hasBest ? ' chip-best' : '') }, seen, ...said);
+    });
+    const list = element('ul', { className: 'set-chips' }, ...chips);
+    list.setAttribute('aria-label', 'Sets logged');
+    return list;
+  }
+  // A Done or Up next exercise: one line with its name, its sets or its plan, and a button for its pop-up.
+  function collapsedBox(item, kind) {
     const name = exerciseName(item.exerciseId);
-    const details = element('div', {}, element('h2', {}, name));
-    if (item.plannedSets) details.append(element('p', { className: 'exercise-plan' }, plural(item.plannedSets, 'set') + ' planned · ' + rangeText(item.repRange)));
-    if (hasProfile(item.exerciseId)) {
-      const guide = element('a', { className: 'history-link', href: item.exerciseId + '.html' }, 'View exercise guide →');
-      // Every card has this link, so its name says which exercise (the arrow is not read out).
-      guide.setAttribute('aria-label', 'View exercise guide for ' + name);
-      details.append(guide);
-    }
-    const card = element('article', { className: 'logger-panel exercise-card' },
-      element('header', { className: 'editor-heading' }, ...exerciseTags(info, name), details,
-        ...(info ? [element('img', { src: info.image, alt: '', width: 56, height: 56, loading: 'lazy' })] : [])));
-    card.setAttribute('aria-label', name);
-    const swapping = Boolean(swap?.toId) && swap.fromId === item.exerciseId;
-    const question = swapping ? null : questionFor(item);
-    const first = question && question.kind !== 'lower';
-    if (swapping) card.append(swapBlock(item));
-    if (first) card.append(questionBlock(item, question));
-    else if (!swapping && fixOffer?.exerciseId === item.exerciseId && !item.sets.some(isWorking)) card.append(fixBlock(fixOffer));
-    // The coach's line goes under any question, and stays until a working set is logged.
-    if (!swapping && C && item.coach?.changed && ['coach', 'rule-chosen'].includes(item.targetSource) && !item.sets.some(isWorking)) card.append(coachBlock(item));
-    if (active) {
-      card.setAttribute('aria-current', 'true');
-      card.append(form);
-    } else if (typeof item.note === 'string' && item.note) {
-      card.append(element('p', { className: 'exercise-card-note' }, 'Note: ' + item.note));
-    }
-    if (item.sets.length) {
-      card.append(element('section', { className: 'logged-sets' },
-        element('h3', {}, 'Logged sets'),
-        element('ul', { className: 'set-cards' }, ...setCards(item.sets, item, undefined, bestIndex(liveBests, draft, item)))));
-    }
-    if (question && !first) card.append(questionBlock(item, question));
-    if (active) {
-      card.append(noteBox, $('#finish-exercise'), $('#remove-exercise'));
-      if (swappable(item)) card.append(swapButton);
-      else $('#editor-parts').append(swapButton);
-    } else {
-      const add = element('button', { className: 'button add-set', type: 'button' }, '+ Add set');
-      add.setAttribute('aria-label', 'Add set to ' + name);
-      add.addEventListener('click', event => activate(item.exerciseId, null, event));
-      card.append(add);
-    }
-    return card;
+    const open = element('button', { className: 'ex-open', type: 'button' }, hidden(element('span', {}, '›')));
+    open.setAttribute('aria-label', 'Details for ' + name);
+    open.setAttribute('aria-haspopup', 'dialog');
+    open.addEventListener('click', event => openSheet(item.exerciseId, 'details', event));
+    const badge = hidden(element('span', { className: 'ex-badge' }, ...(kind === 'done' ? [checkIcon()] : [])));
+    const box = element('li', { className: 'ex-box ex-' + kind + (kind === 'done' && justFinished === item.exerciseId ? ' just-finished' : '') },
+      element('div', { className: 'ex-row' }, badge,
+        element('div', { className: 'ex-info' }, element('h3', {}, nameLink(item.exerciseId)),
+          kind === 'done' && item.sets.length ? setChips(item) : element('p', { className: 'ex-sub' }, kind === 'done' ? doneSummary(item) : planSummary(item))),
+        open));
+    box.dataset.exerciseId = item.exerciseId;
+    // A tap anywhere on the box but its name (or a question's answer) opens its pop-up: the owner's direction, 2026-12-08.
+    box.addEventListener('click', event => {
+      if (event.target.closest('a, button, input, select, textarea, label, .exercise-question')) return;
+      openSheet(item.exerciseId, 'details', event, open);
+    });
+    // "Lower the weight next time?" waits on the exercise it is about.
+    const question = item.sets.length ? questionFor(item) : null;
+    // Swap exercise is left out of a stall question here: the swap's choice is made on the open exercise.
+    if (question) box.append(questionBlock(item, question.kind === 'stall' ? { ...question, choices: question.choices.filter(choice => choice.value !== 'swap') } : question));
+    return box;
   }
 
-  // Between exercises: every card is closed and the prompt asks for the next exercise.
-  function renderNextPrompt(show) {
+  // The Last column: last time's working set of the same number, "185 × 8" (with its unit when it isn't today's).
+  function lastText(last, workingIndex) {
+    const set = last?.working[workingIndex];
+    return set ? (set.unit === unitSelect.value ? set.weight : set.weight + ' ' + set.unit) + ' × ' + set.reps : '–';
+  }
+  const setCell = (className, ...children) => element('td', { className }, ...children);
+
+  // A logged set: its numbers, and a green tick that opens it for changes (as a tap on the row does).
+  function loggedRow(current, index, last, best) {
+    const set = current.sets[index];
+    const working = isWorking(set);
+    const under = Array.isArray(current.repRange) && working && set.reps < current.repRange[0];
+    const isBest = index === best;
+    const weight = setCell('col-weight', element('span', {}, set.unit === unitSelect.value ? String(set.weight) : set.weight + ' ' + set.unit),
+      ...(isBest ? [element('small', { className: 'set-best' }, 'New best')] : []));
+    const reps = setCell('col-reps', element('span', {}, String(set.reps)), ...(setNote(set) ? [element('small', {}, setNote(set))] : []),
+      ...(under ? [element('small', {}, 'Under range')] : []));
+    const popped = justLogged?.exerciseId === current.exerciseId && justLogged.index === index;
+    const tick = element('button', { className: 'tick tick-on' + (popped ? ' tick-pop' : ''), type: 'button' }, checkIcon());
+    tick.setAttribute('aria-label', 'Edit ' + setName(current.sets, index).toLowerCase() + ', ' + setLabel(set) + (setNote(set) ? ', ' + setNote(set) : '') +
+      (under ? ', under your range' : '') + (isBest ? ', a new personal best' : ''));
+    tick.addEventListener('click', event => editSet(index, event));
+    const row = element('tr', { className: 'set-row row-logged' + (working ? '' : ' row-warmup') + (isBest ? ' row-best' : '') + (popped ? ' row-pop' : '') },
+      element('th', { scope: 'row', className: 'col-set' }, working ? String(workingBefore(current.sets, index) + 1) : 'W'),
+      setCell('col-last', working ? lastText(last, workingBefore(current.sets, index)) : '–'), weight, reps, setCell('col-tick', tick));
+    if (index === editing) row.setAttribute('aria-current', 'true');
+    row.addEventListener('click', event => { if (!event.target.closest('button, a, input, select')) editSet(index, event); });
+    return row;
+  }
+
+  // The set to log next: the W toggle, the weight and reps (filled from the target), and the tick that logs it.
+  // The − and + row goes under it.
+  function entryRow(current, number, last) {
+    warmupButton.dataset.number = String(number);
+    warmupButton.setAttribute('aria-label', 'Warm-up, set ' + number);
+    weightInput.setAttribute('aria-label', 'Weight, set ' + number);
+    repsInput.setAttribute('aria-label', 'Reps, set ' + number);
+    const tick = element('button', { className: 'tick tick-log', type: 'submit' }, checkIcon());
+    tick.dataset.number = String(number);
+    tick.setAttribute('aria-label', 'Log set ' + number);
+    return [
+      element('tr', { className: 'set-row row-entry' }, element('th', { scope: 'row', className: 'col-set' }, warmupButton),
+        setCell('col-last', lastText(last, number - 1)), setCell('col-weight', weightInput), setCell('col-reps', repsInput), setCell('col-tick', tick)),
+      element('tr', { className: 'row-steps' }, element('td', { colSpan: 5 }, $('#set-steps'))),
+    ];
+  }
+
+  // A planned set still to come: the target's numbers, quietly.
+  function plannedRow(current, number, last) {
+    const target = current.targets?.[number - 1];
+    const weight = !target || target.weight === null ? '–' : target.unit === unitSelect.value ? String(target.weight) : target.weight + ' ' + target.unit;
+    const row = element('tr', { className: 'set-row row-planned' }, element('th', { scope: 'row', className: 'col-set' }, String(number)),
+      setCell('col-last', lastText(last, number - 1)), setCell('col-weight', weight), setCell('col-reps', target ? String(target.reps) : rangeText(current.repRange).replace(' reps', '')),
+      setCell('col-tick', hidden(element('span', { className: 'tick-empty' }))));
+    return row;
+  }
+
+  // A logged set opened for changes: under its row, with the reps-left choices and Save, Cancel and Delete set.
+  function editorRow(current, index) {
+    const label = setName(current.sets, index).toLowerCase();
+    weightInput.setAttribute('aria-label', 'Weight, ' + label);
+    repsInput.setAttribute('aria-label', 'Reps, ' + label);
+    warmupButton.removeAttribute('aria-label');
+    const fields = element('div', { className: 'editor-fields' },
+      element('label', {}, hidden(element('span', {}, 'Weight')), weightInput),
+      element('label', {}, hidden(element('span', {}, 'Reps')), repsInput), warmupButton);
+    return element('tr', { className: 'set-editor' }, element('td', { colSpan: 5 }, element('div', { className: 'set-editor-box' },
+      element('p', { className: 'editor-title' }, 'Change ' + label), fields, $('#set-steps'), $('#set-effort'), form.querySelector('.edit-actions'))));
+  }
+
+  // The open exercise's table. Gives true when it has a row for the next set.
+  function renderRows(current) {
+    // Everything that moves into a row starts back in its waiting place.
+    $('#set-parts').append(warmupButton, weightInput, repsInput, $('#set-steps'), $('#set-effort'), form.querySelector('.edit-actions'), $('#effort-ask'));
+    const last = lastSession(current.exerciseId);
+    const best = bestIndex(liveBests, draft, current);
+    const planned = current.plannedSets ?? 0;
+    const doneWorking = workingCount(current);
+    const entry = editing === null && (!planned || doneWorking < planned || extraRowFor === current.exerciseId);
+    const rows = [];
+    current.sets.forEach((set, index) => {
+      rows.push(loggedRow(current, index, last, best));
+      if (index === editing) rows.push(editorRow(current, index));
+      // The required reps-left rating, as one row of choices right under the set it is about.
+      if (askEffort?.exerciseId === current.exerciseId && askEffort.index === index) {
+        rows.push(element('tr', { className: 'row-ask' }, element('td', { colSpan: 5 }, $('#effort-ask'))));
+      }
+    });
+    if (entry) rows.push(...entryRow(current, doneWorking + 1, last));
+    for (let number = doneWorking + (entry ? 2 : 1); number <= planned; number++) rows.push(plannedRow(current, number, last));
+    $('#set-rows').replaceChildren(...rows);
+    $('#set-caption').textContent = 'Sets for ' + exerciseName(current.exerciseId);
+    return entry;
+  }
+
+  // The weight buttons say how far they move: "−5 lb", "+5 lb".
+  function renderSteps() {
+    const jump = weightJump();
+    const [less, more] = $('#set-steps').querySelectorAll('[data-step="weight"]');
+    less.textContent = '−' + jump + ' ' + unitSelect.value;
+    more.textContent = '+' + jump + ' ' + unitSelect.value;
+  }
+
+  // The open exercise: name and plan, one question at a time, the table, then + Add set, Note and Finish exercise.
+  function nowBox(item) {
+    const name = exerciseName(item.exerciseId);
+    const more = element('button', { className: 'button now-more', type: 'button' }, hidden(element('span', {}, '⋯')));
+    more.setAttribute('aria-label', 'More for ' + name);
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.addEventListener('click', event => openSheet(item.exerciseId, 'menu', event));
+    const coached = C && item.coach?.changed && item.targetSource === 'coach' && !item.sets.some(isWorking);
+    const plan = item.plannedSets ? [element('p', { className: 'now-plan' }, 'Today: ' + plural(item.plannedSets, 'set') + ' · ' + rangeText(item.repRange) +
+      (coached ? ' · the coach\'s target' : ''))] : [];
+    const box = element('section', { className: 'ex-box ex-now' },
+      element('header', { className: 'now-head' },
+        element('div', { className: 'ex-info' }, element('h3', { id: 'now-title', tabIndex: -1 }, nameLink(item.exerciseId)), ...compactTags(item.exerciseId), ...plan, $('#set-target')), more));
+    box.dataset.exerciseId = item.exerciseId;
+    box.setAttribute('aria-labelledby', 'now-title');
+    // One question at a time, above the table: the swap being made, else a question, else "Fix it now".
+    const swapping = Boolean(swap?.toId) && swap.fromId === item.exerciseId;
+    const question = swapping ? null : questionFor(item);
+    if (swapping) box.append(swapBlock(item));
+    else if (question) box.append(questionBlock(item, question));
+    else if (fixOffer?.exerciseId === item.exerciseId && !item.sets.some(isWorking)) box.append(fixBlock(fixOffer));
+    box.append(form, $('#warmup-hint'), $('#effort-nudge'), noteBox, $('#last-exercise-note'), $('#last-note'), $('#now-actions'), $('#finish-exercise'));
+    return box;
+  }
+
+  // In the Now place when no exercise is open: every exercise is done, or the next one is still to start.
+  function renderNextPrompt(show, next) {
     $('#next-exercise').hidden = !show;
     if (!show) return;
-    // In a program workout the prompt offers the next planned exercise first.
-    const nextUp = draft.exercises.find(exercise => exercise.plannedSets && !exercise.sets.length);
+    const nextUp = next[0] ?? null;
     let planned = $('#next-planned');
     if (!planned) {
       planned = element('button', { id: 'next-planned', className: 'button button-primary', type: 'button' });
-      planned.addEventListener('click', event => { if (planned.dataset.exercise) activate(planned.dataset.exercise, null, event); });
+      planned.addEventListener('click', event => {
+        const id = planned.dataset.exercise;
+        if (id) switchCurrent(id, () => O.switchTo(draft.exercises, draft.active, id), event);
+      });
       $('.next-actions').prepend(planned);
     }
     planned.hidden = !nextUp;
     planned.dataset.exercise = nextUp?.exerciseId ?? '';
-    planned.textContent = nextUp ? 'Next: ' + exerciseName(nextUp.exerciseId) : '';
-    $('#next-title').textContent = nextUp ? 'Ready for the next exercise?' : 'Start another exercise?';
+    planned.textContent = nextUp ? 'Start ' + exerciseName(nextUp.exerciseId) : '';
+    $('#next-title').textContent = nextUp ? 'Ready for the next exercise?' : 'All exercises done';
     $('.next-actions [data-pick]').classList.toggle('button-primary', !nextUp);
     const done = draft.exercises.find(exercise => exercise.exerciseId === finishedId);
-    $('#next-done').textContent = done?.sets.length
-      ? exerciseName(done.exerciseId) + ' done · ' + plural(done.sets.length, 'set')
-      : 'Add your next exercise or finish your workout.';
+    $('#next-done').textContent = (done?.sets.length ? exerciseName(done.exerciseId) + ' done · ' + plural(done.sets.length, 'set') + '. ' : '') +
+      (nextUp ? 'Start it, or add another exercise.' : 'Finish your workout, or add another exercise.');
   }
 
-  function render({ opening = false, entry = null } = {}) {
+  // keepTyped: a set typed in the open exercise's row stays as it is (the draw was for something else).
+  function render({ opening = false, entry = null, keepTyped = false } = {}) {
     // A swap choice whose exercise can no longer be swapped (its planned sets are in, or it is gone) is dropped.
-    if (swap?.toId && !swappable(draft.exercises.find(exercise => exercise.exerciseId === swap.fromId))) swap = null;
-    const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
+    if (swap?.toId && !swappable(findItem(swap.fromId))) swap = null;
+    const kept = keepTyped && hasUnsavedSet() ? typedEntry() : null;
+    const { done, now: current, next } = O.groups(draft.exercises, draft.active);
     const started = draft.exercises.length > 0;
-    const stack = $('#exercise-stack');
-    // With no open exercise, the set form and its buttons wait (hidden) in #editor-parts.
-    if (!current) $('#editor-parts').append(form, noteBox, $('#finish-exercise'), $('#remove-exercise'), swapButton);
+    const parts = $('#editor-parts');
+    // With no open exercise, the table and its buttons wait (hidden) in #editor-parts.
+    if (!current) parts.append(form, $('#warmup-hint'), $('#effort-nudge'), noteBox, $('#last-exercise-note'), $('#last-note'), $('#now-actions'), $('#finish-exercise'), $('#set-target'));
+    parts.append($('#next-exercise'), $('#finish-banner'));
     liveBests = bestsFor(draft);
-    // Build every card before changing visibility, so a failure can't leave an empty stack on screen.
-    stack.replaceChildren(...draft.exercises.map(item => exerciseCard(item, item === current)));
+    // Build every box before changing visibility, so a failure can't leave an empty stack on screen.
+    const doneBoxes = done.map(item => collapsedBox(item, 'done'));
+    const nextBoxes = next.map(item => collapsedBox(item, 'next'));
+    const nowNode = current ? nowBox(current) : $('#next-exercise');
+    const banner = $('#finish-banner');
+    // Its own check, drawn as it rises, so the celebration is seen even when the finished box is off screen.
+    banner.replaceChildren(...(finishBanner ? [hidden(element('span', { className: 'banner-check' }, checkIcon())), element('span', {}, finishBanner)] : []));
+    banner.hidden = !finishBanner;
+    $('#done-list').replaceChildren(...doneBoxes);
+    $('#now-slot').replaceChildren(...(finishBanner ? [banner] : []), nowNode);
+    $('#next-list').replaceChildren(...nextBoxes);
+    finishBanner = null;
+    justFinished = null;
+    $('#done-label').hidden = $('#done-list').hidden = !done.length;
+    $('#next-label').hidden = $('#next-list').hidden = !next.length;
     $('#workout-empty').hidden = started;
-    stack.hidden = !started;
-    $('.workout-exercises').hidden = !started;
+    $('#exercise-stack').hidden = !started;
+    // This workout (name, muscle focus, note, + Add exercise) shows from the start, before any exercise.
+    $('.workout-exercises').hidden = false;
     $('.logger-footer').hidden = !started;
-    renderNextPrompt(started && !current);
-    $('#session-totals').textContent = totals(draft);
+    renderNextPrompt(started && !current, next);
+    $('#session-totals').textContent = done.length + ' of ' + plural(draft.exercises.length, 'exercise') + ' done · ' +
+      plural(draft.exercises.reduce((total, exercise) => total + exercise.sets.length, 0), 'set');
     const finishable = editing === null && draft.exercises.some(exercise => exercise.sets.length);
     $('#finish-workout').disabled = $('#next-finish').disabled = !finishable;
 
-    $('#session-exercises').replaceChildren(...draft.exercises.map(item => {
-      const button = element('button', { className: 'button session-exercise', type: 'button' },
-        element('span', {}, exerciseName(item.exerciseId)), element('span', {}, plural(item.sets.length, 'set')));
-      if (item === current) button.setAttribute('aria-current', 'true');
-      button.addEventListener('click', event => {
-        if (item !== current) {
-          activate(item.exerciseId, null, event);
-          return;
-        }
-        focusForm();
-        guardTaps(event);
-      });
-      return element('li', {}, button);
-    }));
     if (!current) {
       initialSetValues = [];
       askEffort = null;
       nudge = null;
+      justLogged = null;
+      $('#set-parts').append(warmupButton, weightInput, repsInput);
       // Every save took the typed note along, so the box can be emptied.
       noteInput.dataset.exerciseId = '';
       noteInput.value = '';
@@ -1213,37 +1477,38 @@
     const selected = editing === null ? null : current.sets[editing];
     // A new set starts on its target, when the rules have one. Typing over it is always allowed.
     const target = editing === null ? current.targets?.[setIndex] ?? null : null;
-    // When the rules say "you pick the weight" (a first time, or back after a long break), the form starts empty.
+    // When the rules say "you pick the weight" (a first time, or back after a long break), the row starts empty.
     const yourPick = target && target.weight === null && !current.sets.some(isWorking);
     weightSource = selected || (target && target.weight !== null ? target : null) || (yourPick ? null : current.sets.at(-1) || last?.set || null);
     targetFilled = Boolean(target && target.weight !== null);
     clearedForWarmup = false;
 
-    const planned = current.plannedSets && setIndex < current.plannedSets ? ' of ' + current.plannedSets : '';
-    $('#set-title').textContent = editing === null ? 'Log set ' + (setIndex + 1) + planned : 'Edit ' + setName(current.sets, editing).toLowerCase();
-    renderTarget(current, target, setIndex);
+    renderTarget(current, target);
     $('#last-note').textContent = last?.note ? 'Workout note last time: ' + last.note : '';
     $('#last-note').hidden = !last?.note;
     rirChoice = selected && Number.isInteger(selected.rir) ? selected.rir : null;
-    $('#set-warmup').checked = selected?.warmup === true;
-    renderEffort();
-    initialExtras = { rir: rirChoice, warmup: $('#set-warmup').checked };
-    renderEffortAsk(current);
-    renderNudge(current);
-    $('#last-set').textContent = last ? 'Last time, set ' + (last.index + 1) + ' · ' + setLabel(last.set) : 'No previous sets';
+    setWarmup(selected?.warmup === true);
     unitSelect.value = selected?.unit || unit;
     unitSelect.dataset.previous = unitSelect.value;
+    renderEffortAsk(current);
+    const hasEntry = renderRows(current);
+    renderEffort();
+    initialExtras = { rir: rirChoice, warmup: warmupOn() };
+    renderNudge(current);
     weightInput.value = weightSource ? convertedWeight(weightSource.weight, weightSource.unit, unitSelect.value) : '';
+    // A warm-up row and a reps target that is a range start with no reps.
     repsInput.value = weightSource?.reps ?? '';
     initialSetValues = setInputs.map(input => input.value);
     weightInput.setCustomValidity('');
     repsInput.setCustomValidity('');
-    $('.log-set').textContent = editing === null ? 'Log set' : 'Save changes';
-    $('.edit-actions').hidden = editing === null;
-    $('#finish-hint').hidden = editing === null;
-    // Finishing an exercise needs a logged set; while editing a set, Save or Cancel comes first.
+    renderSteps();
+    // Finishing an exercise needs a logged set; while a set is open for changes, Save or Cancel comes first.
     $('#finish-exercise').hidden = editing !== null || !current.sets.length;
+    $('#add-set').hidden = editing !== null || hasEntry;
+    $('#warmup-hint').hidden = editing !== null || !O.warmupHint(draft.exercises, draft.active);
     $('#entry-restored').hidden = !restoreEntry(entry, current);
+    if (kept) restoreEntry(kept, current);
+    justLogged = null;
     if (!opening) persistEntry();
   }
 
@@ -1261,6 +1526,425 @@
       return true;
     }
     return false;
+  }
+
+  // ---------- the pop-ups (logger redesign, 2026-12-08) ----------
+  // A Done exercise: everything about it, and its sets to change, add or delete right there. An Up next exercise: today's
+  // target (or last time's sets and note when it has none) and Swap with current exercise. The open exercise: the ⋯
+  // menu (guide, coach, swap, move, remove). A modal <dialog>: focus stays inside, Escape and the backdrop close it,
+  // and focus goes back to what opened it.
+  let sheetDismissTimer;
+  // Set by an action that closes the pop-up and moves focus itself.
+  let sheetHandsFocus = false;
+  const closeSheet = () => {
+    if (!sheet.open) return;
+    sheetHandsFocus = true;
+    sheet.close();
+  };
+  function openSheet(id, kind, event, opener) {
+    if (saving) return;
+    sheetOpener = opener ?? (event?.currentTarget instanceof HTMLElement ? event.currentTarget : document.activeElement);
+    sheetView = { id, kind, edit: null };
+    drawSheet();
+    if (!sheet.open) {
+      // As for the picker: the second tap of a double tap must not land on the backdrop and close it again.
+      if ('closedBy' in sheet) {
+        clearTimeout(sheetDismissTimer);
+        sheet.closedBy = event?.detail ? 'closerequest' : 'any';
+        if (event?.detail) sheetDismissTimer = setTimeout(() => { sheet.closedBy = 'any'; }, 500);
+      }
+      sheet.showModal();
+    }
+    guardTaps(event);
+    $('#sheet-title')?.focus({ preventScroll: true });
+  }
+  const sheetButton = (label, run, className = 'button') => {
+    const button = element('button', { className, type: 'button' }, label);
+    button.addEventListener('click', run);
+    return button;
+  };
+  const readOnlyRir = set => !isWorking(set) ? '–' : Number.isInteger(set.rir) ? (set.rir === 4 ? '4+' : String(set.rir)) : '–';
+  // Every set of a past or planned list, read-only: Set | Weight × reps | Reps left.
+  function readOnlyTable(sets, caption) {
+    return element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, caption),
+      element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps', 'Reps left'].map(text => element('th', { scope: 'col' }, text)))),
+      element('tbody', {}, ...sets.map((set, index) => element('tr', {},
+        element('th', { scope: 'row' }, isWorking(set) ? String(workingBefore(sets, index) + 1) : 'W'),
+        element('td', {}, setLabel(set), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')])), element('td', {}, readOnlyRir(set))))));
+  }
+  const noteCard = (title, text) => element('div', { className: 'sheet-note' }, element('span', {}, title), text);
+  function lastTimeParts(item, withNotes) {
+    const last = lastSession(item.exerciseId);
+    if (!last) return [element('h3', {}, 'Last time'), element('p', { className: 'sheet-empty' }, 'No earlier sets for this exercise.')];
+    return [element('h3', {}, 'Last time · ' + shortDate.format(new Date(last.date + 'T12:00:00'))), readOnlyTable(last.sets, 'Last time\'s sets'),
+      ...(withNotes && last.note ? [noteCard('Your note', last.note)] : []), ...(withNotes && last.workoutNote ? [noteCard('Workout note', last.workoutNote)] : [])];
+  }
+  // Working sets, top weight and weight lifted (in your unit), for a Done exercise.
+  function setStats(item) {
+    const sets = item.sets.filter(isWorking);
+    if (!sets.length) return [];
+    const top = sets.reduce((best, set) => inPounds(set) > inPounds(best) ? set : best);
+    const lifted = sets.reduce((total, set) => total + convertedWeight(set.weight, set.unit, unit) * set.reps, 0);
+    const stat = (value, label) => element('div', { className: 'sheet-stat' }, element('strong', {}, value), element('span', {}, label));
+    return [element('div', { className: 'sheet-stats' }, stat(String(sets.length), sets.length === 1 ? 'working set' : 'working sets'),
+      stat(top.weight + ' ' + top.unit, 'top weight'), stat(Math.round(lifted).toLocaleString('en-US') + ' ' + unit, 'lifted'))];
+  }
+
+  // Today's sets of a Done or Up next exercise, each with Edit, and (on Done) + Add set. The set being changed shows
+  // its fields in place, with the same checks as the table: a working set needs its reps-left rating.
+  function sheetSetTable(item, canAdd) {
+    const name = exerciseName(item.exerciseId);
+    const best = bestIndex(liveBests, draft, item);
+    const rows = item.sets.flatMap((set, index) => {
+      const under = Array.isArray(item.repRange) && isWorking(set) && set.reps < item.repRange[0];
+      const edit = sheetButton('Edit', () => { sheetView.edit = index; drawSheet(); sheet.querySelector('.sheet-editor input')?.focus(); }, 'button sheet-edit');
+      edit.dataset.editIndex = String(index);
+      edit.setAttribute('aria-label', 'Edit ' + setName(item.sets, index).toLowerCase() + ', ' + name);
+      edit.disabled = sheetView.edit !== null;
+      const row = element('tr', { className: index === best ? 'row-best' : '' },
+        element('th', { scope: 'row' }, isWorking(set) ? String(workingBefore(item.sets, index) + 1) : 'W'),
+        element('td', {}, setLabel(set), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')]),
+          ...(index === best ? [element('small', { className: 'set-best' }, 'New best')] : []), ...(under ? [element('small', {}, 'Under range')] : [])),
+        element('td', {}, readOnlyRir(set)), element('td', { className: 'sheet-edit-cell' }, edit));
+      return sheetView.edit === index ? [row, sheetEditorRow(item, index)] : [row];
+    });
+    if (sheetView.edit === 'new') rows.push(sheetEditorRow(item, 'new'));
+    const table = element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, 'Sets today, ' + name),
+      element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps', 'Reps left'].map(text => element('th', { scope: 'col' }, text)),
+        element('th', { scope: 'col' }, element('span', { className: 'logger-sr' }, 'Change')))),
+      element('tbody', {}, ...rows));
+    const add = canAdd && sheetView.edit === null
+      ? [sheetButton('+ Add set', () => { sheetView.edit = 'new'; drawSheet(); sheet.querySelector('.sheet-editor input')?.focus(); }, 'button sheet-add')] : [];
+    add[0]?.setAttribute('aria-label', '+ Add set to ' + name);
+    return element('div', { className: 'sheet-sets-wrap' }, table, ...add);
+  }
+
+  // The fields for one set in a pop-up. index: the set's place, or 'new'.
+  function sheetEditorRow(item, index) {
+    const name = exerciseName(item.exerciseId);
+    const set = index === 'new' ? null : item.sets[index];
+    // A new set starts on the last working set's numbers.
+    const base = set ?? item.sets.filter(isWorking).at(-1) ?? item.sets.at(-1) ?? null;
+    const label = index === 'new' ? 'New set' : setName(item.sets, index);
+    const hiddenWords = ', ' + name + ' ' + label.toLowerCase();
+    const weight = element('input', { id: 'sheet-weight', type: 'text', inputMode: 'decimal', autocomplete: 'off', value: base ? String(base.weight) : '' });
+    const unitPick = element('select', { id: 'sheet-unit' }, element('option', { value: 'lb' }, 'lb'), element('option', { value: 'kg' }, 'kg'));
+    unitPick.value = base?.unit ?? unit;
+    const reps = element('input', { id: 'sheet-reps', type: 'number', inputMode: 'numeric', min: '1', step: '1', autocomplete: 'off', value: base ? String(base.reps) : '' });
+    // Each field's name starts with its visible word, then says which exercise and set (as the editor's do).
+    weight.setAttribute('aria-label', 'Weight' + hiddenWords);
+    unitPick.setAttribute('aria-label', 'Weight unit' + hiddenWords);
+    reps.setAttribute('aria-label', 'Reps' + hiddenWords);
+    let warm = set?.warmup === true;
+    let rir = set && Number.isInteger(set.rir) ? set.rir : null;
+    const warmButton = sheetButton('Warm-up', () => { warm = !warm; draw(); }, 'button sheet-warmup');
+    const chips = [0, 1, 2, 3, 4].map(value => {
+      const chip = sheetButton(value === 4 ? '4+' : String(value), () => { rir = rir === value ? null : value; error.hidden = true; draw(); });
+      chip.dataset.rir = String(value);
+      if (value === 4) chip.setAttribute('aria-label', '4 or more');
+      return chip;
+    });
+    const effort = element('fieldset', { className: 'set-effort' }, element('legend', {}, 'Reps left in the tank'), element('div', { className: 'effort-options' }, ...chips));
+    const error = element('p', { className: 'edit-error', id: 'sheet-error' });
+    error.hidden = true;
+    const draw = () => {
+      warmButton.setAttribute('aria-pressed', String(warm));
+      effort.hidden = warm;
+      chips.forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.dataset.rir) === rir)));
+    };
+    const back = () => {
+      sheetView.edit = null;
+      drawSheet();
+      (sheet.querySelector(index === 'new' ? '.sheet-add' : '[data-edit-index="' + index + '"]') ?? $('#sheet-title')).focus();
+    };
+    const actions = [element('button', { className: 'button button-primary', type: 'submit' }, index === 'new' ? 'Add set' : 'Save'), sheetButton('Cancel', back, 'button button-quiet')];
+    if (index !== 'new') {
+      actions.push(sheetButton('Delete set', async () => {
+        if (saving || !confirm('Delete this set?')) return;
+        await saveSheetSet(item.exerciseId, index, null);
+      }, 'button button-quiet'));
+    }
+    const editor = element('form', { className: 'sheet-editor', noValidate: true },
+      element('p', { className: 'editor-title' }, index === 'new' ? 'New set' : 'Change ' + label.toLowerCase()),
+      element('div', { className: 'editor-fields' },
+        element('label', { htmlFor: 'sheet-weight' }, 'Weight'), weight,
+        element('label', { htmlFor: 'sheet-unit', className: 'logger-sr' }, 'Weight unit'), unitPick,
+        element('label', { htmlFor: 'sheet-reps' }, 'Reps'), reps),
+      warmButton, effort, error, element('div', { className: 'edit-actions' }, ...actions));
+    [weight, reps].forEach(field => field.addEventListener('input', () => { field.removeAttribute('aria-invalid'); error.hidden = true; }));
+    editor.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saving) return;
+      const read = O.readTypedSet({ weight: weight.value, reps: reps.valueAsNumber, unit: unitPick.value, warmup: warm, rir, needRating: true }, workoutStorage.validSet);
+      if (read.field) {
+        const field = read.field === 'reps' ? reps : read.field === 'rir' ? chips[0] : weight;
+        if (read.field !== 'rir') {
+          field.setAttribute('aria-invalid', 'true');
+          field.setAttribute('aria-describedby', 'sheet-error');
+        }
+        error.textContent = read.message;
+        error.hidden = false;
+        announce(read.message);
+        field.focus();
+        return;
+      }
+      await saveSheetSet(item.exerciseId, index === 'new' ? null : index, read.set);
+    });
+    draw();
+    return element('tr', { className: 'sheet-editor-row' }, element('td', { colSpan: 4 }, editor));
+  }
+
+  // Saves a set changed in a pop-up (set null deletes it). The table of the open exercise keeps what is typed in it.
+  async function saveSheetSet(id, index, set) {
+    const exercises = O.changeSet(draft.exercises, id, index, set);
+    if (!await save({ ...draft, exercises: O.ordered(exercises, draft.active) })) return;
+    const item = findItem(id);
+    const at = index === null ? item.sets.length - 1 : index;
+    sheetView = sheetView && { ...sheetView, edit: null };
+    render({ keepTyped: true });
+    drawSheet();
+    const best = set && item && bestIndex(liveBests, draft, item) === at ? ' A new personal best.' : '';
+    announce((set ? (index === null ? 'Set added. ' : 'Set saved. ') + setLabel(set) + '.' : 'Set deleted.') + best);
+    if (sheet.open) (sheet.querySelector(set ? '[data-edit-index="' + at + '"]' : '.sheet-add, .sheet-edit') ?? $('#sheet-title')).focus();
+  }
+
+  function targetTable(item) {
+    const rows = [];
+    for (let number = workingCount(item) + 1; number <= item.plannedSets; number++) {
+      const target = item.targets[number - 1] ?? item.targets.at(-1);
+      rows.push(element('tr', {}, element('th', { scope: 'row' }, String(number)),
+        element('td', {}, targetWeightText(item, target) || 'You pick'), element('td', {}, target ? String(target.reps) : rangeText(item.repRange))));
+    }
+    return element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, 'Today\'s target'),
+      element('thead', {}, element('tr', {}, ...['Set', 'Weight', 'Reps'].map(text => element('th', { scope: 'col' }, text)))), element('tbody', {}, ...rows));
+  }
+
+  // The ⋯ menu of the open exercise: its picture and tags, the guide, the coach's target, Swap exercise.
+  function menuParts(item) {
+    const name = exerciseName(item.exerciseId);
+    const info = names.get(item.exerciseId);
+    const parts = [];
+    if (info) parts.push(element('div', { className: 'sheet-figure' }, element('img', { src: info.image, alt: '', width: 72, height: 72, loading: 'lazy' }), element('div', {}, ...exerciseTags(info, name))));
+    if (item.plannedSets) parts.push(element('p', { className: 'sheet-line' }, 'Today: ' + plural(item.plannedSets, 'set') + ' · ' + rangeText(item.repRange) + '.' + (item.targetNote ? ' ' + item.targetNote : '')));
+    if (hasProfile(item.exerciseId)) {
+      const guide = element('a', { className: 'button sheet-link', href: item.exerciseId + '.html' }, 'View exercise guide');
+      guide.setAttribute('aria-label', 'View exercise guide for ' + name);
+      parts.push(guide);
+    }
+    if (C && item.coach?.changed && ['coach', 'rule-chosen'].includes(item.targetSource) && !item.sets.some(isWorking)) parts.push(coachBlock(item));
+    if (swappable(item)) {
+      parts.push(sheetButton('Swap exercise', event => {
+        closeSheet();
+        startSwap(item.exerciseId, event);
+      }, 'button swap-exercise'));
+    }
+    return parts;
+  }
+
+  // Swap with current exercise (or Start this exercise), Move up, Move down, Remove from workout and Close.
+  function sheetActions(item, kind) {
+    const can = O.moves(draft.exercises, draft.active, item.exerciseId);
+    const list = [];
+    if (kind === 'next') {
+      list.push(sheetButton(draft.active ? 'Swap with current exercise' : 'Start this exercise',
+        event => switchCurrent(item.exerciseId, () => O.switchTo(draft.exercises, draft.active, item.exerciseId), event), 'button button-primary sheet-switch'));
+    }
+    // Only the moves this exercise can make. While one of its sets is open for changes they wait (a move would redraw
+    // the pop-up and lose what is typed), as Edit and + Add set do.
+    for (const [label, direction] of [['Move up', -1], ['Move down', 1]]) {
+      if (!can[direction < 0 ? 'up' : 'down']) continue;
+      const button = sheetButton(label, event => moveExercise(item.exerciseId, direction, event));
+      button.dataset.move = String(direction);
+      button.disabled = sheetView.edit !== null;
+      list.push(button);
+    }
+    list.push(sheetButton('Remove from workout', event => removeExercise(item.exerciseId, event), 'button button-quiet sheet-remove'));
+    return element('div', { className: 'sheet-actions' }, ...list);
+  }
+
+  function drawSheet() {
+    const item = sheetView && findItem(sheetView.id);
+    if (!item) {
+      if (sheet.open) sheet.close();
+      return;
+    }
+    const { done, now } = O.groups(draft.exercises, draft.active);
+    const kind = item === now ? 'menu' : done.includes(item) ? 'done' : 'next';
+    const close = sheetButton(hidden(element('span', {}, '✕')), () => sheet.close(), 'button sheet-close');
+    close.setAttribute('aria-label', 'Close');
+    const sub = kind === 'done' ? 'Done · ' + doneSummary(item)
+      : kind === 'next' ? 'Up next · ' + (item.plannedSets ? 'in today\'s program' : 'added by you')
+        : 'Now · ' + (item.sets.length ? plural(item.sets.length, 'set') + ' logged' : 'nothing logged yet');
+    const parts = [element('header', { className: 'sheet-head' },
+      element('div', { className: 'ex-info' }, element('h2', { id: 'sheet-title', tabIndex: -1 }, nameLink(item.exerciseId)), element('p', {}, sub)), close)];
+    if (kind === 'done') {
+      parts.push(...setStats(item), element('h3', {}, 'Sets today'), sheetSetTable(item, true), sheetNote(item), ...lastTimeParts(item, false));
+    } else if (kind === 'next') {
+      if (item.sets.length) parts.push(element('h3', {}, 'Sets today'), sheetSetTable(item, false));
+      // Today's target when it has one; otherwise last time's sets and note.
+      if (item.plannedSets && item.targets?.length && workingCount(item) < item.plannedSets) {
+        parts.push(element('h3', {}, 'Today\'s target'), targetTable(item), ...(item.targetNote ? [element('p', { className: 'sheet-line' }, item.targetNote)] : []));
+      } else parts.push(...lastTimeParts(item, true));
+    } else parts.push(...menuParts(item));
+    parts.push(sheetActions(item, kind));
+    sheet.replaceChildren(element('div', { className: 'sheet-body' }, ...parts));
+  }
+
+  // A Done exercise's note, changed in its pop-up (it can't come back to Now). Saved with its own button.
+  function sheetNote(item) {
+    const name = exerciseName(item.exerciseId);
+    const input = element('input', { id: 'sheet-note', type: 'text', maxLength: 140, autocomplete: 'off', enterKeyHint: 'done', value: typeof item.note === 'string' ? item.note : '',
+      placeholder: 'e.g. Seat on 4, wide grip' });
+    const saveNote = async () => {
+      if (saving) return;
+      const text = input.value;
+      if (workoutStorage.cleanNote(text) === workoutStorage.cleanNote(item.note)) return;
+      const exercises = draft.exercises.map(exercise => exercise.exerciseId === item.exerciseId ? workoutStorage.withExerciseNote(exercise, text) : exercise);
+      if (!await save({ ...draft, exercises })) return;
+      render({ keepTyped: true });
+      drawSheet();
+      announce('Note saved.');
+      $('#sheet-note')?.focus();
+    };
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      saveNote();
+    });
+    const button = sheetButton('Save note', saveNote, 'button sheet-note-save');
+    button.setAttribute('aria-label', 'Save note on ' + name);
+    return element('div', { className: 'sheet-note-field' }, element('label', { htmlFor: 'sheet-note' }, 'Your note on this exercise ', element('span', {}, '(optional)')),
+      element('div', { className: 'sheet-note-row' }, input, button));
+  }
+
+  // A save that failed while a pop-up is open: the page's message is behind the pop-up, so it says it too, at its top.
+  function sheetAlert(message, reload) {
+    const body = sheet.querySelector('.sheet-body');
+    if (!body) return;
+    body.querySelector('.sheet-alert')?.remove();
+    const alert = element('div', { className: 'sheet-alert' }, element('p', { role: 'alert' }, message));
+    if (reload) alert.append(sheetButton('Reload page', reloadFresh));
+    body.prepend(alert);
+    alert.scrollIntoView({ block: 'nearest' });
+  }
+
+  // After another exercise opened (Finish exercise, or a swap or move that finished one): focus on it, and the screen
+  // shows the finished Done box and the banner above it when they fit, else the banner.
+  function focusOpened(id, finished) {
+    focusForm(finished ? [boxFor(finished), $('#finish-banner')] : [$('#finish-banner')]);
+    const question = boxFor(id)?.querySelector('.exercise-question button, .exercise-fix a');
+    question?.focus({ preventScroll: true });
+  }
+
+  // The logger's own yes-or-no question (no browser confirm). Gives true for yes. Escape and Cancel give false.
+  function askConfirm({ title, text, yes }) {
+    const dialog = $('#logger-confirm');
+    return new Promise(resolve => {
+      let answer = false;
+      $('#confirm-title').textContent = title;
+      $('#confirm-text').textContent = text;
+      $('#confirm-yes').textContent = yes;
+      const before = document.activeElement;
+      const onYes = () => {
+        answer = true;
+        dialog.close();
+      };
+      const onNo = () => dialog.close();
+      const onClose = () => {
+        $('#confirm-yes').removeEventListener('click', onYes);
+        $('#confirm-no').removeEventListener('click', onNo);
+        dialog.removeEventListener('close', onClose);
+        if (!answer && before?.isConnected) before.focus({ preventScroll: true });
+        resolve(answer);
+      };
+      $('#confirm-yes').addEventListener('click', onYes);
+      $('#confirm-no').addEventListener('click', onNo);
+      dialog.addEventListener('close', onClose);
+      dialog.showModal();
+      $('#confirm-no').focus();
+    });
+  }
+
+  // Another exercise becomes the open one (Swap with current exercise, Start this exercise, or a move across the open
+  // one). An open exercise with sets in but not every planned one asks first; yes finishes it with its sets as they are,
+  // and they can still be changed from its Done pop-up (the owner's direction, 2026-12-08). make() gives loggerOrder's
+  // { exercises, active, left } from the draft as it then is.
+  async function switchCurrent(toId, make, event) {
+    if (saving) return;
+    const current = draft.active ? findItem(draft.active) : null;
+    // A required rating comes first, as for Finish exercise.
+    if (current && effortOwed()) return;
+    const typed = hasUnsavedSet();
+    const inProgress = O.inProgress(current);
+    if (inProgress || typed) {
+      const name = current ? exerciseName(current.exerciseId) : '';
+      const yes = await askConfirm({
+        title: inProgress ? 'You have a current exercise in progress.' : 'You typed a set you did not log.',
+        text: 'Do you want to do this?' + (inProgress ? ' ' + name + ' will be finished with its ' + plural(current.sets.length, 'logged set') +
+          (current.sets.length === 1 ? ' as it is. You can still change it from Done.' : ' as they are. You can still change them from Done.') : '') + (typed ? ' The set you typed but did not log will be discarded.' : ''),
+        yes: inProgress ? 'Yes, finish ' + name : 'Yes, discard it',
+      });
+      if (!yes || saving) return;
+    }
+    const result = make();
+    if (!result) return;
+    if (!await save({ ...draft, exercises: result.exercises, active: result.active })) return;
+    editing = null;
+    extraRowFor = null;
+    nudge = null;
+    const left = result.left && findItem(result.left);
+    if (left?.done) {
+      finishedId = left.exerciseId;
+      justFinished = left.exerciseId;
+    }
+    // Seen as well as said: the banner, and the finished box's check, kept in view (as after Finish exercise).
+    finishBanner = left?.done ? exerciseName(left.exerciseId) + ' done. Now: ' + exerciseName(result.active) : null;
+    closeSheet();
+    render();
+    announce((left?.done ? exerciseName(left.exerciseId) + ' done. ' : '') + 'Now: ' + exerciseName(result.active) + '.');
+    focusOpened(result.active, left?.done ? left.exerciseId : null);
+    guardTaps(event);
+  }
+
+  // Move up and Move down. Within Done or within Up next only the order changes; a move across the open exercise
+  // changes which one is open, as Swap with current exercise does.
+  async function moveExercise(id, direction, event) {
+    if (saving) return;
+    const how = O.moves(draft.exercises, draft.active, id)[direction < 0 ? 'up' : 'down'];
+    if (!how) return;
+    if (how === 'switch') return switchCurrent(id, () => O.move(draft.exercises, draft.active, id, direction), event);
+    const result = O.move(draft.exercises, draft.active, id, direction);
+    if (!result || !await save({ ...draft, exercises: result.exercises })) return;
+    render({ keepTyped: true });
+    if (sheet.open) drawSheet();
+    announce(exerciseName(id) + ' moved ' + (direction < 0 ? 'up.' : 'down.'));
+    const again = sheet.querySelector('[data-move="' + direction + '"]');
+    (again && !again.disabled ? again : sheet.querySelector('[data-move]:not(:disabled)') ?? $('#sheet-title'))?.focus();
+  }
+
+  // Remove from workout, from any exercise's pop-up. The open one hands its place to the first of Up next.
+  async function removeExercise(id, event) {
+    if (saving) return;
+    const item = findItem(id);
+    if (!item) return;
+    const name = exerciseName(id);
+    const isCurrent = id === draft.active;
+    if (item.sets.length ? !confirm('Remove ' + name + ' and its logged sets?') : isCurrent && !confirmDiscardSet()) return;
+    const { next } = O.groups(draft.exercises, draft.active);
+    const active = isCurrent ? next[0]?.exerciseId ?? null : draft.active;
+    const exercises = O.ordered(draft.exercises.filter(exercise => exercise !== item), active);
+    if (!await save({ ...draft, exercises, active })) return;
+    if (isCurrent) {
+      editing = null;
+      extraRowFor = null;
+    }
+    closeSheet();
+    render({ keepTyped: !isCurrent });
+    announce(name + ' removed.');
+    if (draft.active) focusForm();
+    else if (exercises.length) $('#next-title').focus({ preventScroll: true });
+    else $('#workout-empty [data-pick]').focus();
+    guardTaps(event);
   }
 
   function pickerGroup(title, exercises) {
@@ -1281,15 +1965,19 @@
           guardTaps(event);
           return;
         }
-        if (saving || !confirmDiscardSet()) return;
-        const from = draft.active;
+        if (saving) return;
+        // With an exercise open, the new one waits in Up next and what is typed in the table stays.
+        const opens = !draft.active;
         if (await save(withExercise(draft, exercise.id))) {
-          returnTo = { id: exercise.id, active: from };
-          editing = null;
           picker.close();
-          render();
-          focusForm();
-          guardTaps(event); // A quick second tap would land on the new card under the finger.
+          render({ keepTyped: !opens });
+          if (opens) focusForm();
+          else {
+            announce(exercise.name + ' added to Up next.');
+            boxFor(exercise.id)?.querySelector('.ex-open')?.focus({ preventScroll: true });
+            boxFor(exercise.id)?.scrollIntoView({ block: 'nearest' });
+          }
+          guardTaps(event); // A quick second tap would land on the new box under the finger.
         } else {
           picker.close();
           $('#logger-error').scrollIntoView({ block: 'nearest' });
@@ -1436,14 +2124,26 @@
     $('#discard-workout').hidden = false;
     $('#logger').hidden = false;
     renderWorkoutHeading(draft);
-    startClock(draft);
-    const { snapshot, entry } = workoutStorage.readDraftEntry(draft);
+    // An empty workout not yet saved has no clock until its first exercise (it starts then).
+    if (draftUnsaved) stopClock(); else startClock(draft);
+    const { snapshot, entry } = draftUnsaved ? { snapshot: null, entry: null } : workoutStorage.readDraftEntry(draft);
     entrySnapshot = snapshot;
     const note = entry?.note ?? draft.note;
     $('#workout-note').value = typeof note === 'string' ? note.slice(0, 500) : '';
     const set = entry?.set;
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     if (set?.exerciseId === current?.exerciseId && Number.isInteger(set?.editing) && current.sets[set.editing]) editing = set.editing;
+    // A set typed past the planned ones (after + Add set) gets its row back.
+    else if (set && set.exerciseId === current?.exerciseId && O.complete(current)) extraRowFor = current.exerciseId;
+    // The workout's name and muscle focus, optional fields in the workout itself (2026-12-08: no setup step first).
+    nameInput.value = typeof draft.name === 'string' && draft.name !== 'Workout' ? draft.name : '';
+    const focusTags = Array.isArray(draft.focusTags) ? draft.focusTags : [];
+    document.querySelectorAll('#focus-groups input[name=focus]').forEach(box => { box.checked = focusTags.includes(box.value); });
+    // A name or focus typed but not yet saved with the workout comes back after a reload.
+    const details = entry?.details;
+    if (typeof details?.name === 'string') nameInput.value = details.name === 'Workout' ? '' : details.name.slice(0, 80);
+    if (Array.isArray(details?.focusTags)) document.querySelectorAll('#focus-groups input[name=focus]').forEach(box => { box.checked = details.focusTags.includes(box.value); });
+    if (details) renderWorkoutHeading(withDetails(draft));
     // The rest timer and its lengths, as saved on this device.
     try { if (R) rest = R.load(localStorage); } catch { /* no timer */ }
     render({ opening: true, entry: set });
@@ -1461,7 +2161,13 @@
     const workout = {
       id: newId(), date: localDate(), name, focusTags, startedAt: new Date().toISOString(), exercises: [], active: null,
     };
-    if (!await save(exerciseId ? withExercise(workout, exerciseId) : workout)) return false;
+    if (exerciseId) {
+      if (!await save(withExercise(workout, exerciseId))) return false;
+    } else {
+      // Held in memory: saved with its first exercise (save()), so opening the logger and leaving saves nothing.
+      draft = workout;
+      draftUnsaved = true;
+    }
     history.replaceState(null, '', 'workout.html');
     openLogger();
     if (exerciseId) focusForm();
@@ -1472,8 +2178,8 @@
     return true;
   }
 
+  // The fallback start screen (the library didn't load, or a program day link is out of date).
   function bindSetup(exerciseId) {
-    renderFocusOptions();
     const context = $('#setup-exercise');
     if (exerciseId) {
       context.textContent = 'Start your workout to log ' + exerciseName(exerciseId) + '.';
@@ -1482,8 +2188,7 @@
     setup.addEventListener('submit', async event => {
       event.preventDefault();
       if (!catalog.length || saving) return;
-      const name = nameInput.value.trim();
-      await startCustomWorkout(exerciseId, name || 'Workout', new FormData(setup).getAll('focus'), !name);
+      await startCustomWorkout(exerciseId, 'Workout', [], !exerciseId);
     });
     setup.querySelector('[type=submit]').disabled = !catalog.length;
   }
@@ -1519,7 +2224,7 @@
       const note = typeof exercise.note === 'string' && exercise.note ? [element('p', { className: 'exercise-card-note' }, 'Note: ' + exercise.note)] : [];
       const item = element('li', { className: 'summary-exercise' }, check,
         element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title, ...note,
-          element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, null, exercise.repRange, bestIndex(bests, workout, exercise)))));
+          element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, exercise.repRange, bestIndex(bests, workout, exercise)))));
       item.style.setProperty('--i', Math.min(index, 8)); // Animation order, capped so long lists don't drag.
       return item;
     }));
@@ -1632,11 +2337,46 @@
       // button, so without this focus would be left on the page itself.
       const lost = document.activeElement === document.body || picker.contains(document.activeElement);
       if (lost && pickerOpener?.isConnected && !pickerOpener.closest('[hidden]')) pickerOpener.focus({ preventScroll: true });
-      else if (lost) (draft?.active ? $('#set-title') : heading).focus({ preventScroll: true });
+      else if (lost) ($('#now-title') ?? heading).focus({ preventScroll: true });
       pickerOpener = null;
     });
-    swapButton.addEventListener('click', event => startSwap(draft.active, event));
+    // The pop-up: Escape (or a backdrop tap) is on purpose, as for the picker. The backdrop closes it where the browser
+    // has no closedby="any".
+    sheet.addEventListener('cancel', () => { tapGuard.until = -Infinity; });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = event => {
+        const box = sheet.getBoundingClientRect();
+        return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+      };
+      let pressedOutside = false;
+      sheet.addEventListener('pointerdown', event => { pressedOutside = event.target === sheet && outside(event); });
+      sheet.addEventListener('click', event => {
+        if (pressedOutside && event.target === sheet && outside(event)) sheet.close();
+        pressedOutside = false;
+      });
+    }
+    // Closed: focus goes back to what opened it, or to the same exercise's box when that was drawn again.
+    sheet.addEventListener('close', () => {
+      const view = sheetView;
+      sheetView = null;
+      sheet.replaceChildren();
+      // An action that closed it (a swap, a removal) has put focus where it belongs already.
+      const handled = sheetHandsFocus;
+      sheetHandsFocus = false;
+      const back = sheetOpener?.isConnected && !sheetOpener.closest('[hidden]') ? sheetOpener
+        : view && boxFor(view.id)?.querySelector(view.kind === 'menu' ? '.now-more' : '.ex-open');
+      sheetOpener = null;
+      if (!handled) (back ?? $('#now-title') ?? heading).focus({ preventScroll: true });
+    });
     document.querySelectorAll('[data-pick]').forEach(button => button.addEventListener('click', openPicker));
+    $('#add-set').addEventListener('click', event => {
+      if (saving || !draft.active) return;
+      extraRowFor = draft.active;
+      render({ keepTyped: true });
+      weightInput.focus({ preventScroll: true });
+      $('#set-rows .row-entry')?.scrollIntoView({ block: 'nearest' });
+      guardTaps(event);
+    });
     search.addEventListener('input', () => {
       renderPicker();
       // A screen reader hears how many exercises match what is typed, once typing pauses (about half a second), so
@@ -1656,8 +2396,9 @@
     }));
     // A warm-up isn't the working set's target, so a form still showing the target's numbers is emptied, and filled
     // again if the tick is cleared with nothing typed.
-    $('#set-warmup').addEventListener('change', () => {
-      const warmup = $('#set-warmup').checked;
+    warmupButton.addEventListener('click', () => {
+      setWarmup(!warmupOn());
+      const warmup = warmupOn();
       if (warmup && targetFilled && weightInput.value === initialSetValues[0] && repsInput.value === initialSetValues[1]) {
         clearedSource = weightSource;
         weightInput.value = repsInput.value = '';
@@ -1674,10 +2415,28 @@
         clearedForWarmup = false;
       }
       renderEffort();
+      const tick = $('#set-rows .tick-log');
+      tick?.setAttribute('aria-label', warmup ? 'Log warm-up set' : 'Log set ' + tick.dataset.number);
       persistEntry();
     });
-    document.querySelectorAll('[data-ask-rir]').forEach(button => button.addEventListener('click', () => answerEffort(Number(button.dataset.askRir))));
+    document.querySelectorAll('[data-ask-rir]').forEach(button => button.addEventListener('click', event => answerEffort(Number(button.dataset.askRir), event)));
     $('#workout-note').addEventListener('input', persistEntry);
+    // The workout's name and muscle focus, changed in the workout (no setup step since 2026-12-08). They have no save of
+    // their own (it would swallow a tap on a tick, as the note's would): the heading follows as you type, a reload keeps
+    // them (persistEntry), and the next save of any kind, or Finish workout, takes them along (withDetails).
+    const detailsTyped = () => {
+      if (!draft || $('#logger').hidden) return;
+      renderWorkoutHeading(withDetails(draft));
+      persistEntry();
+    };
+    nameInput.addEventListener('input', detailsTyped);
+    nameInput.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      // Closes the keyboard, keeping focus on the field's own group rather than the page.
+      event.preventDefault();
+      nameInput.closest('.workout-name-field').focus({ preventScroll: true });
+    });
+    $('#focus-groups').addEventListener('change', detailsTyped);
     // The note on the open exercise: kept for a reload as you type (persistEntry), and saved with the workout by the
     // next save of any kind: Log set, another exercise, Finish exercise or Finish workout. It has no save of its own,
     // because a save running when you tap Log set would make that tap do nothing.
@@ -1761,8 +2520,11 @@
       weightInput.setCustomValidity('');
       unitSelect.dataset.previous = nextUnit;
       if (untouched) initialSetValues = setInputs.map(input => input.value);
-      persistEntry();
+      // The other rows are drawn again, so a set, Last or a target in the other unit says its unit (what is typed stays).
+      render({ keepTyped: true });
     });
+    // The tap on a tick, kept for guardTaps once its set is saved (a submit event has no place of its own).
+    form.addEventListener('click', event => { if (event.target.closest('.tick-log, .log-set')) lastTickClick = event; });
     // Holding Enter repeats it about every 33 ms; only the first press may log a set.
     form.addEventListener('keydown', event => {
       if (event.key === 'Enter' && event.repeat) event.preventDefault();
@@ -1771,13 +2533,14 @@
       event.preventDefault();
       // A double tap would log the same set again (after "Save changes", as a new copy).
       // Only an unchanged repeat is ignored, so a quick deliberate edit-and-log still goes through.
-      const repeat = event.timeStamp - lastSubmit < 600 && !hasUnsavedSet();
+      // Since the table (2026-12-08) a double tap on a tick is held off by place (guardTaps below), so this only guards
+      // Save on a logged set, whose button stays where it was.
+      const repeat = editing !== null && event.timeStamp - lastSubmit < 600 && !hasUnsavedSet();
       if (saving || repeat) return;
-      // A new set waits for the rating owed on the last one. What is typed stays in the form.
+      // Only a row with the fields in it can be logged (none while every planned set is in).
+      if ($('#set-parts').contains(weightInput)) return;
+      // A new set waits for the rating owed on the last one. What is typed stays in the row.
       if (editing === null && effortOwed()) return;
-      const set = { weight: enteredWeight(), unit: unitSelect.value, reps: repsInput.valueAsNumber };
-      if ($('#set-warmup').checked) set.warmup = true;
-      else if (rirChoice !== null) set.rir = rirChoice;
       const exerciseId = draft.active;
       // The browser's bubble is not read out everywhere, so the same words go to the status line too.
       const refuse = (input, message) => {
@@ -1785,9 +2548,11 @@
         input.reportValidity();
         announce(message);
       };
-      if (!Number.isFinite(set.weight)) return refuse(weightInput, 'Enter a weight of 0 or greater.');
-      if (!Number.isSafeInteger(set.reps)) return refuse(repsInput, 'Enter a smaller number of reps.');
-      if (!workoutStorage.validSet(set)) return refuse(weightInput, 'Enter a smaller weight or number of reps.');
+      // The same checks as before the table (logger-extras.js readTypedSet). A new set is rated right after it.
+      const read = O.readTypedSet({ weight: weightInput.value, reps: repsInput.valueAsNumber, unit: unitSelect.value, warmup: warmupOn(),
+        rir: editing === null ? null : rirChoice }, workoutStorage.validSet);
+      if (read.field) return refuse(read.field === 'reps' ? repsInput : weightInput, read.message);
+      const set = read.set;
       const adding = editing === null;
       let loggedIndex = null;
       if (await updateSets(sets => {
@@ -1796,9 +2561,15 @@
           loggedIndex = sets.length - 1;
           askEffort = isWorking(set) && set.rir === undefined ? { exerciseId, index: sets.length - 1 } : null;
           nudge = set.rir >= 3 ? { exerciseId, index: sets.length - 1 } : null;
+          // The tick pops and the row flashes green once (workout.css), and the next row is the one to type.
+          justLogged = { exerciseId, index: sets.length - 1 };
+          extraRowFor = null;
         } else sets[editing] = set;
       }, (editing === null ? 'Set logged. ' : 'Set updated. ') + setLabel(set))) {
         lastSubmit = event.timeStamp;
+        // The logged row's green tick now sits where this tick was: a second tap must not open it for changes.
+        guardTaps(lastTickClick);
+        lastTickClick = null;
         // A new set starts the rest timer, from the full length again if one was running. An edit doesn't.
         if (adding) startRest(set.warmup === true);
         // A new personal best is said quietly with the rest of the message; the card shows "New best".
@@ -1811,9 +2582,9 @@
         } else {
           if (nudge) announce('Set logged. ' + setLabel(set) + '.' + newBest + ' We recommend stopping 0 to 2 reps short.');
           else if (newBest) announce('Set logged. ' + setLabel(set) + '.' + newBest);
-          $('.log-set').focus();
+          focusEntry();
         }
-      } else askEffort = nudge = null;
+      } else askEffort = nudge = justLogged = null;
     });
     $('#cancel-edit').addEventListener('click', event => {
       if (saving) return;
@@ -1826,45 +2597,32 @@
       if (saving || editing === null || !confirm('Delete this set?')) return;
       if (await updateSets(sets => sets.splice(editing, 1), 'Set deleted.')) focusForm();
     });
-    // Closes the exercise and asks for the next one. Its card keeps '+ Add set' to go back to it.
+    // Finish exercise: the exercise is done (it moves up to Done, with a check that pops) and the first of Up next
+    // opens, with "Bench Press done. Next: Overhead Press" shown and said. Its sets stay changeable from its pop-up.
     $('#finish-exercise').addEventListener('click', async event => {
       if (saving || editing !== null) return;
       const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
       if (!current?.sets.length || effortOwed() || !confirmDiscardSet()) return;
-      if (await save({ ...draft, active: null })) {
+      const result = O.finish(draft.exercises, draft.active);
+      if (await save({ ...draft, exercises: result.exercises, active: result.active })) {
         askEffort = null;
+        nudge = null;
+        extraRowFor = null;
         finishedId = current.exerciseId;
+        justFinished = current.exerciseId;
+        const name = exerciseName(current.exerciseId);
+        finishBanner = name + ' done. ' + (result.next ? 'Next: ' + exerciseName(result.next) : 'That was the last one.');
+        const spoken = finishBanner + (questionFor(findItem(current.exerciseId)) ? ' One question waits on ' + name + ', under Done.' : '');
         render();
-        announce(exerciseName(current.exerciseId) + ' done. ' + plural(current.sets.length, 'set') + '.');
-        $('#next-title').focus({ preventScroll: true });
-        $('#next-exercise').scrollIntoView({ block: 'nearest' });
-        guardTaps(event); // The prompt's buttons can land under the finger.
-      }
-    });
-    $('#remove-exercise').addEventListener('click', async event => {
-      if (saving) return;
-      const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
-      const name = exerciseName(current.exerciseId);
-      if (current.sets.length ? !confirm('Remove ' + name + ' and its logged sets?') : !confirmDiscardSet()) return;
-      const exercises = draft.exercises.filter(exercise => exercise !== current);
-      // Go back to where the user was before opening this exercise (e.g. picked by mistake from the
-      // next-exercise prompt); otherwise open the last card.
-      const back = returnTo?.id === current.exerciseId &&
-        (returnTo.active === null || exercises.some(exercise => exercise.exerciseId === returnTo.active));
-      const active = back ? returnTo.active : exercises.at(-1)?.exerciseId ?? null;
-      if (await save({ ...draft, exercises, active })) {
-        editing = null;
-        render();
-        announce(name + ' removed.');
-        if (active) {
-          focusForm();
-        } else if (exercises.length) {
+        announce(spoken);
+        if (result.next) focusOpened(result.next, current.exerciseId);
+        else {
           $('#next-title').focus({ preventScroll: true });
+          // The finished box (its check pops) and the banner above the last prompt.
+          boxFor(current.exerciseId)?.scrollIntoView({ block: 'start' });
           $('#next-exercise').scrollIntoView({ block: 'nearest' });
-        } else {
-          $('#workout-empty [data-pick]').focus();
         }
-        guardTaps(event);
+        guardTaps(event); // The next exercise's controls can land under the finger.
       }
     });
     $('#discard-workout').addEventListener('click', async () => {
@@ -1877,12 +2635,14 @@
     });
     const finishWorkout = async () => {
       if (saving) return;
-      const { id, date, focusTags, startedAt } = draft;
-      const name = draft.name || 'Workout';
+      // The name and focus as typed in This workout (they have no save of their own).
+      const { id, date, focusTags, startedAt } = withDetails(draft);
+      const name = withDetails(draft).name || 'Workout';
       // What is saved of an exercise: its sets, what was planned, the answer about lowering, a back-off you chose, and
       // where its targets came from (the rules or the coach). The targets themselves are not kept.
       // And your note on it, typed in its box or saved before (added 2026-12-02).
-      const exercises = withTypedNote(draft).exercises.filter(exercise => exercise.sets.length).map(({ exerciseId, sets, plannedSets, repRange, lowerNext, backedOff, targetSource, note }) => ({
+      // In the order on screen (Done, then the open one, then Up next), which a draft from before the redesign may not be in.
+      const exercises = O.ordered(withTypedNote(draft).exercises, draft.active).filter(exercise => exercise.sets.length).map(({ exerciseId, sets, plannedSets, repRange, lowerNext, backedOff, targetSource, note }) => ({
         exerciseId, sets, ...(plannedSets ? { plannedSets, repRange } : {}), ...(typeof lowerNext === 'boolean' ? { lowerNext } : {}),
         ...(backedOff === true ? { backedOff: true } : {}), ...(plannedSets && typeof targetSource === 'string' ? { targetSource } : {}),
         ...(workoutStorage.cleanNote(note) ? { note: workoutStorage.cleanNote(note) } : {}) }));
@@ -1891,8 +2651,13 @@
       if (effortOwed()) return;
       const owing = draft.exercises.find(item => unratedIndex(item) >= 0);
       if (owing) {
-        await activate(owing.exerciseId);
-        if (draft.active === owing.exerciseId) effortOwed();
+        // On a Done or Up next exercise: its pop-up opens on that set, with the choices.
+        const index = unratedIndex(owing);
+        openSheet(owing.exerciseId, 'details');
+        sheetView.edit = index;
+        drawSheet();
+        announce('Pick how many reps you had left on ' + setName(owing.sets, index).toLowerCase() + ' of ' + exerciseName(owing.exerciseId) + ' first.');
+        sheet.querySelector('.sheet-editor [data-rir]')?.focus();
         return;
       }
       // A question still waiting is shown once before the workout can end. A second tap ends it unanswered.
@@ -1946,9 +2711,13 @@
     // (An old catalog script defines the loader but not the shared section helper; a missing one
     // defines neither and falls through to the 'library could not load' path below.)
     const outdated = () => {
+      // Every element the session screen moves or fills (logger redesign, 2026-12-08), so an older cached page is caught.
       const missing = ['#effort-nudge', '#entry-restored', '#set-effort', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
-        '#next-exercise', '.summary-badge', '#rest-timer', '#exercise-note-input', '#last-exercise-note'].find(selector => !$(selector));
+        '#next-exercise', '.summary-badge', '#rest-timer', '#exercise-note-input', '#last-exercise-note', '#done-list', '#now-slot', '#next-list', '#set-rows',
+        '#set-parts', '#set-steps', '#set-target', '#add-set', '#warmup-hint', '#now-actions', '#finish-banner', '#exercise-sheet', '#logger-confirm', 'button#set-warmup'].find(selector => !$(selector));
       if (missing) return `page ${missing}`;
+      // An older cached logger-extras.js has no loggerOrder.
+      if (!O) return 'logger-extras';
       // An older cached styles.css lacks the completion green, which would hide the checks.
       if (!getComputedStyle(document.documentElement).getPropertyValue('--green')) return 'styles';
       if (typeof window.loadExerciseCatalog === 'function' && typeof window.exerciseTagSection !== 'function') return 'catalog';
@@ -2006,6 +2775,8 @@
     }
 
     bindLogger();
+    // The muscle focus choices live in the workout itself (This workout), so they are drawn before it opens.
+    renderFocusOptions();
     const requested = params.get('exercise');
     const exerciseId = names.has(requested) ? requested : null;
     if (requested && !exerciseId && catalog.length) {
@@ -2025,7 +2796,7 @@
             focusForm();
             // A question on the card comes before its set form, so focus moves to its first answer (reading order),
             // without moving the screen. The coach's line is information with an undo, so it never takes this focus.
-            const card = $('#exercise-stack').children[draft.exercises.findIndex(exercise => exercise.exerciseId === draft.active)];
+            const card = boxFor(draft.active);
             const above = card?.querySelector('.exercise-question');   // a question or the coach's line
             card?.querySelector('.exercise-question:not(.exercise-coach) button')?.focus({ preventScroll: true });
             // On a short screen the form fills it: bring whatever sits above it back into view at the top.
@@ -2037,7 +2808,13 @@
       }
     }
     if (!draft) {
-      if (!dayId && !requested && params.get('quick') === '1' && catalog.length && await startCustomWorkout(null, 'Workout', [], true)) return;
+      // No setup step (2026-12-08): a bare workout.html, a profile's ?exercise= link, ?quick=1 (the picker opens) and the
+      // offline page's link start an empty workout at once (with that exercise). A program day link that is out of date
+      // and an unknown summary link still stop at the start screen, with their message.
+      if (!dayId && !params.has('summary') && catalog.length && await startCustomWorkout(exerciseId, 'Workout', [], !exerciseId && params.get('quick') === '1')) {
+        if (notice) showError(notice);
+        return;
+      }
       setup.hidden = false;
       bindSetup(exerciseId);
       if (notice) showError(notice, !catalog.length && !fromDisk);
@@ -2045,17 +2822,30 @@
     }
     if (params.get('quick') === '1') history.replaceState(null, '', 'workout.html');
     openLogger();
+    // An exercise asked for by link (a profile's Log this exercise): it opens when none is open; a new one otherwise joins
+    // Up next and is shown; one already in the workout but not open has its pop-up opened.
+    let shown = null;
+    let popup = false;
     if (exerciseId) {
-      const from = draft.active;
       history.replaceState(null, '', 'workout.html');
-      if (from !== exerciseId && confirmDiscardSet() && await save(withExercise(draft, exerciseId))) {
-        returnTo = { id: exerciseId, active: from };
-        editing = null;
-        render();
+      const opens = !draft.active;
+      if (!findItem(exerciseId) && await save(withExercise(draft, exerciseId))) {
+        render({ keepTyped: !opens });
+        if (!opens) {
+          announce(exerciseName(exerciseId) + ' added to Up next.');
+          shown = exerciseId;
+        }
+      } else if (findItem(exerciseId) && exerciseId !== draft.active) {
+        shown = exerciseId;
+        popup = true;
       }
     }
     if (notice) showError(notice, !catalog.length && !fromDisk);
-    if (draft.active && !$('#effort-ask').hidden) $('#effort-ask button')?.focus();
+    if (popup) openSheet(shown, 'details', null, boxFor(shown)?.querySelector('.ex-open'));
+    else if (shown) {
+      boxFor(shown)?.scrollIntoView({ block: 'center' });
+      boxFor(shown)?.querySelector('.ex-open')?.focus({ preventScroll: true });
+    } else if (draft.active && !$('#effort-ask').hidden) $('#effort-ask button')?.focus();
     else if (draft.active) focusForm();
   }
 
@@ -2084,6 +2874,18 @@
   const crashed = () => showError('Something went wrong. Reload the page to get the latest version of the app.', true);
   window.addEventListener('error', crashed);
   window.addEventListener('unhandledrejection', crashed);
+
+  // For the tab bar's "+" (the nav branch's start-flow.js): on this page with a workout open, "+" opens Add exercise
+  // instead of starting anything. Gives true when it did; false when there is no open workout here (the caller then
+  // goes on as on any other page).
+  window.workoutLogger = Object.freeze({
+    addExercise() {
+      if (!draft || $('#logger').hidden || !catalog.length || saving) return false;
+      if (sheet.open) sheet.close();
+      if (!picker.open) openPicker();
+      return true;
+    },
+  });
 
   init();
 })();

@@ -34,7 +34,7 @@ The Home view is in `index.html`, `home.css`, and `home.js`. It reads workouts a
 ## Interface layout · November 25, 2026
 
 - The shared header uses a filled barbell mark. Teal links, focus rings and actions use their own tokens, while muscle highlights retain their role colors.
-- The logger uses a raised surface for setup, the active exercise and the next-exercise decision. Keep the previous-set text next to the set editor, with prominent weight and reps and a clear **Log set** button. Group the exercise list, picker results and closed exercises with dividers. The green completion checklist follows the flow documented in the [logger roadmap](<../../Vision Board/2 Roadmap/Phase 3 - Workout Logger.md>).
+- The logger (redesigned 2026-12-08) puts each exercise in its own rounded box, grouped **Done**, **Now** and **Up next** under small muted group labels. The open exercise sits on the raised surface with a teal border; Done and Up next boxes are compact (a green check or an empty circle, the name, a › button); a Done box lists its sets as small chips, one for each run at one weight with the unit inside ("185 lb × 8, 8, 7"), warm-ups muted with an amber W, the new best outlined in `--chart-strength`; an Up next box has a muted plan line. Exercise names are teal (`--primary`) links to the profile. Sets are a table, `Set | Last | unit | Reps | ✓`, with tabular figures: logged rows on a faint green wash with a solid green tick, the row to type with bordered fields and a teal-outlined tick, planned rows muted. The **W** toggle is the set's number in a dashed box, amber when on. Pop-ups are bottom sheets on phones (centred boxes from 560 px) on the raised surface with a dimmed backdrop. Motion is quick and stops under reduced motion. Group picker results with dividers. The green completion checklist follows the flow documented in the [logger roadmap](<../../Vision Board/2 Roadmap/Phase 3 - Workout Logger.md>).
 - The library groups the active filter path and controls near the results. Illustrations and exercise names lead the list rows, with the role tags above each name. Keep mobile filters collapsible so results remain easy to reach.
 - Exercise profiles give the paired movement and anatomy illustrations more visual emphasis. History uses quieter rows and controls, tabular figures and the shared chart. Keep the square daily set cards and the existing chart drill-down.
 
@@ -46,8 +46,8 @@ The [progression handoff](PROGRESSION_HANDOFF.md) describes the program and prog
 
 | Surface | Placement in the interface |
 | --- | --- |
-| Target and previous set | Place **Last time** and any **Target** together near weight and reps. Let the values wrap on phones. Keep **Log set** the primary action and keep the entered weight and reps editable. |
-| Effort and warm-up | Place the optional RIR choices **0, 1, 2, 3, 4+** below weight and reps and above **Log set**. Use tonal controls with teal selection and at least 44px tap targets. An untouched effort control has no selection. Keep the warm-up marker a separate labeled toggle. |
+| Target and previous set | Since 2026-12-08: each row of the sets table shows **Last** beside the weight and reps, and the row to type starts on the target. The row's tick is the action that logs it, and the entered weight and reps stay editable. A first time or a break says why under the exercise's name. |
+| Effort and warm-up | Since 2026-12-08: the RIR choices **0, 1, 2, 3, 4+** come as one row of tonal buttons right under the set just logged (required for working sets), and in the editor of a logged set with teal selection. At least 44px tap targets. The warm-up marker is the **W** toggle on the row (a labeled button with `aria-pressed`). |
 | Reminders and decisions | Use inline supporting text for the effort reminder. Put a recommendation that needs confirmation next to the related exercise with explicit choices. Keep green for the completion checklist. |
 
 ### Home calendar strip

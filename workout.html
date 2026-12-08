@@ -58,17 +58,9 @@
     </div>
     <p id="logger-status" class="logger-sr" role="status"></p>
 
+    <!-- Shown only when a workout can't start at once: the library didn't load, or a program day link is out of date.
+         Otherwise the page opens straight into a workout, and its name and muscle focus are optional fields in it. -->
     <form id="workout-setup" class="logger-panel workout-setup" aria-labelledby="workout-title" hidden>
-      <div class="workout-name-field">
-        <label for="workout-name">Workout name <span>(optional)</span></label>
-        <input id="workout-name" name="name" type="text" maxlength="80" placeholder="Workout">
-      </div>
-      <details class="setup-options">
-        <summary>Choose a muscle focus <span>(optional)</span></summary>
-        <fieldset class="setup-focus" aria-label="Muscle focus" hidden>
-          <div id="focus-groups" class="focus-groups"></div>
-        </fieldset>
-      </details>
       <button class="button button-primary setup-continue" type="submit" disabled>Start workout</button>
     </form>
 
@@ -92,11 +84,22 @@
             <button class="button button-primary" type="button" data-pick>+ Add exercise</button>
           </div>
 
-          <div id="exercise-stack" class="exercise-stack" hidden></div>
+          <!-- Each exercise is its own box, grouped Done, Now and Up next (logger redesign, 2026-12-08). The groups are
+               worked out from the draft each time they are drawn (logger-extras.js loggerOrder). -->
+          <div id="exercise-stack" class="exercise-stack" hidden>
+            <h2 id="done-label" class="group-label">Done</h2>
+            <ol id="done-list" class="ex-list" aria-labelledby="done-label"></ol>
+            <h2 id="now-label" class="group-label">Now</h2>
+            <div id="now-slot" class="now-slot"></div>
+            <h2 id="next-label" class="group-label">Up next</h2>
+            <ol id="next-list" class="ex-list" aria-labelledby="next-label"></ol>
+          </div>
+          <!-- Said and shown once, right after Finish exercise: "Bench Press done. Next: Overhead Press". -->
+          <p id="finish-banner" class="finish-banner" hidden></p>
 
-          <!-- Shown between exercises, after Finish exercise. -->
-          <section id="next-exercise" class="logger-panel next-exercise" aria-labelledby="next-title" hidden>
-            <h2 id="next-title" tabindex="-1">Start another exercise?</h2>
+          <!-- In the Now place when no exercise is open: every exercise is done, or none is open yet. -->
+          <section id="next-exercise" class="ex-box next-exercise" aria-labelledby="next-title" hidden>
+            <h3 id="next-title" tabindex="-1">All done</h3>
             <p id="next-done"></p>
             <div class="next-actions">
               <button class="button button-primary" type="button" data-pick>+ Add exercise</button>
@@ -105,87 +108,100 @@
           </section>
 
           <div id="editor-parts" hidden>
-            <form id="set-form" class="set-form">
-              <div class="form-heading">
-                <h3 id="set-title" tabindex="-1"></h3>
-                <p id="last-set"></p>
-              </div>
-              <p id="set-target" class="set-target" hidden></p>
-              <p id="last-note" class="field-hint" hidden></p>
-              <p id="last-exercise-note" class="last-exercise-note" hidden></p>
+            <!-- Under the open exercise's name: why its targets are what they are (a break, a first time, a back-off). -->
+            <p id="set-target" class="set-target" hidden></p>
+            <!-- The open exercise's sets, as a table: one row a set, the planned ones filled in from the targets. -->
+            <form id="set-form" class="set-form" novalidate>
               <p id="entry-restored" class="entry-restored" hidden>Unlogged set restored.</p>
-              <div id="effort-ask" class="effort-ask" role="group" aria-labelledby="effort-ask-text" hidden>
-                <p id="effort-ask-text"></p>
-                <div class="effort-options">
-                  <button class="button" type="button" data-ask-rir="0">0</button>
-                  <button class="button" type="button" data-ask-rir="1">1</button>
-                  <button class="button" type="button" data-ask-rir="2">2</button>
-                  <button class="button" type="button" data-ask-rir="3">3</button>
-                  <button class="button" type="button" data-ask-rir="4" aria-label="4 or more">4+</button>
+              <table class="set-table">
+                <caption id="set-caption" class="logger-sr">Sets</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-set">Set</th>
+                    <th scope="col" class="col-last">Last</th>
+                    <th scope="col" class="col-weight">
+                      <label for="set-unit" class="logger-sr">Weight unit</label>
+                      <select id="set-unit">
+                        <option value="lb">lb</option>
+                        <option value="kg">kg</option>
+                      </select>
+                    </th>
+                    <th scope="col" class="col-reps">Reps</th>
+                    <th scope="col" class="col-tick"><span class="logger-sr">Log</span></th>
+                  </tr>
+                </thead>
+                <tbody id="set-rows"></tbody>
+              </table>
+              <!-- These wait here and are moved into the row being typed (the next set, or a logged set being edited). -->
+              <div id="set-parts" hidden>
+                <button id="set-warmup" class="w-toggle" type="button" aria-pressed="false" aria-label="Warm-up set"></button>
+                <input id="set-weight" type="text" inputmode="decimal" autocomplete="off" required>
+                <input id="set-reps" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" required>
+                <div id="set-steps" class="set-steps" role="group" aria-label="Change weight and reps">
+                  <button class="button" type="button" data-step="weight" data-direction="-1"></button>
+                  <button class="button" type="button" data-step="weight" data-direction="1"></button>
+                  <button class="button" type="button" data-step="reps" data-direction="-1">−1 rep</button>
+                  <button class="button" type="button" data-step="reps" data-direction="1">+1 rep</button>
+                </div>
+                <fieldset id="set-effort" class="set-effort">
+                  <legend>Reps left in the tank</legend>
+                  <div class="effort-options">
+                    <button class="button" type="button" data-rir="0" aria-pressed="false">0</button>
+                    <button class="button" type="button" data-rir="1" aria-pressed="false">1</button>
+                    <button class="button" type="button" data-rir="2" aria-pressed="false">2</button>
+                    <button class="button" type="button" data-rir="3" aria-pressed="false">3</button>
+                    <button class="button" type="button" data-rir="4" aria-pressed="false" aria-label="4 or more">4+</button>
+                  </div>
+                </fieldset>
+                <div class="edit-actions">
+                  <button class="button button-primary log-set" type="submit">Save</button>
+                  <button id="cancel-edit" class="button button-quiet" type="button">Cancel</button>
+                  <button id="delete-set" class="button button-quiet" type="button">Delete set</button>
+                </div>
+                <div id="effort-ask" class="effort-ask" role="group" aria-labelledby="effort-ask-text">
+                  <p id="effort-ask-text"></p>
+                  <div class="effort-options">
+                    <button class="button" type="button" data-ask-rir="0">0</button>
+                    <button class="button" type="button" data-ask-rir="1">1</button>
+                    <button class="button" type="button" data-ask-rir="2">2</button>
+                    <button class="button" type="button" data-ask-rir="3">3</button>
+                    <button class="button" type="button" data-ask-rir="4" aria-label="4 or more">4+</button>
+                  </div>
                 </div>
               </div>
-              <div class="set-fields">
-                <div>
-                  <div class="field-heading">
-                    <label for="set-weight">Weight</label>
-                    <select id="set-unit" aria-label="Weight unit">
-                      <option value="lb">lb</option>
-                      <option value="kg">kg</option>
-                    </select>
-                  </div>
-                  <div class="stepper">
-                    <input id="set-weight" type="text" inputmode="decimal" aria-describedby="weight-hint" required>
-                    <button class="button" type="button" aria-label="Decrease weight" data-step="weight" data-direction="-1">−</button>
-                    <button class="button" type="button" aria-label="Increase weight" data-step="weight" data-direction="1">+</button>
-                  </div>
-                  <p id="weight-hint" class="field-hint">Enter 0 for bodyweight.</p>
-                </div>
-                <div>
-                  <div class="field-heading"><label for="set-reps">Reps</label></div>
-                  <div class="stepper">
-                    <input id="set-reps" type="number" inputmode="numeric" min="1" step="1" required>
-                    <button class="button" type="button" aria-label="Decrease reps" data-step="reps" data-direction="-1">−</button>
-                    <button class="button" type="button" aria-label="Increase reps" data-step="reps" data-direction="1">+</button>
-                  </div>
-                </div>
-              </div>
-              <label class="warmup-toggle"><input id="set-warmup" type="checkbox"><span>Warm-up set <small>Excluded from targets and stats</small></span></label>
-              <fieldset id="set-effort" class="set-effort" aria-describedby="effort-hint">
-                <legend>Reps left in the tank</legend>
-                <p id="effort-hint" class="field-hint">How many more could you do? Rate now or after logging.</p>
-                <div class="effort-options">
-                  <button class="button" type="button" data-rir="0" aria-pressed="false">0</button>
-                  <button class="button" type="button" data-rir="1" aria-pressed="false">1</button>
-                  <button class="button" type="button" data-rir="2" aria-pressed="false">2</button>
-                  <button class="button" type="button" data-rir="3" aria-pressed="false">3</button>
-                  <button class="button" type="button" data-rir="4" aria-pressed="false" aria-label="4 or more">4+</button>
-                </div>
-              </fieldset>
-              <button class="button button-primary log-set" type="submit">Log set</button>
-              <p id="effort-nudge" class="field-hint" hidden>We recommend stopping 0 to 2 reps short on your working sets.</p>
-              <div class="edit-actions" hidden>
-                <button id="cancel-edit" class="button button-quiet" type="button">Cancel edit</button>
-                <button id="delete-set" class="button button-quiet" type="button">Delete set</button>
-              </div>
-              <p id="finish-hint" class="field-hint" hidden>Save or cancel your edit before finishing.</p>
             </form>
+            <p id="warmup-hint" class="field-hint warmup-hint" hidden>Tap the set number to mark a warm-up.</p>
+            <p id="effort-nudge" class="field-hint effort-nudge" hidden>We recommend stopping 0 to 2 reps short on your working sets.</p>
             <!-- A short note on the open exercise, saved with the workout and shown the next time you log it. -->
             <div id="exercise-note" class="exercise-note">
-              <button id="exercise-note-open" class="button button-quiet" type="button">+ Add a note</button>
               <div id="exercise-note-field" class="exercise-note-field" tabindex="-1" role="group" aria-labelledby="exercise-note-label" hidden>
                 <label id="exercise-note-label" for="exercise-note-input">Note on this exercise <span>(optional)</span></label>
                 <input id="exercise-note-input" type="text" maxlength="140" enterkeyhint="done" autocomplete="off" placeholder="e.g. Seat on 4, wide grip">
               </div>
             </div>
-            <button id="finish-exercise" class="button finish-exercise" type="button">Finish exercise</button>
-            <button id="remove-exercise" class="button button-quiet" type="button">Remove exercise</button>
+            <p id="last-exercise-note" class="last-exercise-note" hidden></p>
+            <p id="last-note" class="field-hint" hidden></p>
+            <div id="now-actions" class="now-actions">
+              <button id="add-set" class="button" type="button">+ Add set</button>
+              <button id="exercise-note-open" class="button" type="button">+ Note</button>
+            </div>
+            <button id="finish-exercise" class="button button-primary finish-exercise" type="button">Finish exercise</button>
           </div>
         </section>
 
         <section class="logger-panel workout-exercises" aria-labelledby="session-title" hidden>
-          <h2 id="session-title">Exercises</h2>
-          <ul id="session-exercises"></ul>
+          <h2 id="session-title">This workout</h2>
           <button class="button session-add" type="button" data-pick>+ Add exercise</button>
+          <div class="workout-name-field" tabindex="-1" role="group" aria-labelledby="workout-name-label">
+            <label id="workout-name-label" for="workout-name">Workout name <span>(optional)</span></label>
+            <input id="workout-name" name="name" type="text" maxlength="80" placeholder="Workout" enterkeyhint="done" autocomplete="off">
+          </div>
+          <details class="setup-options">
+            <summary>Muscle focus <span>(optional)</span></summary>
+            <fieldset class="setup-focus" aria-label="Muscle focus" hidden>
+              <div id="focus-groups" class="focus-groups"></div>
+            </fieldset>
+          </details>
           <label class="workout-note" for="workout-note">Note for this workout <span>(optional)</span></label>
           <textarea id="workout-note" class="workout-note-input" rows="3" maxlength="500" placeholder="e.g. Hotel gym, sore shoulder"></textarea>
         </section>
@@ -238,6 +254,20 @@
     <input id="exercise-search" type="search" placeholder="Search by name, muscle or nickname">
     <p id="picker-status" class="logger-sr" role="status"></p>
     <div id="picker-results" class="picker-results"></div>
+  </dialog>
+
+  <!-- One exercise's pop-up: a Done exercise's sets (to see and change), an Up next exercise's targets, or the open
+       exercise's ⋯ menu. Drawn by workout.js; Escape and the dimmed backdrop close it, and focus goes back. -->
+  <dialog id="exercise-sheet" class="exercise-sheet" aria-labelledby="sheet-title" closedby="any"></dialog>
+
+  <!-- The logger's own yes-or-no question (no browser confirm), e.g. before moving on from an exercise in progress. -->
+  <dialog id="logger-confirm" class="logger-confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <h2 id="confirm-title">You have a current exercise in progress.</h2>
+    <p id="confirm-text"></p>
+    <div class="confirm-actions">
+      <button id="confirm-yes" class="button button-primary" type="button">Yes, do this</button>
+      <button id="confirm-no" class="button" type="button">Cancel</button>
+    </div>
   </dialog>
 </body>
 </html>
