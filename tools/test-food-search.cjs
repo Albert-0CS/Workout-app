@@ -675,6 +675,98 @@ test('the checks (review S1): an entry\'s bad fibre, its file limit, a meal item
   }
 });
 
+// ---------- the merge with the barcode scan (2f, D171) ----------
+const B = require(path.join(root, 'nutrition-barcode.js'));
+// An 8-digit code good both as an EAN-8 and as a UPC-E (D161), found here rather than written down.
+const bothWays = (() => {
+  for (let n = 1000; n < 1e6; n++) {
+    const body = `0${String(n).padStart(6, '0')}`;
+    const eight = body + B.checkDigit(body);
+    const upcA = B.expandUpcE(eight);
+    if (upcA && B.checkDigit(upcA.slice(0, -1)) === upcA.slice(-1)) return eight;
+  }
+  return null;
+})();
+
+test('one barcode rule (D171): the food search reads every code exactly as the scanner does', () => {
+  // Typed codes of every kind, good and bad: the stored form is always nutritionBarcode.read's GTIN, or nothing.
+  const codes = ['3017620422003', '016000275287', '0016000275287', '96385074', '40170725', '04252614', '04963406', '0049000006346',
+    ' 5 000159-407236 ', '14252614', '5000159407237', '00000000', '0000000000000', '1234', 'abc', '', bothWays];
+  for (let n = 0; n < 400; n++) codes.push(String(Math.floor(Math.random() * 1e8)).padStart(8, '0'), String(Math.floor(Math.random() * 1e12)).padStart(12, '0'));
+  for (const code of codes) {
+    const read = B.read(code);
+    assert.equal(O.barcodeKey(code), read.ok ? read.gtin : null, code);
+  }
+  // A UPC-E (number system 0 only) is kept as its UPC-A, typed or picked from a search (it was refused before the merge).
+  assert.equal(O.barcodeKey('04252614'), '0042100005264');
+  assert.equal(O.barcodeKey('14252614'), B.read('14252614').ok ? B.read('14252614').gtin : null, 'number system 1 is never a UPC-E');
+  assert.equal(O.mapProduct({ code: '04963406', product_name: 'Cola can' }).barcode, '0049000006346', 'a product filed under its UPC-E');
+  // Sent: an EAN-8 as scanned (D139), a UPC-E as its UPC-A (13 digits: Open Food Facts files 12 and 13 the same), else 13.
+  assert.deepEqual(['96385074', '04252614', '042100005264', '3017620422003', 'x'].map(O.sentCode), ['96385074', '0042100005264', '0042100005264', '3017620422003', null]);
+  // The 8 digits a UPC-A may also be filed under, only when they are not a good EAN-8 as well.
+  assert.equal(O.upcEAlias('0049000006346'), '04963406');
+  assert.equal(O.upcEAlias('3017620422003'), null);
+  assert.ok(bothWays, 'such a code exists');
+  assert.equal(O.upcEAlias(`0${B.expandUpcE(bothWays)}`), null, 'an alias that is also an EAN-8 is never tried');
+});
+
+test('your own food for a result is found as a scan finds it: by any of the code\'s 13-digit forms (D161)', () => {
+  const upcA = `0${B.expandUpcE(bothWays)}`;
+  const mine = { id: 'mine', name: 'Mine', barcode: `00000${bothWays}`, lastUsedAt: null, updatedAt: NOW };
+  assert.equal(O.ownFood({ code: upcA, barcode: upcA }, [mine]), mine, 'kept as its EAN-8, listed as its UPC-A');
+  assert.equal(O.ownFood({ code: '3017620422003', barcode: '3017620422003' }, [mine]), null);
+});
+
+test('the scanner\'s lookup (D171): lookupBarcode\'s answers in the scanner\'s four outcomes, the scanned code kept', async () => {
+  const answers = { '/0016000275287.json': () => response(200, fixture('v2-product-cheerios.json')), '/5000000000005.json': () => response(404, fixture('v2-not-found.json')),
+    '/3017620422003.json': () => response(503, {}) };
+  const fetch = fakeFetch(url => Object.entries(answers).find(([key]) => url.includes(key))?.[1]() ?? response(404, fixture('v2-not-found.json')));
+  let online = true;
+  const client = O.makeClient({ fetch, now: () => 0, onLine: () => online });
+  const found = await client.scanLookup('016000275287');
+  assert.deepEqual([found.status, found.food.name, found.food.barcode, Array.isArray(found.food.missing)], ['found', 'Cheerios', '0016000275287', true], 'the mapped product, for the check screen');
+  assert.deepEqual(await client.scanLookup('5000000000005'), { status: 'not-found' });
+  assert.deepEqual(await client.scanLookup('3017620422003'), { status: 'error', message: O.messages.busy });
+  assert.deepEqual(await client.scanLookup('5000000000008'), { status: 'error', message: 'That number doesn\'t look right. Check the last digit.' });
+  const sent = fetch.calls.length;
+  online = false;
+  assert.deepEqual(await client.scanLookup('016000275287'), { status: 'offline' });
+  assert.equal(fetch.calls.length, sent, 'offline: nothing sent');
+  // The same limit as the search: 15 reads a minute, then the limit's own words.
+  const tight = O.makeClient({ fetch, now: () => 0, onLine: () => true, limiter: O.makeLimiter({ reads: 1 }) });
+  await tight.scanLookup('016000275287');
+  assert.deepEqual(await tight.scanLookup('016000275287'), { status: 'error', message: 'That\'s the most lookups for a minute. Try again in 60 seconds.' });
+  // Every answer the scanner's own adapter accepts (nutritionBarcode.lookup) comes through unchanged.
+  for (const code of ['016000275287', '5000000000005', '3017620422003']) {
+    const outcome = await O.makeClient({ fetch, now: () => 0, onLine: () => true }).scanLookup(code);
+    assert.deepEqual(await B.lookup(code, { lookupBarcode: async () => outcome }), outcome.status === 'found' ? { status: 'found', food: outcome.food } : outcome);
+  }
+  assert.deepEqual(O.scanOutcome(undefined), { status: 'error', message: null });
+});
+
+test('a UPC-A not found is asked for once more under its UPC-E (D171), within the same limit', async () => {
+  const fetch = fakeFetch(url => (url.includes('/04963406.json') ? response(200, { code: '04963406', status: 1, product: { code: '04963406', product_name: 'Cola can', nutriments: { 'energy-kcal_100g': 42 } } })
+    : response(404, fixture('v2-not-found.json'))));
+  const client = O.makeClient({ fetch, now: () => 0, onLine: () => true });
+  const got = await client.scanLookup('049000006346');
+  assert.deepEqual([got.status, got.food.name, got.food.barcode], ['found', 'Cola can', '0049000006346'], 'the scanned code is the one kept');
+  assert.deepEqual(fetch.calls.map(c => c.url.match(/product\/(\d+)\.json/)[1]), ['0049000006346', '04963406']);
+  // Not found either way: not found, after two reads. A code with no UPC-E, or whose UPC-E is also an EAN-8: one read.
+  const none = fakeFetch(() => response(404, fixture('v2-not-found.json')));
+  const c2 = O.makeClient({ fetch: none, now: () => 0, onLine: () => true });
+  assert.deepEqual(await c2.scanLookup('049000006346'), { status: 'not-found' });
+  assert.deepEqual(await c2.scanLookup('5000000000005'), { status: 'not-found' });
+  assert.deepEqual(await c2.scanLookup(B.expandUpcE(bothWays)), { status: 'not-found' });
+  assert.equal(none.calls.length, 4);
+  // No read left for the second try: the first answer stands.
+  const c3 = O.makeClient({ fetch: none, now: () => 0, onLine: () => true, limiter: O.makeLimiter({ reads: 1 }) });
+  assert.deepEqual(await c3.scanLookup('049000006346'), { status: 'not-found' });
+  // An error on the first read is never retried under the other code.
+  const busy = fakeFetch(() => response(503, {}));
+  assert.equal((await O.makeClient({ fetch: busy, now: () => 0, onLine: () => true }).scanLookup('049000006346')).status, 'error');
+  assert.equal(busy.calls.length, 1);
+});
+
 (async () => {
   for (const [name, run] of queue) {
     try {

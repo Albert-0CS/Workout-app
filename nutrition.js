@@ -966,7 +966,7 @@
     const name = mapped.name || 'Unnamed product';
     const sub = [mapped.brand, ON.resultLine(mapped), own ? 'In My foods' : null].filter(Boolean).join(' · ');
     return h('li', {}, h('button', { class: 'row', type: 'button', 'data-online-pick': mapped.code, 'aria-label': `${name}${mapped.brand ? ', ' + mapped.brand : ''}. ${ON.resultLine(mapped)}.${own ? ' In My foods.' : ''} ${own ? 'Choose an amount' : 'Check and add'}`,
-      onclick: () => (own ? showAmount(own) : showFoodForm(null, () => showOnlineResults(words), '', mapped)) },
+      onclick: () => (own ? showAmount(own) : showFoodForm(null, () => showOnlineResults(words), '', { online: mapped })) },
       h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: name }), h('span', { class: 'row-sub', text: sub })),
       h('span', { class: 'row-go', 'aria-hidden': 'true', text: '›' })));
   }
@@ -1070,9 +1070,52 @@
     });
     const way = (glyph, label, run) => h('button', { class: 'button way', type: 'button', 'data-way': label, onclick: run }, icon(glyph), h('span', { text: label }));
     show(top('Add food'), slotChoice(() => addSlot, slot => { addSlot = slot; }), search,
-      h('div', { class: 'ways' }, way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
+      h('div', { class: 'ways' }, way('barcode', 'Scan', openScan), way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
       title, list, onlineRow);
     fill();
+  }
+
+  // Scan (2f): the scanner is nutrition-scan.js. A code found in My foods opens its amount step (offline too); any other
+  // is looked up on Open Food Facts through the food search's client (D171): found goes to the check screen (D125) with
+  // the scanned code as the food's barcode; not found, offline or an error opens the new food form with the code and a
+  // line saying which. settle: the scanner hands over (or goes back to the camera), so the typed number no longer holds
+  // the sheet open (review 1, S2).
+  function openScan() {
+    if (!window.foodScan) { toast('The scanner could not be loaded. Reload the page to try again.'); return; }
+    const ON = window.nutritionOnline;
+    // Whether this scan may look a code up online: the privacy notice (D20) agreed to, now or before.
+    let agreed = false;
+    window.foodScan.open({
+      foods: () => state.foods, showAmount, back: showMain, settle: () => { dirty = false; },
+      newFood: from => showFoodForm(null, showMain, '', { barcode: from.barcode, note: from.note }),
+      // The notice at the Scan tap (the lead's ruling, D171): Continue is remembered, as from the search; Not now still
+      // opens the camera, with no online lookup for this scan. With no signal it is not shown: nothing could be sent, and
+      // an unknown code says only your own foods were checked.
+      beforeLookup: async () => {
+        if (!ON) return false;
+        let seen = false;
+        try { seen = await S.readSetting('onlineNoticeSeen') === true; } catch { /* asked again */ }
+        if (seen) { agreed = true; return true; }
+        if (!onLine()) return true;
+        return new Promise(resolve => {
+          const go = async () => {
+            try { await S.saveSetting('onlineNoticeSeen', true); } catch (error) { console.warn(error); }
+            agreed = true;
+            resolve(true);
+          };
+          // Back leaves the scan altogether: the add sheet, no camera (the promise is simply never answered).
+          show(top(ON.noticeTitle, showMain), h('p', { class: 'online-notice', 'data-online-notice': true, text: ON.noticeText }),
+            actions(action('Continue', 'data-online-continue', go), action('Not now', 'data-online-not-now', () => resolve(false), 'button-quiet big')));
+        });
+      },
+      // Never sends a code unless the notice was agreed to; offline it answers at once, from no request.
+      lookup: async code => {
+        if (!ON) return { status: 'unavailable' };
+        if (!agreed) return onLine() ? { status: 'unavailable' } : { status: 'offline' };
+        return ON.scanLookup(code);
+      },
+      found: (product, gtin) => showFoodForm(null, showMain, '', { online: product, barcode: gtin }),
+    });
   }
 
   // Servings with − and +, or grams (ml for a drink) typed. per(servingIndex) gives the numbers to count.
@@ -1243,10 +1286,14 @@
 
   // ---------- new food and editing a food ----------
   // back: the view to return to. A food made from the add sheet goes straight to its amount step.
-  // online: a product picked from Open Food Facts (2e, nutritionOnline.mapProduct): the form becomes the check screen,
-  // filled with its numbers (a number not given stays blank), and the food is saved with source 'off' and its barcode.
-  function showFoodForm(food, back, name = '', online = null) {
+  // from: where a new food comes from, or null. from.online: a product from Open Food Facts (2e, nutritionOnline.mapProduct),
+  // picked from the search or found by a scan: the form becomes the check screen (D125), filled with its numbers (a
+  // number not given stays blank), saved with source 'off'. from.barcode (2f, a scan): the scanned 13-digit code, kept
+  // on the food whatever code the service files it under. from.note: the scanner's line on what the lookup said.
+  function showFoodForm(food, back, name = '', from = null) {
     const editing = Boolean(food);
+    const B = window.nutritionBarcode;
+    const online = !editing && from?.online ? from.online : null;
     const fibreText = n => (typeof n.fibre === 'number' ? String(n.fibre) : '');
     const draft = editing
       ? { name: food.name, brand: food.brand ?? '', base: food.base, kcal: String(food.nutrients.kcal), protein: String(food.nutrients.protein), carbs: String(food.nutrients.carbs), fat: String(food.nutrients.fat),
@@ -1256,6 +1303,10 @@
         : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', fibre: '', fibreInCarbs: null, servings: [{ label: '', size: '' }] };
     if (!draft.servings.length) draft.servings.push({ label: '', size: '' });
     if (online) draft.needMacros = true;
+    // A food's barcode is kept as it is when you edit it, unless you remove it. A new one takes the scanned code (only a
+    // checked one), else the product's own (a search pick), else none.
+    const scanned = !editing && B?.isGtin(from?.barcode) ? from.barcode : null;
+    let barcode = editing ? food.barcode ?? null : scanned ?? online?.barcode ?? null;
     let errors = {};
     // Made when the form opens, so a repeated save writes the same food.
     const id = editing ? food.id : newId();
@@ -1330,9 +1381,9 @@
         if (!read.ok) { errors = read.errors; draw(); return; }
         const now = nowIso();
         const saved = editing
-          ? { ...food, ...read.food, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
-          : online ? window.nutritionOnline.savedFood(read.food, online, { id, now: createdAt })
-            : { id, v: 1, ...read.food, lastAmount: null, barcode: null, source: 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
+          ? { ...food, ...read.food, barcode, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
+          : online ? { ...window.nutritionOnline.savedFood(read.food, online, { id, now: createdAt }), barcode }
+            : { id, v: 1, ...read.food, lastAmount: null, barcode, source: 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
         if (online) saved.updatedAt = now;
         // Every food passes the same check a backup file's food must pass before it is written (D126), so a food from the
         // network, or a form this code got wrong, can never put a record in the log that a restore would refuse.
@@ -1379,8 +1430,14 @@
         input?.closest('.field')?.classList.add('is-missing');
         if (input && !input.hasAttribute('aria-describedby')) input.setAttribute('aria-describedby', 'online-missing');
       }
+      // 2f: the code this food is found by (a scanned one, or a food you edit, with Remove barcode).
+      const barcodePart = barcode && (editing || scanned) ? h('div', { class: 'barcode-line', 'data-barcode': barcode },
+        h('p', { class: 'note', text: `Barcode ${B ? B.show(barcode) : barcode}` }),
+        editing ? h('button', { class: 'button button-link', type: 'button', text: 'Remove barcode', 'data-remove-barcode': true, onclick: () => { barcode = null; dirty = true; draw(); } }) : null) : null;
       show(top(editing ? 'Edit food' : online ? 'Check the numbers' : 'New food', back),
         online ? h('p', { class: 'note', 'data-online-source': true, text: ON.sourceLine }) : null,
+        !editing && !online && from?.note ? h('p', { class: 'note', 'data-barcode-note': true, text: from.note }) : null,
+        barcodePart,
         field('Name', text('name', { placeholder: 'Cottage cheese', required: true }), errors.name),
         field('Brand (optional)', text('brand'), errors.brand),
         baseSwitch,

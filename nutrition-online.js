@@ -1,4 +1,4 @@
-// Open Food Facts: the food database search (step 2e) and the barcode lookup the scanner (2f) will share.
+// Open Food Facts: the food database search (step 2e) and the barcode lookup the scanner (2f) shares (scanLookup).
 // Spec: "Nutrition - Food Database and Barcode" in the vault (D19, D20) and D120 to D139 in "Nutrition - Decisions".
 // Two halves. The pure half (settings, the rate limiter, the URLs, the mapper that reads both response shapes, the
 // barcode rules, the check screen's draft) touches no page and no network. The client half sends the requests, through
@@ -84,27 +84,28 @@
   const searchUrl = words => `${settings.origin}/cgi/search.pl?search_terms=${encodeURIComponent(searchWords(words))}&search_simple=1&action=process&json=1&page_size=${settings.pageSize}&fields=${fieldList()}`;
   const productUrl = code => `${settings.origin}/api/v2/product/${encodeURIComponent(code)}.json?fields=${fieldList()}`;
 
-  // ---------- barcodes (D21, D131) ----------
-  // The GS1 check digit: the last digit makes the weighted sum (3, 1, 3, ... from the right, check digit excluded) a
-  // multiple of 10. Works for EAN-8, UPC-A and EAN-13.
-  function checkDigitOk(code) {
-    if (!/^\d{8}$|^\d{12,13}$/.test(code)) return false;
-    const digits = code.split('').map(Number);
-    const check = digits.pop();
-    const sum = digits.reverse().reduce((total, digit, index) => total + digit * (index % 2 === 0 ? 3 : 1), 0);
-    return (10 - (sum % 10)) % 10 === check;
+  // ---------- barcodes (D21, D131; one rule with the scanner since the merge, D171) ----------
+  // Every code rule is nutrition-barcode.js's (nutritionBarcode.read: the check digit, the 13-digit GTIN form, UPC-E
+  // number system 0 only, expanded to its UPC-A); this file only asks it. nutrition.html loads it first; Node requires it.
+  const B = root.nutritionBarcode ?? (typeof module === 'object' && typeof require === 'function' ? require('./nutrition-barcode.js') : null);
+  // The GS1 check digit holds for 8, 12 or 13 digits (EAN-8, UPC-A, EAN-13).
+  const checkDigitOk = code => typeof code === 'string' && /^\d{8}$|^\d{12,13}$/.test(code) && B.checkDigit(code.slice(0, -1)) === code.slice(-1);
+  // A typed or scanned code read by the scanner's rule (spaces and dashes ignored), or null.
+  const readCode = code => { const read = B.read(String(code ?? '')); return read.ok ? read : null; };
+  // A code as the app stores it: the 13-digit GTIN form (UPC-A gets a leading 0, an EAN-8 is left-padded, a UPC-E is
+  // expanded to its UPC-A first), or null when it is not a food barcode with a good check digit, or all zeros.
+  const barcodeKey = code => readCode(code)?.gtin ?? null;
+  // The code as sent to the service (D139, D171): an EAN-8 as scanned (8 digits), a UPC-E as its UPC-A, anything else as
+  // the 13 digits it is kept as (Open Food Facts files a 12-digit UPC-A under the same 13 digits).
+  const sentCode = code => { const read = readCode(code); return !read ? null : read.format === 'ean_8' ? read.lookup : read.gtin; };
+  // The 8 digits a UPC-A pack may also be listed under at Open Food Facts (its UPC-E, as contributors type it; checked
+  // live on 2026-12-08: 04963406 and 0049000006346 are two entries for one can), or null. Only a UPC-E that is not also
+  // a good EAN-8, so the second try can never find another product (D171).
+  function upcEAlias(gtin) {
+    if (typeof gtin !== 'string' || !/^0\d{12}$/.test(gtin)) return null;
+    const eight = B.compressUpcE(gtin.slice(1));
+    return eight && !checkDigitOk(eight) ? eight : null;
   }
-  const codeDigits = code => String(code ?? '').replace(/[\s-]/g, '');
-  // A typed or scanned code as the app stores it: 13 digits (UPC-A gets a leading 0, EAN-8 is left-padded), or null
-  // when it is not 8, 12 or 13 digits with a good check digit, or all zeros. Spaces and dashes are ignored. UPC-E comes
-  // with the scanner (2f), which expands it first.
-  function barcodeKey(code) {
-    const digits = codeDigits(code);
-    if (!checkDigitOk(digits) || /^0+$/.test(digits)) return null;
-    return digits.padStart(13, '0');
-  }
-  // The code as sent to the service (D139): an EAN-8 as scanned (8 digits), anything else as the 13 digits it is kept as.
-  const sentCode = code => (codeDigits(code).length === 8 ? codeDigits(code) : barcodeKey(code));
 
   // ---------- the mapper: both response shapes (D19, D122) ----------
   // v2 (and search.pl): nutriments["energy-kcal_100g"] and so on. v3.6: nutriments is empty and the values are in
@@ -310,8 +311,9 @@
     ...(offCodeOf(mapped) ? { offCode: offCodeOf(mapped) } : {}),
     createdAt: now, updatedAt: now, lastUsedAt: null, useCount: 0,
   });
-  // Your own food for a result, if you saved it before: by barcode, or by the shop's own code (D130).
-  const ownFood = (mapped, foods) => (mapped.barcode ? foods.find(food => food.barcode === mapped.barcode)
+  // Your own food for a result, if you saved it before: by barcode, matched as the scanner matches (its other 13-digit
+  // forms too, D161, D171), or by the shop's own code (D130).
+  const ownFood = (mapped, foods) => (mapped.barcode ? B.findOwn(foods, B.read(mapped.barcode))
     : offCodeOf(mapped) ? foods.find(food => food.offCode === offCodeOf(mapped)) : null) ?? null;
   // The search results' line: "539 kcal per 100 g", "140 kcal per serving", "Calories not given".
   function resultLine(mapped) {
@@ -338,6 +340,15 @@
   };
   const waitWords = ms => { const s = Math.max(1, Math.ceil(ms / 1000)); return s === 1 ? '1 second' : `${s} seconds`; };
   const limitText = (kind, ms) => `That's the most ${kind === 'search' ? 'searches' : 'lookups'} for a minute. Try again in ${waitWords(ms)}.`;
+
+  // A lookupBarcode answer as the scanner's outcome (the contract in planning/PROGRESSION_HANDOFF.md, 2026-12-08):
+  // { status: 'found', food } | { status: 'not-found' } | { status: 'offline' } | { status: 'error', message }.
+  function scanOutcome(answer) {
+    if (answer?.ok && answer.product) return { status: 'found', food: answer.product };
+    if (answer?.ok && answer.notFound) return { status: 'not-found' };
+    if (answer?.error === 'offline') return { status: 'offline' };
+    return { status: 'error', message: typeof answer?.message === 'string' ? answer.message : null };
+  }
 
   // ---------- the client ----------
   // fetch, now (ms) and onLine are given, so the tests run it on fixtures with a clock they move.
@@ -399,15 +410,30 @@
       // Looks a barcode up (shared with the scanner, 2f). A code that is not 8, 12 or 13 digits with a good check
       // digit is refused before any request. An EAN-8 is sent as scanned (D139). Gives { ok, product } or
       // { ok, notFound: true, barcode } or a failure. The barcode kept is always the code asked for, as 13 digits.
+      // A UPC-A not found is asked for once more under its 8-digit UPC-E (upcEAlias), as one more read of the same
+      // limit; when the limit or the network says no to that second read, the answer is the first one: not found.
       async lookupBarcode(code) {
         const barcode = barcodeKey(code);
         if (!barcode) return { ok: false, error: 'code', message: 'That number doesn\'t look right. Check the last digit.' };
-        const got = await get(productUrl(sentCode(code)), 'read', true);
+        const ask = async sent => {
+          const got = await get(productUrl(sent), 'read', true);
+          if (!got.ok) return got;
+          const read = readProduct(got.body);
+          return read ? { ok: true, ...read } : fail('bad');
+        };
+        let got = await ask(sentCode(code));
+        if (got.ok && got.notFound && upcEAlias(barcode)) {
+          const again = await ask(upcEAlias(barcode));
+          if (again.ok) got = again;
+        }
         if (!got.ok) return got;
-        const read = readProduct(got.body);
-        if (!read) return fail('bad');
-        if (read.notFound) return { ok: true, notFound: true, barcode };
-        return { ok: true, product: { ...read.product, barcode } };
+        if (got.notFound) return { ok: true, notFound: true, barcode };
+        return { ok: true, product: { ...got.product, barcode } };
+      },
+      // The scanner's lookup (2f, nutrition-scan.js's ctx.lookup): the same lookup, its answer in the scanner's four
+      // outcomes (D171). A failure's message is the client's own words.
+      async scanLookup(code) {
+        return scanOutcome(await this.lookupBarcode(code));
       },
     };
   }
@@ -417,11 +443,13 @@
   const client = () => (shared ??= makeClient());
 
   const api = {
-    settings, makeLimiter, searchUrl, productUrl, searchWords, checkDigitOk, barcodeKey, sentCode,
+    settings, makeLimiter, searchUrl, productUrl, searchWords, checkDigitOk, barcodeKey, sentCode, upcEAlias, scanOutcome,
     mapProduct, readSearch, readProduct, fibreGuess, kcalFits, draftOf, missingText, savedFood, ownFood, resultLine, countLine, messages, limitText,
     makeClient, client,
     search: words => client().search(words),
     lookupBarcode: code => client().lookupBarcode(code),
+    // The scanner's adapter (D171): through the page's one client, so a scan counts against the same limit as a search.
+    scanLookup: code => client().scanLookup(code),
     attribution: 'Food data from Open Food Facts (openfoodfacts.org), available under the Open Database License.',
     sourceLine: 'From Open Food Facts, entered by its contributors. Check the numbers against the label.',
     guessLine: 'Guessed from where it\'s sold. Check your label.',

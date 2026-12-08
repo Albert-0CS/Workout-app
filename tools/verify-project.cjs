@@ -128,7 +128,7 @@ for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyP
   if (result.added.length) console.log(`New exercise IDs, add to the lock (node tools/exercise-lock.cjs --update): ${result.added.join(', ')}`);
   assert.ok(result.ok, lock.explain(result));
 }
-for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
+for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
@@ -141,4 +141,5 @@ require('./test-history.cjs'); // personal bests (records.js) and weekly sets pe
 require('./test-nutrition-history.cjs'); // the Nutrition view of History (nutrition-history.js) and its read (nutritionStorage.readHistoryLog in nutrition-storage.js); prints its own PASS line, and sets a failing exit code itself
 require('./test-photos.cjs'); // progress photos (nutrition-data.js), the ZIP file (nutrition-zip.js), the schema and the backup reminder's food-part mark (2026-12-05); prints its own PASS line, and sets a failing exit code itself
 require('./test-food-search.cjs'); // the Open Food Facts search (nutrition-online.js) and fibre and net carbs (2e); prints its own PASS line, and sets a failing exit code itself
+require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barcode through the backup and main's frozen code, and the reader's own offline cache (2f); prints its own PASS line, and sets a failing exit code itself
 console.log(`PASS: homepage, ${profiles.length} unique linked profiles, ${refs} local references, source JavaScript syntax, profile/card tags, skip navigation, brand links, rotation markup/script order and JSON inputs.`);

@@ -8,6 +8,7 @@
   <title>Nutrition · Workout Optimizer</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="nutrition.css">
+  <link rel="stylesheet" href="nutrition-scan.css">
   <script src="nutrition-data.js" defer></script>
   <script src="nutrition-storage.js" defer></script>
   <!-- The program calendar for the training-day chip (read only), the weight unit, and the weigh-ins: read by the targets
@@ -15,9 +16,13 @@
   <script src="program.js" defer></script>
   <script src="workout-storage.js" defer></script>
   <script src="calendar-strip.js" defer></script>
-  <!-- 2e: the Open Food Facts search, and the barcode lookup the scanner will share. Reached only when you tap Search. -->
+  <!-- 2f: the barcode rules (pure), first: the food search reads codes with them too (D171). The scanner is after
+       nutrition.js; the barcode reader itself (vendor/) loads only when you scan. -->
+  <script src="nutrition-barcode.js" defer></script>
+  <!-- 2e: the Open Food Facts search and the barcode lookup the scanner shares. Reached only when you tap Search or Scan. -->
   <script src="nutrition-online.js" defer></script>
   <script src="nutrition.js" defer></script>
+  <script src="nutrition-scan.js" defer></script>
   <!-- 2d: the Progress view (weight trend, goal, body fat, measurements) and its line chart. -->
   <script src="chart.js" defer></script>
   <!-- 2d, second commit: progress photos and their store-only ZIP export, before Progress, which places their card. -->
