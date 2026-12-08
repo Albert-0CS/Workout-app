@@ -529,7 +529,7 @@ test('the offline worker: the reader in its own cache named by its version, neve
   for (const file of ['nutrition-barcode.js', 'nutrition-scan.js', 'nutrition-scan.css']) assert.ok(shell.includes(file), `${file} in the shell`);
   assert.match(worker, /const current = new Set\(\[[^\]]*barcodeCache[^\]]*\]\)/, 'activate keeps the reader\'s cache across app versions');
   assert.match(worker, /saveBarcodeReader\(\)/, 'saved in the background after install');
-  assert.match(worker, /if \(barcodeFiles\.includes\(path\)\)/, 'and on first use');
+  assert.match(worker, /if \(barcodeFiles\.includes\(path\)( \|\| foodDataFiles\.includes\(path\))?\)/, 'and on first use (the USDA list shares the branch since D186)');
   assert.match(worker, /request\.mode === 'navigate' && path === 'nutrition\.html'\) event\.waitUntil\(saveBarcodeReader\(\)\)/, 'and when Nutrition is opened (review 2, S4)');
   // The reader is the published 0.23.0 file, unchanged.
   const library = fs.readFileSync(path.join(root, B.library.file));

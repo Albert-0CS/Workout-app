@@ -16,7 +16,7 @@ Use `--bg`, `--surface`, `--surface-raised` and `--surface-tonal` for the four l
 
 ### Type
 
-One family, Plus Jakarta Sans, from `assets/type/PlusJakartaSans.woff2` (preloaded on Home, Progress, Program, Library and the logger; the TTF stays in the offline set as the fallback for this release), until the owner picks a family from `planning/font-preview.html`. Weights (2026-12-08): `--weight-title` 700 for titles, headings and large display numbers, `--weight-text` 400 for everything else, `--weight-control` 600 only for buttons and tab labels. No other weight is used.
+One family, Plus Jakarta Sans, from `assets/type/PlusJakartaSans.woff2` (preloaded on Home, Progress, Program, Library, the logger and Nutrition; the TTF stays in the offline set as the fallback for this release), until the owner picks a family from `planning/font-preview.html`. Weights (2026-12-08): `--weight-title` 700 for titles, headings and large display numbers, `--weight-text` 400 for everything else, `--weight-control` 600 only for buttons and tab labels. No other weight is used.
 
 Home stat glyphs and charts share `data-metric` colors. Weight lifted and volume are teal, workouts blue, sets violet, reps amber, and strength and personal bests coral. Keep the week streak glyph neutral. Use those colors for data ink and marks. Charts continue to use `WorkoutChart`.
 

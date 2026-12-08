@@ -28,7 +28,7 @@ test('v2 shape, an EU label (Nutella, captured 2026-12-05): per 100 g, rounded, 
 test('v2 shape, a US label entered per serving (Cheerios): Open Food Facts\' per-100 g numbers, the 39 g serving, fibre in the carbs', () => {
   const m = O.mapProduct(fixture('v2-product-cheerios.json').product);
   assert.deepEqual(m.nutrients, { kcal: 359, protein: 12.8, carbs: 74.4, fat: 6.4, fibre: 10.3 }, '358.97 kcal rounds to 359; grams to 0.1');
-  assert.deepEqual(m.servings, [{ label: '1 serving', size: 39 }], '"39g" as a label reads "1 serving"; the amount step adds the weight');
+  assert.deepEqual(m.servings, [{ label: '1 serving', size: 39 }, { label: '1 pack', size: 510.3 }], '"39g" as a label reads "1 serving"; the amount step adds the weight; the 18 oz box after it (D180)');
   assert.equal(m.fibreInCarbs, true, 'sold in the United States only: the label counts fibre in the carbs');
   assert.equal(m.barcode, '0016000275287');
   assert.equal(m.base, 'g');
@@ -41,8 +41,10 @@ test('v3.6 shape (nutriments empty, values in nutrition.aggregated_set): the sam
   const v2 = O.mapProduct(fixture('v2-product-cheerios.json').product);
   const v3 = O.mapProduct(fixture('v36-product-cheerios.json').product);
   assert.deepEqual(fixture('v36-product-cheerios.json').product.nutriments, {}, 'the fixture really has an empty nutriments');
-  assert.deepEqual(v3, v2);
-  assert.deepEqual(O.readProduct(fixture('v36-product-cheerios.json')).product, v2, 'v3\'s status "success" is found');
+  // The v3.6 answer was captured before product_quantity was asked for (D180), so it has no pack.
+  const noPack = { ...v2, servings: v2.servings.filter(serving => serving.label !== '1 pack') };
+  assert.deepEqual(v3, noPack);
+  assert.deepEqual(O.readProduct(fixture('v36-product-cheerios.json')).product, noPack, 'v3\'s status "success" is found');
 });
 
 test('search.pl shape (oat drinks): every product read, drinks in ml from the serving text, fibre guessed only where one rule holds', () => {
@@ -190,7 +192,7 @@ test('search: one request with the words encoded, the fields asked for, no cooki
   assert.equal(fetch.calls.length, 1);
   const { url, options } = fetch.calls[0];
   assert.ok(url.startsWith('https://world.openfoodfacts.org/cgi/search.pl?search_terms=oat%20milk%20%26%20co&search_simple=1&action=process&json=1&page_size=20&fields='), url);
-  assert.ok(url.endsWith('fields=code,product_name,product_name_en,brands,nutriments,nutrition,serving_size,serving_quantity,nutrition_data_per,quantity,product_quantity_unit,countries_tags'));
+  assert.ok(url.endsWith('fields=code,product_name,product_name_en,brands,nutriments,nutrition,serving_size,serving_quantity,nutrition_data_per,quantity,product_quantity,product_quantity_unit,countries_tags'), 'product_quantity since D180');
   assert.deepEqual([options.credentials, options.referrerPolicy, options.mode, options.cache, options.headers], ['omit', 'no-referrer', 'cors', 'no-store', undefined]);
   assert.deepEqual(await client.search('   '), { ok: true, count: 0, products: [] }, 'no words: no request');
   assert.equal(fetch.calls.length, 1);
@@ -201,7 +203,7 @@ test('offline: nothing is sent and the answer says so; a failed fetch while offl
   const fetch = fakeFetch(() => { throw new TypeError('Failed to fetch'); });
   let online = false;
   const client = O.makeClient({ fetch, now: () => 0, onLine: () => online });
-  assert.deepEqual(await client.search('rice'), { ok: false, error: 'offline', message: 'No signal. Showing your own foods only.' });
+  assert.deepEqual(await client.search('rice'), { ok: false, error: 'offline', message: 'No signal. Brands need a signal; foods saved on this phone still show.' });
   assert.equal(fetch.calls.length, 0);
   online = true;
   const failed = await client.search('rice');
@@ -376,7 +378,7 @@ test('a picked food is saved in the shape every food has, with source "off" and 
   assert.deepEqual(food, {
     id: 'f1', v: 1, name: 'Cheerios', brand: 'Cheerios', base: 'g',
     nutrients: { kcal: 359, protein: 12.8, carbs: 74.4, fat: 6.4, fibre: 10.3, fibreInCarbs: true },
-    servings: [{ label: '1 serving', size: 39 }], lastAmount: null, barcode: '0016000275287', source: 'off',
+    servings: [{ label: '1 serving', size: 39 }, { label: '1 pack', size: 510.3 }], lastAmount: null, barcode: '0016000275287', source: 'off',
     createdAt: NOW, updatedAt: NOW, lastUsedAt: null, useCount: 0,
   });
   assert.equal(N.checkFood(food), true);
@@ -497,7 +499,8 @@ test('the offline worker keeps nutrition-online.js in the shell and never touche
 });
 
 test('the privacy notice and the credit say what the spec says (D20, D129)', () => {
-  assert.equal(O.noticeText, 'To search, this app sends your search words, or the barcode you scan, to Open Food Facts, a free public food database. Nothing else from the app is sent: not your log, your targets, your weight or anything about you. Like any website, their server sees your internet address, and your browser also sends its usual details, like its type, language and this app\'s web address. Foods you pick are saved on this phone, so they work offline next time.');
+  // Reworded 2026-12-08 (D187, review 1 S7 of the units branch): when words are sent, and that local searches send nothing.
+  assert.equal(O.noticeText, 'Your foods and the generic foods are searched on this phone; nothing is sent for them. To find brands, this app sends your search words to Open Food Facts, a free public food database, only when you tap Search brands or your keyboard\'s Search key, and the barcode you scan when it is not in your foods. Nothing else from the app is sent: not your log, your targets, your weight or anything about you. Like any website, their server sees your internet address, and your browser also sends its usual details, like its type, language and this app\'s web address. Foods you pick are saved on this phone, so they work offline next time.');
   assert.equal(O.attribution, 'Food data from Open Food Facts (openfoodfacts.org), available under the Open Database License.');
   assert.equal(N.backupSettings.includes('onlineNoticeSeen'), false, 'the notice\'s answer stays on this phone, never in a backup');
   for (const text of [O.noticeText, O.attribution, O.sourceLine, ...Object.values(O.messages), N.netCarbsText]) assert.ok(!text.includes('—'), 'no em dashes');

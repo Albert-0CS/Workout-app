@@ -480,7 +480,7 @@
     drawCharts();
   }
 
-  // The weight trend over the same dates as the calories graph (renderLine, as on the Nutrition tab's Progress view).
+  // The weight trend over the same dates as the calories graph (renderLine, as on the Nutrition tab's Body view).
   function drawWeight(span, weight) {
     const box = $('[data-nh-chart="weight"]');
     const note = $('[data-nh-weight-note]');

@@ -409,7 +409,7 @@
     const weight = D.lastWeighIn(weighIns(), state.shown, unit);
     const words = (name, text, rest, go = false) => h('span', { class: 'extra-words', 'aria-hidden': 'true' },
       h('span', { class: 'extra-name' }, name, go ? h('span', { class: 'extra-name-go', text: ' ›' }) : null), h('span', { class: 'extra-nums' }, h('span', { text }), h('small', { text: rest })));
-    const weightLabel = weight ? `Last weigh-in: ${weight.text} on ${D.dayDate(weight.day, state.today)}. Open Progress` : 'Last weigh-in: no weigh-in yet. Open Progress';
+    const weightLabel = weight ? `Last weigh-in: ${weight.text} on ${D.dayDate(weight.day, state.today)}. Open Body` : 'Last weigh-in: no weigh-in yet. Open Body';
     put(box,
       h('div', { class: 'extra-cards' },
         h('div', { class: 'extra', 'data-extra': 'water' },
@@ -817,6 +817,8 @@
   }) : null;
   function show(...nodes) {
     const wasOpen = sheet.open;
+    // A brand search on its way is for the view being left: cancelled, so no request goes out for nothing (review 2, S5).
+    cancelBrand();
     put(body, nodes);
     rowWatch?.disconnect();
     const row = body.querySelector('.sheet-actions');
@@ -903,11 +905,49 @@
   }
 
   // ---------- the add sheet ----------
+  // The local list (D181): your foods and USDA's generic foods, searched on this phone. The USDA list loads once, when
+  // the sheet first opens (its own offline cache, D186); until then, and if it can't load, your foods still show.
+  const L = window.nutritionLocal;
+  let usda = null;
+  let usdaState = 'idle';   // idle, loading, ready or failed
+  // Redraws the results on screen when the list arrives, the signal comes or goes, or the notice's answer is read.
+  let refreshResults = null;
+  function loadUsda() {
+    if (!L || usdaState === 'loading' || usdaState === 'ready') return;
+    usdaState = 'loading';
+    L.load().then(got => {
+      if (got.ok) { usda = got.data; usdaState = 'ready'; } else usdaState = 'failed';
+      refreshResults?.();
+    });
+  }
+  // Whether this phone agreed to the privacy notice (D20) in its current wording (D187: a phone that agreed to the
+  // earlier wording sees it once more), and whether brand search is turned off (D187). Read when the sheet opens.
+  let onlineAgreed = false;
+  let brandOff = false;
+  async function readAgreed() {
+    try {
+      const [version, off] = await Promise.all([S.readSetting('onlineNoticeVersion'), S.readSetting('brandSearch')]);
+      onlineAgreed = version === (window.nutritionOnline?.noticeVersion ?? 2);
+      brandOff = off === 'off';
+    } catch { onlineAgreed = false; }
+    return onlineAgreed;
+  }
+  // onlineNoticeSeen is kept too, as before (older copies of the app read it).
+  async function agree() {
+    onlineAgreed = true;
+    try {
+      await S.saveSetting('onlineNoticeVersion', window.nutritionOnline?.noticeVersion ?? 2);
+      await S.saveSetting('onlineNoticeSeen', true);
+    } catch (error) { console.warn(error); }
+  }
+
   function openAdd(slot = D.slotFromTime()) {
     begin();
     addSlot = slot;
     query = '';
+    loadUsda();
     showMain();
+    readAgreed().then(() => refreshResults?.());
   }
   $('[data-open-add]').addEventListener('click', () => openAdd());
 
@@ -917,164 +957,240 @@
     return `${per}: ${fmtInt(n.kcal)} kcal · ${fmtGrams(n.protein)} g protein`;
   }
 
-  function foodPick(food) {
-    return h('li', {}, h('button', { class: 'row', type: 'button', 'data-food': food.id, 'aria-label': `${food.name}${food.brand ? ', ' + food.brand : ''}. Choose an amount`, onclick: () => showAmount(food) },
-      h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: food.name }),
-        h('span', { class: 'row-sub', text: food.brand ? `${food.brand} · ${perLine(food)}` : perLine(food) })),
-      h('span', { class: 'pick-plus', 'aria-hidden': 'true' }, icon('plus'))));
+  // ---------- result rows (D184) ----------
+  // Every row: the name, then the default amount (the label's serving, else 100 g or ml) with its source, then that
+  // amount's calories, protein, carbs and fat. Its spoken name says all of it.
+  const sourceNames = { usda: 'USDA', off: 'Open Food Facts' };
+  function pickRow({ name, sub, numbers, label, data, onclick, go = false }) {
+    return h('li', {}, h('button', { class: 'row', type: 'button', ...data, 'aria-label': label, onclick },
+      h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: name }),
+        sub ? h('span', { class: 'row-sub', text: sub }) : null,
+        numbers ? h('span', { class: 'row-sub row-numbers', 'data-row-numbers': true, text: numbers.text }) : null),
+      go ? h('span', { class: 'row-go', 'aria-hidden': 'true', text: '›' }) : h('span', { class: 'pick-plus', 'aria-hidden': 'true' }, icon('plus'))));
+  }
+  function foodPick(food, onPick = () => showAmount(food), verb = 'Choose an amount') {
+    const numbers = L?.rowNumbers(food) ?? null;
+    const sub = [food.brand, numbers ? numbers.amount : perLine(food), sourceNames[food.source]].filter(Boolean).join(' · ');
+    return pickRow({ name: food.name, sub, numbers, data: { 'data-food': food.id }, onclick: onPick,
+      label: `${food.name}${food.brand ? ', ' + food.brand : ''}. ${numbers ? `${numbers.amount}: ${numbers.spoken}. ` : ''}${verb}` });
+  }
+  function genericPick(record, onPick, verb = 'Choose an amount') {
+    const numbers = L.rowNumbers(L.foodOf(record));
+    return pickRow({ name: record.name, sub: `${numbers.amount} · USDA`, numbers, data: { 'data-usda': record.id }, onclick: onPick,
+      label: `${record.name}. ${numbers.amount}: ${numbers.spoken}. Generic food from USDA. ${verb}` });
+  }
+  // A brand result already in My foods (by barcode) says so, and a tap opens your own food: your numbers win, and it
+  // works offline (D130).
+  function brandPick(mapped, onPick) {
+    const ON = window.nutritionOnline;
+    const own = ON.ownFood(mapped, state.foods);
+    const name = mapped.name || 'Unnamed product';
+    const numbers = L?.rowNumbers(mapped) ?? null;
+    const sub = [mapped.brand, numbers?.amount ?? ON.resultLine(mapped), own ? 'In My foods' : 'Open Food Facts'].filter(Boolean).join(' · ');
+    return pickRow({ name, sub, numbers, data: { 'data-online-pick': mapped.code }, go: !own, onclick: () => (own ? showAmount(own) : onPick(mapped)),
+      label: `${name}${mapped.brand ? ', ' + mapped.brand : ''}. ${numbers ? `${numbers.amount}: ${numbers.spoken}.` : ON.resultLine(mapped) + '.'}${own ? ' In My foods. Choose an amount' : ' From Open Food Facts. Check and add'}` });
   }
 
-  // ---------- Open Food Facts (2e; D120 to D139) ----------
+  // ---------- Open Food Facts (2e; D120 to D139; one search a tap again since D187) ----------
   // The credit the licence asks for, wherever its data is shown (D129): its text, with the two names as links.
   const ext = (href, text) => h('a', { href, text, target: '_blank', rel: 'noopener noreferrer' });
   const credit = () => h('p', { class: 'note online-credit', 'data-online-credit': true },
     'Food data from Open Food Facts (', ext('https://world.openfoodfacts.org/', 'openfoodfacts.org'), '), available under the ',
     ext('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License'), '.');
+  // USDA's data is public domain; the source is named anyway (D186).
+  const usdaCredit = () => h('p', { class: 'note online-credit', 'data-usda-credit': true }, 'Generic foods from ', ext('https://fdc.nal.usda.gov/', 'USDA FoodData Central'), ', in the public domain.');
   const onLine = () => navigator.onLine !== false;
-  // The last answer, so Back from the check screen shows the same results without a second search; and the search on
-  // its way, so Back and a second tap on the same words wait for it rather than send another (review 2026-12-08, O1).
-  let lastOnline = null;
-  let pendingOnline = null;
-  let onlineTicket = 0;
-  // Redraws the add sheet's online row when the signal comes or goes while it is shown.
-  let refreshOnline = null;
-  window.addEventListener('online', () => refreshOnline?.());
-  window.addEventListener('offline', () => refreshOnline?.());
+  window.addEventListener('online', () => refreshResults?.());
+  window.addEventListener('offline', () => refreshResults?.());
 
-  // The first time (D20, D123): the notice, with Continue and Not now. Continue is remembered on this phone
-  // (settings.onlineNoticeSeen, never in a backup); Not now asks again next time.
-  async function searchOnline(words) {
-    let seen = false;
-    try { seen = await S.readSetting('onlineNoticeSeen') === true; } catch { /* asked again */ }
-    if (seen) showOnlineResults(words);
-    else showOnlineNotice(words);
+  // Brand results (D187, changing D182 back): Open Food Facts' API rules say "don't use it for a search-as-you-type
+  // feature, you would be blocked very quickly" (10 searches a minute per address, then an address ban). So a search is
+  // sent only when you ask: the Search brands button, or the keyboard's Search key. lastBrand: the last answer, shown
+  // again for the same words with no request; pendingBrand: the search on its way, cancelled when another view opens, the
+  // sheet closes or other words are searched (review 2, S5).
+  let lastBrand = null;
+  let pendingBrand = null;
+  let brandAfterAgree = null;
+  let brandScroll = false;
+  function cancelBrand() {
+    pendingBrand?.stop.abort();
+    pendingBrand = null;
   }
-  function showOnlineNotice(words) {
-    const go = async () => {
-      try { await S.saveSetting('onlineNoticeSeen', true); } catch (error) { console.warn(error); }
-      showOnlineResults(words);
-    };
-    show(top(window.nutritionOnline.noticeTitle, showMain), h('p', { class: 'online-notice', 'data-online-notice': true, text: window.nutritionOnline.noticeText }),
-      actions(action('Continue', 'data-online-continue', go), action('Not now', 'data-online-not-now', () => showMain(), 'button-quiet big')));
-  }
-
-  // One result: name, brand and calories per 100 g. A product already in My foods (by barcode) says so, and a tap opens
-  // your own food: your numbers win, and it works offline (D130).
-  function onlinePick(mapped, words) {
+  sheet.addEventListener('close', cancelBrand);
+  async function runBrand(words, { scroll = false } = {}) {
     const ON = window.nutritionOnline;
-    const own = ON.ownFood(mapped, state.foods);
-    const name = mapped.name || 'Unnamed product';
-    const sub = [mapped.brand, ON.resultLine(mapped), own ? 'In My foods' : null].filter(Boolean).join(' · ');
-    return h('li', {}, h('button', { class: 'row', type: 'button', 'data-online-pick': mapped.code, 'aria-label': `${name}${mapped.brand ? ', ' + mapped.brand : ''}. ${ON.resultLine(mapped)}.${own ? ' In My foods.' : ''} ${own ? 'Choose an amount' : 'Check and add'}`,
-      onclick: () => (own ? showAmount(own) : showFoodForm(null, () => showOnlineResults(words), '', { online: mapped })) },
-      h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: name }), h('span', { class: 'row-sub', text: sub })),
-      h('span', { class: 'row-go', 'aria-hidden': 'true', text: '›' })));
+    const sent = ON?.searchWords(words);
+    if (!sent || pendingBrand?.words === sent) return;
+    cancelBrand();
+    const stop = typeof AbortController === 'function' ? new AbortController() : { signal: null, abort() {} };
+    const mine = { words: sent, stop };
+    pendingBrand = mine;
+    lastBrand = lastBrand?.words === sent ? null : lastBrand;
+    brandScroll = scroll;
+    refreshResults?.();
+    const got = await ON.search(sent, { signal: stop.signal });
+    if (pendingBrand !== mine) return;
+    pendingBrand = null;
+    if (got.error === 'aborted') return;
+    lastBrand = { words: sent, got };
+    refreshResults?.();
   }
-
-  // The results (D124): searched only when you tapped, one request a tap; errors say what happened and offer Try again
-  // and adding the food yourself.
-  async function showOnlineResults(words) {
-    const ON = window.nutritionOnline;
-    const status = h('p', { class: 'note online-status', role: 'status', 'data-online-status': true });
-    const list = h('ul', { class: 'picks', 'data-online-results': true });
-    show(top('Open Food Facts', showMain, `Results for “${words}”`), status, list, credit());
-    const ticket = ++onlineTicket;
-    const draw = got => {
-      status.classList.toggle('is-warning', !got.ok);
-      if (!got.ok) {
-        // Offline here, your own foods are one step back: the line says so, and Try again stays (it sends nothing offline).
-        status.textContent = got.error === 'offline' ? ON.messages.offlineResults : got.message;
-        put(list, h('li', { class: 'empty-state' },
-          h('button', { class: 'button', type: 'button', text: 'Try again', 'data-online-retry': true, onclick: () => { lastOnline = null; showOnlineResults(words); } }),
-          h('button', { class: 'button', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })));
-        return;
-      }
-      if (!got.products.length) {
-        status.textContent = `Nothing found for “${words}”.`;
-        put(list, h('li', { class: 'empty-state' }, h('span', { text: 'Check the spelling, try fewer words, or add the food yourself.' }),
-          h('button', { class: 'button', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })));
-        return;
-      }
-      status.textContent = ON.countLine(got.products.length, got.count);
-      put(list, got.products.map(mapped => onlinePick(mapped, words)));
-    };
-    if (lastOnline?.words === words) { draw(lastOnline.got); return; }
-    status.textContent = 'Searching Open Food Facts.';
-    if (pendingOnline?.words !== words) {
-      const promise = ON.search(words);
-      pendingOnline = { words, promise };
-      promise.then(() => { if (pendingOnline?.promise === promise) pendingOnline = null; });
+  // A tap on Search brands (or the Search key): the notice first, once; then the search. returnTo: the view to come back
+  // to, where the search then runs and the brands part is brought into sight.
+  function searchBrands(words, returnTo) {
+    if (brandOff || !window.nutritionOnline) return;
+    if (!onlineAgreed) {
+      brandAfterAgree = words;
+      showBrandNotice(returnTo);
+      return;
     }
-    const got = await pendingOnline.promise;
-    // A slower answer after you moved on is dropped, and never replaces the answer of a later search.
-    if (ticket !== onlineTicket || !list.isConnected) return;
-    if (got.ok) lastOnline = { words, got };
-    draw(got);
+    runBrand(words);
   }
+  // The notice (D20) before the first request, with Continue and Not now; back: the view to return to.
+  function showBrandNotice(back) {
+    const ON = window.nutritionOnline;
+    show(top(ON.noticeTitle, () => { brandAfterAgree = null; back(); }), h('p', { class: 'online-notice', 'data-online-notice': true, text: ON.noticeText }),
+      actions(action('Continue', 'data-online-continue', async () => {
+        await agree();
+        const words = brandAfterAgree;
+        brandAfterAgree = null;
+        back();
+        if (words) runBrand(words, { scroll: true });
+      }), action('Not now', 'data-online-not-now', () => { brandAfterAgree = null; back(); }, 'button-quiet big')));
+  }
+
+  // The brands part for some words: a Search brands button, the search on its way, or its answer. returnTo: the view
+  // to come back to after the notice.
+  function brandSection(words, onPick, { returnTo }) {
+    const ON = window.nutritionOnline;
+    if (!ON) return null;
+    const title = h('p', { class: 'list-title', id: 'brands-title', text: 'Brands from Open Food Facts' });
+    const status = h('p', { class: 'note online-status', role: 'status', 'data-online-status': true });
+    const list = h('ul', { class: 'picks', 'data-brands': true, 'aria-labelledby': 'brands-title' });
+    const box = h('section', { class: 'result-section', 'data-brand-section': true, 'aria-labelledby': 'brands-title' }, title, status, list);
+    const sent = ON.searchWords(words);
+    if (brandOff) {
+      status.textContent = 'Brand search is off. Turn it on in More, at the top of the page.';
+      status.setAttribute('data-brands-off', '');
+      return box;
+    }
+    if (!onLine()) {
+      status.textContent = ON.messages.offline;
+      status.setAttribute('data-online-offline', '');
+      return box;
+    }
+    const button = h('li', {}, h('button', { class: 'button online-search', type: 'button', 'data-online-search': true, onclick: () => searchBrands(sent, returnTo) },
+      icon('magnifying-glass'), h('span', { text: `Search brands for “${sent}”` })));
+    if (brandScroll && (pendingBrand?.words === sent || lastBrand?.words === sent)) {
+      brandScroll = false;
+      requestAnimationFrame(() => { if (box.isConnected) box.scrollIntoView({ block: 'start' }); });
+    }
+    if (pendingBrand?.words === sent) {
+      status.textContent = 'Searching Open Food Facts.';
+      box.append(credit());
+      return box;
+    }
+    const got = lastBrand?.words === sent ? lastBrand.got : null;
+    if (!got) {
+      status.textContent = onlineAgreed ? 'Brands are searched online when you ask.' : 'Brand-name foods come from Open Food Facts, a free online database.';
+      put(list, button);
+      return box;
+    }
+    box.append(credit());
+    status.classList.toggle('is-warning', !got.ok);
+    if (!got.ok) {
+      status.textContent = got.error === 'offline' ? ON.messages.offline : got.message;
+      put(list, h('li', {}, h('button', { class: 'button', type: 'button', text: 'Try again', 'data-online-retry': true, onclick: () => { lastBrand = null; runBrand(sent); } })));
+      return box;
+    }
+    if (!got.products.length) { status.textContent = `No brands found for “${sent}”.`; return box; }
+    status.textContent = ON.countLine(got.products.length, got.count);
+    put(list, got.products.map(mapped => brandPick(mapped, onPick)));
+    return box;
+  }
+
+  // Your foods (and, in the add sheet, your saved meals) and USDA's generic foods for some words (D183). picks: what a
+  // tap does for each kind. first: rows of each shown before Show more (review 1, M1: so the brands part is in reach);
+  // more: what Show more opened for these words.
+  let moreShown = { words: null, mine: false, generic: false };
+  function localSections(words, { mine, generic, meals = null, emptyMine = null, verb = undefined, first = L?.settings.firstRows ?? 6 }) {
+    const found = L ? L.search({ query: words, foods: state.foods, usda, nowMs: Date.now() }) : { mine: D.searchFoods(state.foods, words, Date.now()), generic: [] };
+    const mealsFound = meals ? D.searchFoods(state.meals, words, Date.now()).slice(0, 10) : [];
+    if (moreShown.words !== words) moreShown = { words, mine: false, generic: false };
+    const moreButton = (kind, count, text) => h('li', {}, h('button', { class: 'button button-link more-rows', type: 'button', [`data-more-${kind}`]: true, text: `${text} (${count} more)`,
+      onclick: event => {
+        moreShown[kind] = true;
+        const list = event.currentTarget.closest('ul');
+        refreshResults?.();
+        // Focus stays in the list it opened: on its first new row.
+        requestAnimationFrame(() => document.querySelectorAll(`[data-${kind === 'mine' ? 'picks' : 'generic'}] .row`)[first]?.focus());
+        return list;
+      } }));
+    const mineRows = [...mealsFound.map(meal => mealPick(meal, 'log')), ...found.mine.map(food => foodPick(food, () => mine(food), verb))];
+    const mineList = h('ul', { class: 'picks', 'data-picks': true, 'aria-labelledby': 'mine-title' },
+      moreShown.mine ? mineRows : mineRows.slice(0, first), !moreShown.mine && mineRows.length > first ? moreButton('mine', mineRows.length - first, 'Show more of your foods') : null);
+    if (!mineRows.length && emptyMine) put(mineList, emptyMine);
+    const mineBox = h('section', { class: 'result-section', 'aria-labelledby': 'mine-title' },
+      h('p', { class: 'list-title', id: 'mine-title', text: meals ? 'Your foods and meals' : 'Your foods' }), mineList);
+    if (!L) return [mineBox];
+    // None of yours match but generic foods do: your part is left out, so the best matches are the first rows in sight.
+    const mineShown = mineRows.length || usdaState !== 'ready' || !found.generic.length;
+    const status = usdaState === 'ready' ? null : h('p', { class: 'note', 'data-usda-status': true,
+      text: usdaState === 'failed' ? 'The generic food list is not on this phone yet. Open Nutrition once with a signal to save it.' : 'Loading the generic food list.' });
+    const genericRows = found.generic.map(record => genericPick(record, () => generic(record), verb));
+    const genericList = h('ul', { class: 'picks', 'data-generic': true, 'aria-labelledby': 'generic-title' },
+      moreShown.generic ? genericRows : genericRows.slice(0, first), !moreShown.generic && genericRows.length > first ? moreButton('generic', genericRows.length - first, 'Show more generic foods') : null);
+    if (usdaState === 'ready' && !found.generic.length) put(genericList, h('li', { class: 'empty-state', text: 'No generic foods match.' }));
+    const genericBox = h('section', { class: 'result-section', 'data-generic-section': true, 'aria-labelledby': 'generic-title' },
+      h('p', { class: 'list-title', id: 'generic-title', text: 'Generic foods (USDA)' }), status, genericList, usdaState === 'ready' ? usdaCredit() : null);
+    return [mineShown ? mineBox : null, genericBox];
+  }
+
+  // A USDA food picked: the amount step on it, saved into My foods when you log it (D181), with the same check as
+  // every food; already in My foods, that food.
+  const pickGeneric = record => showAmount(state.foods.find(food => food.usdaId === record.id) ?? L.savedFood(record, { id: newId(), now: nowIso() }));
 
   function showMain() {
-    const list = h('ul', { class: 'picks', 'data-picks': true });
-    const title = h('p', { class: 'list-title' });
-    const search = h('input', { class: 'search-input', type: 'search', placeholder: 'Search your foods and meals', 'aria-label': 'Search your foods and meals', autocomplete: 'off', enterkeyhint: 'search', value: query, 'data-search': true });
+    const results = h('div', { class: 'results', 'data-results': true });
+    const search = h('input', { class: 'search-input', type: 'search', placeholder: 'Search foods', 'aria-label': 'Search foods', autocomplete: 'off', enterkeyhint: 'search', value: query, 'data-search': true });
+    const way = (glyph, label, run) => h('button', { class: 'button way', type: 'button', 'data-way': label, onclick: run }, icon(glyph), h('span', { text: label }));
+    const ways = h('div', { class: 'ways' }, way('barcode', 'Scan', openScan), way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, '')));
     const fill = () => {
       query = search.value;
       const words = query.trim();
-      const found = D.searchFoods(state.foods, words, Date.now());
-      // Typing also finds your saved meals, listed first; a tap logs the meal (with Undo).
-      const meals = words ? D.searchFoods(state.meals, words, Date.now()) : [];
-      title.textContent = words ? 'Your foods and meals' : 'Recent and frequent';
-      title.hidden = !state.foods.length && !meals.length;
-      if (meals.length) {
-        put(list, meals.slice(0, 10).map(meal => mealPick(meal, 'log')), found.slice(0, 50).map(foodPick));
-        drawOnline();
+      // While you type, the four ways step aside, so the results sit right under the search box, above the keyboard
+      // (review 1, S1); they come back when the box is empty.
+      ways.hidden = Boolean(words);
+      if (!words) {
+        const found = D.searchFoods(state.foods, '', Date.now());
+        const list = h('ul', { class: 'picks', 'data-picks': true }, found.slice(0, 50).map(food => foodPick(food)));
+        if (!state.foods.length) {
+          put(list, h('li', { class: 'empty-state', 'data-first-use': true },
+            h('span', { text: 'No foods yet. Search above for any food, add one you eat often, or use Quick add for plain numbers.' }),
+            h('button', { class: 'button button-primary', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, '') })));
+        }
+        put(results, state.foods.length ? h('p', { class: 'list-title', text: 'Recent and frequent' }) : null, list);
         return;
       }
-      if (!state.foods.length) {
-        put(list, h('li', { class: 'empty-state', 'data-first-use': true },
-          h('span', { text: 'No foods yet. Add one you eat often, or use Quick add for plain numbers.' }),
-          h('button', { class: 'button button-primary', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })));
-      } else if (!found.length) {
-        put(list, h('li', { class: 'empty-state' },
-          h('span', { text: `None of your foods match “${words}”.` }),
-          h('button', { class: 'button', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })));
-      } else {
-        put(list, found.slice(0, 50).map(foodPick));
-      }
-      drawOnline();
-      // When none of your foods or meals match, the online row comes first, above the list, so it is in sight above the
-      // keyboard; otherwise it is the last row (review 2026-12-08, S9).
-      if (words && !found.length) list.before(onlineRow); else list.after(onlineRow);
+      put(results, localSections(words, { mine: food => showAmount(food), generic: pickGeneric, meals: true,
+        emptyMine: h('li', { class: 'empty-state' }, h('span', { text: `None of your foods match “${words}”.` }),
+          h('button', { class: 'button', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })) }),
+      brandSection(words, mapped => showFoodForm(null, showMain, '', { online: mapped }), { returnTo: showMain }));
     };
-    // The online row (D124): with search words typed, a button to search Open Food Facts for them, sent only on a tap;
-    // with no signal, a line saying only your own foods are shown.
-    const onlineRow = h('div', { class: 'online-row', 'data-online-row': true });
-    const drawOnline = () => {
-      const words = query.trim();
-      onlineRow.hidden = !words || !window.nutritionOnline;
-      if (onlineRow.hidden) { put(onlineRow); return; }
-      put(onlineRow, onLine()
-        ? h('button', { class: 'button online-search', type: 'button', 'data-online-search': true,
-          // Off at once, so a double tap is one search, not two of the ten a minute.
-          onclick: event => { event.currentTarget.disabled = true; searchOnline(window.nutritionOnline.searchWords(words)); } },
-          icon('magnifying-glass'), h('span', { text: `Search Open Food Facts for “${window.nutritionOnline.searchWords(words)}”` }))
-        : h('p', { class: 'note', 'data-online-offline': true, text: window.nutritionOnline.messages.offline }));
-    };
-    refreshOnline = () => { if (onlineRow.isConnected) drawOnline(); };
+    refreshResults = () => { if (results.isConnected) fill(); };
     search.addEventListener('input', fill);
-    // The keyboard's search key sends nothing (D124): it closes the keyboard and brings the online row into sight.
+    // The keyboard's Search key closes the keyboard and searches brands for the words (D187), the notice first.
     search.addEventListener('keydown', event => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       search.blur();
-      if (!onlineRow.hidden) onlineRow.scrollIntoView({ block: 'nearest' });
+      const words = search.value.trim();
+      if (words && onLine()) searchBrands(words, showMain);
+      results.scrollIntoView({ block: 'nearest' });
     });
-    const way = (glyph, label, run) => h('button', { class: 'button way', type: 'button', 'data-way': label, onclick: run }, icon(glyph), h('span', { text: label }));
-    show(top('Add food'), slotChoice(() => addSlot, slot => { addSlot = slot; }), search,
-      h('div', { class: 'ways' }, way('barcode', 'Scan', openScan), way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
-      title, list, onlineRow);
+    show(top('Add food'), slotChoice(() => addSlot, slot => { addSlot = slot; }), search, ways, results);
     fill();
   }
-
   // Scan (2f): the scanner is nutrition-scan.js. A code found in My foods opens its amount step (offline too); any other
   // is looked up on Open Food Facts through the food search's client (D171): found goes to the check screen (D125) with
   // the scanned code as the food's barcode; not found, offline or an error opens the new food form with the code and a
@@ -1093,13 +1209,11 @@
       // an unknown code says only your own foods were checked.
       beforeLookup: async () => {
         if (!ON) return false;
-        let seen = false;
-        try { seen = await S.readSetting('onlineNoticeSeen') === true; } catch { /* asked again */ }
-        if (seen) { agreed = true; return true; }
+        if (await readAgreed()) { agreed = true; return true; }
         if (!onLine()) return true;
         return new Promise(resolve => {
           const go = async () => {
-            try { await S.saveSetting('onlineNoticeSeen', true); } catch (error) { console.warn(error); }
+            await agree();
             agreed = true;
             resolve(true);
           };
@@ -1118,77 +1232,168 @@
     });
   }
 
-  // Servings with − and +, or grams (ml for a drink) typed. per(servingIndex) gives the numbers to count.
-  // Gives the controls and read(), which returns { amount, unit, servingIndex, totals } or { error }.
-  function amountControls({ base, servings, per, start, onSubmit }) {
-    const canGrams = base !== 'serving';
-    const canServings = base === 'serving' ? servings.length > 0 : servings.some(serving => serving.size > 0);
-    let unit = start.unit === 'serving' && canServings ? 'serving' : canGrams ? base : 'serving';
-    let servingIndex = servings[start.servingIndex] ? start.servingIndex : 0;
-    let count = start.unit === 'serving' ? start.amount : 1;
-    const gramsStart = start.unit === base ? start.amount : (servings[servingIndex]?.size ? D.round1(servings[servingIndex].size * (start.unit === 'serving' ? start.amount : 1)) : 100);
-    const gramsInput = numberInput(D.fmtCount(gramsStart).replace(/,/g, ''), 'decimal', { 'data-grams': true });
-    gramsInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); onSubmit(); } });
-    const unitWord = base === 'ml' ? 'ml' : 'grams';
+  // ---------- the amount step: units (D175 to D179) ----------
+  // choices: nutritionData.unitChoices (the food's servings, then g, oz, lb, and mL, fl oz, tsp, tbsp and cups where
+  // they fit). start: { choice, value }. perFor(choice): the numbers to count with. A serving is counted with − and +;
+  // any other unit is typed (fractions too, "1/2"). Switching the unit keeps the same amount of food, in the new unit.
+  // Gives the controls and read(): { amount, unit, servingIndex, shown, choice, totals } or { error }.
+  const optionText = (choice, base) => (choice.kind === 'serving'
+    ? `${choice.label}${base !== 'serving' && choice.size ? ` (${fmtGrams(choice.size)} ${base})` : ''}`
+    : D.measures[choice.unit].names);
+  const typedText = n => String(n).replace(/,/g, '');
+  function amountControls({ choices, start, base, perFor, onSubmit }) {
+    let choice = choices.find(item => item.key === start?.choice?.key) ?? choices[0];
+    let count = choice.kind === 'serving' ? start.value : 1;
+    // The exact amount of food in g or ml, kept while you only switch units (review 2, S2): the field shows it rounded,
+    // and until you type, what is logged is this, never the rounded number read back. written: what the app wrote.
+    let exact = null;
+    let written = null;
+    const amountInput = numberInput(choice.kind === 'measure' ? typedText(start.value) : '', 'decimal', { 'data-grams': true, 'data-amount': true });
+    amountInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); onSubmit(); } });
+    const select = h('select', { class: 'unit-select', 'data-unit': true }, choices.map(item => h('option', { value: item.key, text: optionText(item, base) })));
+    select.value = choice.key;
+    const unitField = choices.length > 1 ? field('Unit', select) : null;
     const output = h('output', { 'aria-live': 'polite', 'data-count': true });
     const live = h('div', { class: 'live', 'aria-live': 'polite', 'data-live': true });
     const minus = h('button', { class: 'button', type: 'button', 'aria-label': 'Half a serving less', text: '−', 'data-less': true, onclick: () => { count = D.stepServings(count, -1); update(); } });
     const plus = h('button', { class: 'button', type: 'button', 'aria-label': 'Half a serving more', text: '+', 'data-more': true, onclick: () => { count = D.stepServings(count, 1); update(); } });
     const stepper = h('div', { class: 'stepper' }, minus, output, plus);
-    const gramsField = field(`Amount in ${base === 'ml' ? 'ml' : 'g'}`, gramsInput);
-    const switcher = canGrams && canServings ? h('div', { class: 'segmented', role: 'group', 'aria-label': 'Measure by' }) : null;
-    const sized = servings.map((serving, index) => [serving, index]).filter(([serving]) => base === 'serving' || serving.size > 0);
-    const servingPick = sized.length > 1 ? h('div', { class: 'segmented', role: 'group', 'aria-label': 'Serving' }) : null;
+    const amountField = field('Amount', amountInput);
+    const amountLabel = amountField.querySelector('span');
+    // The iPhone's decimal keypad has no "/" (review 1, S2): a quarter, a third, a half and three quarters as buttons, for
+    // cups, spoons, fl oz and lb.
+    const parts = h('div', { class: 'fraction-row', role: 'group', 'aria-label': 'Part of one' },
+      [['0.25', '¼', 'A quarter'], ['0.333', '⅓', 'A third'], ['0.5', '½', 'A half'], ['0.75', '¾', 'Three quarters']].map(([value, text, name]) =>
+        h('button', { class: 'button', type: 'button', text, 'aria-label': name, 'data-fraction': value, onclick: () => { amountInput.value = value; exact = null; update(); } })));
 
     function read() {
-      if (unit === 'serving') {
-        const totals = D.totalsFor(per(servingIndex), count, 'serving');
-        return totals ? { amount: count, unit, servingIndex, totals } : { error: 'This amount does not fit this food.' };
+      if (choice.kind === 'serving') {
+        const stored = D.storedAmount(choice, count, base);
+        const totals = D.totalsFor(perFor(choice), stored.amount, stored.unit);
+        return totals ? { ...stored, choice, totals, baseAmount: choice.size ? count * choice.size : null } : { error: 'This amount does not fit this food.' };
       }
-      const typed = D.readAmount(gramsInput.value, base);
+      const typed = D.readUnitAmount(amountInput.value, choice);
       if (typed.error) return { error: typed.error };
-      return { amount: typed.value, unit, servingIndex: 0, totals: D.totalsFor(per(0), typed.value, unit) };
+      const stored = exact !== null && amountInput.value === written && D.round1(exact) > 0
+        ? { amount: D.round1(exact), unit: base, servingIndex: 0, shown: choice.unit === base ? null : { amount: typed.value, unit: choice.unit } }
+        : D.storedAmount(choice, typed.value, base);
+      const totals = D.totalsFor(perFor(choice), stored.amount, stored.unit);
+      return totals ? { ...stored, choice, totals, baseAmount: exact !== null && amountInput.value === written ? exact : typed.value * choice.toBase } : { error: 'That amount gives numbers too large to save.' };
     }
     function update() {
-      stepper.hidden = unit !== 'serving';
-      gramsField.hidden = unit === 'serving';
-      if (switcher) put(switcher, [['serving', 'Servings'], [base, base === 'ml' ? 'ml' : 'Grams']].map(([value, label]) => h('button', { class: 'button', type: 'button', 'aria-pressed': String(value === unit), text: label,
-        onclick: () => { unit = value; update(); } })));
-      if (servingPick) {
-        servingPick.hidden = unit !== 'serving';
-        put(servingPick, sized.map(([serving, index]) => h('button', { class: 'button', type: 'button', 'aria-pressed': String(index === servingIndex), text: serving.label,
-          onclick: () => { servingIndex = index; update(); } })));
-      }
-      const serving = servings[servingIndex];
-      const size = base !== 'serving' && serving?.size ? ` (${fmtInt(serving.size * count)} ${base})` : '';
-      put(output, h('span', { text: D.fmtCount(count) }), h('small', { text: `× ${serving?.label ?? '1 serving'}${size}` }));
+      const serving = choice.kind === 'serving';
+      stepper.hidden = !serving;
+      amountField.hidden = serving;
+      parts.hidden = serving || ['g', 'ml', 'oz'].includes(choice.unit);
+      amountLabel.textContent = serving ? 'Amount' : `Amount in ${D.measures[choice.unit].names}`;
+      // The serving's weight as the picker shows it, to 0.1 (review 1, S3).
+      const size = base !== 'serving' && choice.size ? ` (${fmtGrams(choice.size * count)} ${base})` : '';
+      put(output, h('span', { text: D.fmtCount(count) }), h('small', { text: `× ${serving ? choice.label : '1 serving'}${serving ? size : ''}` }));
       minus.disabled = count <= D.settings.servingStep;
       const now = read();
+      // In a unit other than the food's own, the line also says what that is in g or ml ("= 355 g").
+      const same = !now.error && now.shown ? `${D.unitText(now.shown.amount, now.shown.unit)} = ${fmtGrams(now.amount)} ${base}` : null;
       put(live, now.error
         ? h('span', { class: 'note', text: now.error })
         : [h('strong', { text: `${fmtInt(now.totals.kcal)} kcal`, 'data-live-kcal': now.totals.kcal }),
-          h('span', { class: 'row-sub', text: `${fmtGrams(now.totals.protein)} g protein · ${fmtGrams(now.totals.carbs)} g carbs · ${fmtGrams(now.totals.fat)} g fat` })]);
+          h('span', { class: 'row-sub', text: `${fmtGrams(now.totals.protein)} g protein · ${fmtGrams(now.totals.carbs)} g carbs · ${fmtGrams(now.totals.fat)} g fat` }),
+          same ? h('span', { class: 'row-sub', 'data-live-same': true, text: same }) : null]);
     }
-    gramsInput.addEventListener('input', update);
+    // Switching keeps the exact amount of food: a serving's count to 0.01 (− and + still step in halves), another unit's
+    // number to 0.01 (0.1 in g or ml) shown, the exact g or ml kept until you type.
+    select.addEventListener('change', () => {
+      const before = read();
+      const next = choices.find(item => item.key === select.value) ?? choice;
+      const amount = exact ?? (before.error ? null : before.baseAmount);
+      if (next.kind === 'serving') {
+        if (amount && next.size) count = Math.min(D.settings.mostServings, Math.max(0.01, Math.round(amount / next.size * 100) / 100));
+        else if (choice.kind !== 'serving') count = 1;
+        exact = null;
+      } else {
+        const value = amount ? amount / next.toBase : 1;
+        amountInput.value = typedText(next.toBase === 1 ? D.round1(value) : Math.round(value * 100) / 100);
+        written = amountInput.value;
+        exact = amount || null;
+      }
+      choice = next;
+      update();
+    });
+    amountInput.addEventListener('input', () => { exact = null; update(); });
     update();
-    return { nodes: [switcher, servingPick, stepper, gramsField, live], read, focusGrams: () => gramsInput.focus(), unitWord };
+    return { nodes: [unitField, stepper, amountField, parts, live], read, focusGrams: () => (choice.kind === 'measure' ? amountInput : select).focus(), choice: () => choice };
   }
 
-  // The amount step: after a food is picked.
+  // A custom amount saved on the food (D185): "1 bowl" = 320 g, or "1 cup" = 240 g, which also lets the food be logged in
+  // cups and spoons. Gives { serving } or { errors }.
+  function readCustom(label, size, base) {
+    const errors = {};
+    const name = String(label ?? '').replace(/\s+/g, ' ').trim();
+    const value = D.parseNumber(size);
+    if (!name) errors.label = 'Give it a name, like 1 bowl.';
+    else if (name.length > D.settings.nameLength) errors.label = 'Keep it shorter.';
+    if (value === null) errors.size = `Type its weight in ${base}.`;
+    else if (Number.isNaN(value) || D.round1(value) <= 0) errors.size = 'Use a number above 0, like 320.';
+    else if (value > D.settings.servingSize) errors.size = `That is more than ${fmtInt(D.settings.servingSize)} ${base}.`;
+    return Object.keys(errors).length ? { errors } : { serving: { label: name, size: D.round1(value) } };
+  }
+
+  // The amount step: after a food is picked. food may not be in My foods yet (a USDA pick): it is saved with the entry.
   // The entry's id is made when the view opens, so a repeated write is the same record, never a second one.
-  function showAmount(food) {
+  // start: { key, value } to open on (after a custom amount is added).
+  function showAmount(food, { back = showMain, start = null, custom = null } = {}) {
     const id = newId();
+    const saved = state.foods.some(item => item.id === food.id);
+    const choices = D.foodUnits(food);
+    const opening = start ? { choice: choices.find(item => item.key === start.key), value: start.value } : D.startUnit(food, choices);
     const log = async () => {
       const now = controls.read();
       if (now.error) { controls.focusGrams(); return; }
-      const entry = D.makeEntry({ food, amount: now.amount, unit: now.unit, servingIndex: now.servingIndex, day: sheetDay, slot: addSlot, id, now: nowIso() });
+      const entry = D.makeEntry({ food, amount: now.amount, unit: now.unit, servingIndex: now.servingIndex, day: sheetDay, slot: addSlot, id, now: nowIso(), shown: now.shown });
       if (!entry) return;
-      await logged(entry, D.usedFood(food, now, nowIso()), food.name);
+      const used = D.usedFood(food, now, nowIso());
+      // A food new to My foods passes the backup file's food check first (D126), as every food does.
+      if (!saved && !D.checkFoodRecord(used)) { toast('These numbers can\'t be saved. Check them and try again.'); return; }
+      await logged(entry, used, food.name);
     };
-    const controls = amountControls({ base: food.base, servings: food.servings, per: index => D.perOf(food, index), start: D.startAmount(food), onSubmit: () => once(log) });
-    show(top(food.name, showMain), food.brand ? h('p', { class: 'note', text: food.brand }) : null,
-      slotChoice(() => addSlot, slot => { addSlot = slot; }), controls.nodes,
+    const controls = amountControls({ choices, start: opening, base: food.base, perFor: choice => D.perOf(food, choice.kind === 'serving' ? choice.index : 0), onSubmit: () => once(log) });
+    // Add an amount (D185): not for a per-serving food, whose numbers are per its one serving.
+    let customPart = null;
+    if (food.base !== 'serving') {
+      const draft = custom ?? { open: false, label: '', size: '', errors: {} };
+      const labelInput = h('input', { type: 'text', autocomplete: 'off', maxlength: D.settings.nameLength, placeholder: food.base === 'g' && !D.densityOf(food) ? '1 cup' : '1 bowl', value: draft.label, 'data-custom-label': true });
+      const sizeInput = numberInput(draft.size, 'decimal', { placeholder: food.base === 'g' ? '240' : '330', 'data-custom-size': true });
+      const addCustom = async () => {
+        const read = readCustom(labelInput.value, sizeInput.value, food.base);
+        if (read.errors) { showAmount(food, { back, start: null, custom: { open: true, label: labelInput.value, size: sizeInput.value, errors: read.errors } }); return; }
+        const next = { ...food, servings: [...food.servings, read.serving], ...(saved ? { updatedAt: nowIso() } : {}) };
+        if (!D.checkFoodRecord(next) && saved) { toast('That amount can\'t be saved on this food.'); return; }
+        if (saved) {
+          try {
+            await S.putFood(next);
+            state.foods = await S.allFoods();
+          } catch (error) {
+            console.warn(error);
+            saveFailed();
+            return;
+          }
+        }
+        dirty = false;
+        showAmount(next, { back, start: { key: `serving-${next.servings.length - 1}`, value: 1 } });
+        toast(saved ? `Saved ${read.serving.label} on ${food.name}.` : `Added ${read.serving.label}. It is saved with the food when you log it.`);
+      };
+      const hint = food.base === 'g' && !D.densityOf(food) ? h('p', { class: 'note', text: 'Name it 1 cup, 1 tbsp or 1 tsp with its weight, and you can log this food in cups and spoons too.' }) : null;
+      const form = h('div', { class: 'custom-amount', 'data-custom-form': true, hidden: !draft.open },
+        h('div', { class: 'grid-2' }, field('Name', labelInput, draft.errors.label), field(`Weight in ${food.base}`, sizeInput, draft.errors.size)), hint,
+        h('button', { class: 'button', type: 'button', text: 'Save amount', 'data-custom-save': true, 'data-action': true, onclick: () => once(addCustom) }));
+      const opener = h('button', { class: 'button button-link', type: 'button', text: '+ Add an amount', 'aria-expanded': String(draft.open), 'data-custom-open': true,
+        onclick: () => { form.hidden = !form.hidden; opener.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) labelInput.focus(); } });
+      customPart = [opener, form];
+    }
+    const source = food.source === 'usda' && !saved ? h('p', { class: 'note', 'data-usda-note': true, text: 'A generic food from USDA. It is saved in My foods when you log it.' }) : null;
+    show(top(food.name, back), food.brand ? h('p', { class: 'note', text: food.brand }) : null, source,
+      slotChoice(() => addSlot, slot => { addSlot = slot; }), controls.nodes, customPart,
       actions(action('Log', 'data-log', log)));
+    if (custom?.errors && Object.keys(custom.errors).length) body.querySelector('[data-custom-form] [aria-invalid="true"]')?.focus();
   }
 
   // Quick add: plain numbers, never saved as a food.
@@ -1271,15 +1476,20 @@
       draw({ name: entry.name === 'Quick add' ? '' : entry.name, kcal: String(entry.kcal), protein: String(entry.protein), carbs: String(entry.carbs), fat: String(entry.fat) });
       return;
     }
-    const servings = entry.per.base === 'serving' || entry.per.servingSize > 0 ? [{ label: entry.servingLabel || '1 serving', size: entry.per.servingSize }] : [];
+    // The same units as when logging (D178): the entry's own copy's (its serving, g or ml, cups with its weight per ml),
+    // and the food's other servings while it is in My foods. The numbers are always the entry's own copy (D8).
+    const food = state.foods.find(item => item.id === entry.foodId) ?? null;
+    const choices = D.entryUnits(entry, food);
+    const perFor = choice => (choice.kind === 'serving' && entry.per.base !== 'serving' && choice.size > 0 ? { ...entry.per, servingSize: choice.size } : entry.per);
     const save = async () => {
       const now = controls.read();
       if (now.error) { controls.focusGrams(); return; }
-      const updated = D.reamount(entry, now.amount, now.unit, nowIso());
+      const serving = now.choice.kind === 'serving' && entry.per.base !== 'serving' ? { label: now.choice.label, size: now.choice.size } : null;
+      const updated = D.reamount(entry, now.amount, now.unit, nowIso(), { shown: now.shown, serving, gPerMl: food ? D.densityOf(food) : null });
       if (!updated) { toast('That amount gives numbers too large to save.'); return; }
       await store({ ...updated, slot });
     };
-    const controls = amountControls({ base: entry.per.base, servings, per: () => entry.per, start: { amount: entry.amount, unit: entry.unit, servingIndex: 0 }, onSubmit: () => once(save) });
+    const controls = amountControls({ choices, start: D.entryStart(entry, choices), base: entry.per.base, perFor, onSubmit: () => once(save) });
     show(top(entry.name), choice, controls.nodes,
       h('p', { class: 'note', text: 'Uses the numbers this food had when you logged it.' }), editActions(save));
   }
@@ -1290,17 +1500,52 @@
   // picked from the search or found by a scan: the form becomes the check screen (D125), filled with its numbers (a
   // number not given stays blank), saved with source 'off'. from.barcode (2f, a scan): the scanned 13-digit code, kept
   // on the food whatever code the service files it under. from.note: the scanner's line on what the lookup said.
+  // New food's search (D186): type to find a food, pick one, and the form is filled in from it. A scanned code and its
+  // line go with the pick.
+  // The same rules as Add food's search (D187): brands only when you ask. Three rows of each part, so the form's Name
+  // field stays close (review 1, M1). words: what to open with (back from the notice).
+  function foodFinder({ back, barcode, note, words: opening = '' }) {
+    loadUsda();
+    readAgreed().then(() => refreshResults?.());
+    const results = h('div', { class: 'results', 'data-prefill-results': true });
+    const input = h('input', { class: 'search-input', type: 'search', placeholder: 'Search foods to fill this in', 'aria-label': 'Start from a food: search foods to fill this in', autocomplete: 'off', enterkeyhint: 'search', value: opening, 'data-prefill-search': true });
+    const keep = { barcode, note };
+    const reopen = () => showFoodForm(null, back, '', { ...keep, finderWords: input.value.trim() });
+    const fill = () => {
+      const words = input.value.trim();
+      if (!words) { cancelBrand(); put(results); return; }
+      put(results, localSections(words, { first: 3, verb: 'Fill in the form from it', mine: picked => showFoodForm(null, back, '', { copy: picked, ...keep }), generic: record => showFoodForm(null, back, '', { usda: record, ...keep }) }),
+        brandSection(words, mapped => showFoodForm(null, back, '', { online: mapped, barcode }), { returnTo: reopen }));
+    };
+    refreshResults = () => { if (results.isConnected) fill(); };
+    input.addEventListener('input', fill);
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      input.blur();
+      if (input.value.trim() && onLine()) searchBrands(input.value.trim(), reopen);
+    });
+    if (opening) queueMicrotask(fill);
+    return h('section', { class: 'prefill', 'data-prefill': true }, h('p', { class: 'list-title', text: 'Start from a food (optional)' }), input, results);
+  }
+
+  // from.usda (D186): a USDA record picked in New food's search, the form filled in from it (saved with source 'usda');
+  // from.copy: one of your foods picked there, its numbers copied into a new food of your own.
   function showFoodForm(food, back, name = '', from = null) {
     const editing = Boolean(food);
     const B = window.nutritionBarcode;
     const online = !editing && from?.online ? from.online : null;
+    const usdaPick = !editing && !online && from?.usda ? from.usda : null;
+    const copyFrom = !editing && !online && !usdaPick && from?.copy ? from.copy : null;
     const fibreText = n => (typeof n.fibre === 'number' ? String(n.fibre) : '');
-    const draft = editing
-      ? { name: food.name, brand: food.brand ?? '', base: food.base, kcal: String(food.nutrients.kcal), protein: String(food.nutrients.protein), carbs: String(food.nutrients.carbs), fat: String(food.nutrients.fat),
-        fibre: fibreText(food.nutrients), fibreInCarbs: food.nutrients.fibreInCarbs ?? null,
-        servings: food.servings.map(serving => ({ label: serving.label, size: serving.size === null ? '' : String(serving.size) })) }
+    const draftFrom = item => ({ name: item.name, brand: item.brand ?? '', base: item.base, kcal: String(item.nutrients.kcal), protein: String(item.nutrients.protein), carbs: String(item.nutrients.carbs), fat: String(item.nutrients.fat),
+      fibre: fibreText(item.nutrients), fibreInCarbs: item.nutrients.fibreInCarbs ?? null,
+      servings: item.servings.map(serving => ({ label: serving.label, size: serving.size === null ? '' : String(serving.size) })) });
+    const draft = editing ? draftFrom(food)
       : online ? window.nutritionOnline.draftOf(online)
-        : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', fibre: '', fibreInCarbs: null, servings: [{ label: '', size: '' }] };
+        : usdaPick ? draftFrom(L.foodOf(usdaPick))
+          : copyFrom ? draftFrom(copyFrom)
+            : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', fibre: '', fibreInCarbs: null, servings: [{ label: '', size: '' }] };
     if (!draft.servings.length) draft.servings.push({ label: '', size: '' });
     if (online) draft.needMacros = true;
     // A food's barcode is kept as it is when you edit it, unless you remove it. A new one takes the scanned code (only a
@@ -1315,6 +1560,9 @@
     let guessed = Boolean(online?.fibreGuessed);
     // An unnamed product puts the cursor in Name once, not on every redraw (review 2026-12-08, O4).
     let namedFocus = false;
+    // Start from a match (D186): the same search as Add food (your foods, USDA, and brands once you agreed to the notice)
+    // fills this form in from a picked food. Made once, so a redraw keeps what you typed in it.
+    const finder = !editing && !online && !usdaPick && !copyFrom ? foodFinder({ back, barcode: from?.barcode ?? null, note: from?.note ?? null, words: from?.finderWords ?? '' }) : null;
 
     const draw = () => {
       const bind = (node, set) => { node.addEventListener('input', () => { set(node.value); check(); }); return node; };
@@ -1383,7 +1631,7 @@
         const saved = editing
           ? { ...food, ...read.food, barcode, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
           : online ? { ...window.nutritionOnline.savedFood(read.food, online, { id, now: createdAt }), barcode }
-            : { id, v: 1, ...read.food, lastAmount: null, barcode, source: 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
+            : { id, v: 1, ...read.food, lastAmount: null, barcode, source: usdaPick ? 'usda' : 'own', ...(usdaPick ? { usdaId: usdaPick.id } : {}), createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
         if (online) saved.updatedAt = now;
         // Every food passes the same check a backup file's food must pass before it is written (D126), so a food from the
         // network, or a form this code got wrong, can never put a record in the log that a restore would refuse.
@@ -1436,8 +1684,10 @@
         editing ? h('button', { class: 'button button-link', type: 'button', text: 'Remove barcode', 'data-remove-barcode': true, onclick: () => { barcode = null; dirty = true; draw(); } }) : null) : null;
       show(top(editing ? 'Edit food' : online ? 'Check the numbers' : 'New food', back),
         online ? h('p', { class: 'note', 'data-online-source': true, text: ON.sourceLine }) : null,
+        usdaPick ? h('p', { class: 'note', 'data-usda-source': true, text: L.sourceLine }) : null,
+        copyFrom ? h('p', { class: 'note', 'data-copy-source': true, text: `Copied from ${copyFrom.name}. Change what you need.` }) : null,
         !editing && !online && from?.note ? h('p', { class: 'note', 'data-barcode-note': true, text: from.note }) : null,
-        barcodePart,
+        barcodePart, finder,
         field('Name', text('name', { placeholder: 'Cottage cheese', required: true }), errors.name),
         field('Brand (optional)', text('brand'), errors.brand),
         baseSwitch,
@@ -1447,6 +1697,7 @@
         note, servingPart,
         editing ? h('p', { class: 'note', text: 'Days you already logged keep the numbers they were logged with.' }) : null,
         fromOff ? credit() : null,
+        usdaPick || (editing && food.source === 'usda') ? usdaCredit() : null,
         actions(action(online ? 'Save and choose amount' : editing || back !== showMain ? 'Save food' : 'Save and choose amount', 'data-save-food', save),
           editing ? action('Delete food', 'data-delete-food', remove, 'button-danger') : null));
       check();
@@ -1602,13 +1853,14 @@
       const add = () => {
         const now = controls.read();
         if (now.error) { controls.focusGrams(); return; }
-        const item = D.mealItemFromFood(food, now.amount, now.unit, now.servingIndex);
+        const item = D.mealItemFromFood(food, now.amount, now.unit, now.servingIndex, now.shown);
         if (!item) return;
         work.items.push(item);
         dirty = true;
         toForm();
       };
-      const controls = amountControls({ base: food.base, servings: food.servings, per: index => D.perOf(food, index), start: D.startAmount(food), onSubmit: add });
+      const choices = D.foodUnits(food);
+      const controls = amountControls({ choices, start: D.startUnit(food, choices), base: food.base, perFor: choice => D.perOf(food, choice.kind === 'serving' ? choice.index : 0), onSubmit: add });
       show(top(food.name, () => showMealFoodPick(meal, back, work)), controls.nodes,
         actions(h('button', { class: 'button button-primary big', type: 'button', text: 'Add to meal', 'data-add-to-meal': true, onclick: add })));
     };
@@ -2227,11 +2479,20 @@
         action(target ? 'Change targets' : 'Set your targets', 'data-change-targets', async () => showTargetSetup()),
         target ? action('Turn targets off', 'data-targets-off', turnOff, 'button-danger') : null));
   }
-  menuButton.addEventListener('click', () => {
+  menuButton.addEventListener('click', async () => {
+    await readAgreed();
     put($('[data-menu-list]'), h('li', {}, h('button', { class: 'button', type: 'button', text: 'My foods', onclick: () => { menu.close(); begin(); showMyFoods(); } })),
       h('li', {}, h('button', { class: 'button', type: 'button', text: 'Meals', onclick: () => { menu.close(); begin(); showMeals('manage'); } })),
       h('li', {}, h('button', { class: 'button', type: 'button', text: state.todayTarget ? 'Change targets' : 'Set your targets', onclick: () => { menu.close(); begin(); showTargetSetup(); } })),
-      h('li', {}, h('button', { class: 'button', type: 'button', text: 'About your targets', onclick: () => { menu.close(); begin(); showTargetsAbout(); } })));
+      h('li', {}, h('button', { class: 'button', type: 'button', text: 'About your targets', onclick: () => { menu.close(); begin(); showTargetsAbout(); } })),
+      // Brand search on or off (D187, review 1, S7): off, the food search sends nothing to Open Food Facts.
+      h('li', {}, h('button', { class: 'button', type: 'button', text: brandOff ? 'Turn brand search on' : 'Turn brand search off', 'data-brand-toggle': true, onclick: async () => {
+        menu.close();
+        const off = !brandOff;
+        try { await S.saveSetting('brandSearch', off ? 'off' : 'on'); } catch (error) { console.warn(error); saveFailed(); return; }
+        brandOff = off;
+        toast(off ? 'Brand search is off. The food search sends nothing to Open Food Facts.' : 'Brand search is on. Brands are searched only when you ask.');
+      } })));
     clearTimeout(toastTimer);
     clearToast();
     menu.showModal();

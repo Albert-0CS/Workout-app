@@ -117,16 +117,186 @@
 
   // ---------- amounts and totals (D7, D8) ----------
   // A food's numbers as an entry keeps them: per 100 g or ml, or per 1 serving when base is 'serving'.
+  // gPerMl (D175): a gram food's weight per ml, when one of its servings is a cup or a spoon, so the entry can still be
+  // shown and edited in cups later. Kept only when known; older copies of the app ignore it.
   function perOf(food, servingIndex = 0) {
     const serving = food.servings?.[servingIndex];
     const n = food.nutrients;
     // The fibre and its label rule go with the entry's own copy (D8), so net carbs stay right after the food changes.
     const fibre = isFibre(n) ? { fibre: n.fibre, fibreInCarbs: n.fibreInCarbs === true || n.fibreInCarbs === false ? n.fibreInCarbs : null } : {};
+    const density = densityOf(food);
     return {
       base: food.base,
       nutrients: { kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, ...fibre },
       servingSize: food.base === 'serving' ? null : (serving?.size ?? null),
+      ...(density ? { gPerMl: density } : {}),
     };
+  }
+
+  // ---------- units (D175 to D180) ----------
+  // What is stored never changes: an entry's amount is in g, ml or servings, as before, so backups and older copies of
+  // the app keep working. Every other unit is a conversion to those, done once when you log, plus a display note on the
+  // entry (shown: { amount, unit }) that older copies ignore.
+  // Weights and volumes: US customary, exact (NIST Handbook 44): 1 oz = 28.349523125 g, 1 lb = 453.59237 g,
+  // 1 fl oz = 29.5735295625 ml, 1 tsp = 1/6 fl oz, 1 tbsp = 1/2 fl oz, 1 cup = 8 fl oz.
+  const measures = {
+    g: { dim: 'g', size: 1, name: 'g', names: 'g' },
+    oz: { dim: 'g', size: 28.349523125, name: 'oz', names: 'oz' },
+    lb: { dim: 'g', size: 453.59237, name: 'lb', names: 'lb' },
+    ml: { dim: 'ml', size: 1, name: 'mL', names: 'mL' },
+    'fl-oz': { dim: 'ml', size: 29.5735295625, name: 'fl oz', names: 'fl oz' },
+    tsp: { dim: 'ml', size: 4.92892159375, name: 'tsp', names: 'tsp' },
+    tbsp: { dim: 'ml', size: 14.78676478125, name: 'tbsp', names: 'tbsp' },
+    cup: { dim: 'ml', size: 236.5882365, name: 'cup', names: 'cups' },
+  };
+  const unitSettings = {
+    mostShown: 100000,   // the largest number a display note may hold
+    shownSlack: 0.05,    // a display note counts only when it converts to the stored amount within this (in g or ml)
+    densityLeast: 0.02,  // g per ml: anything outside these is a typing error, never a food (popcorn is 0.034)
+    densityMost: 5,
+    densitySpread: 1.15, // a food's cup and spoon servings that disagree by more than this give no cups or spoons
+  };
+  const isMeasure = unit => typeof unit === 'string' && Object.hasOwn(measures, unit);
+  // A serving name that is a volume, "1 cup", "0.5 cup, chopped", "2 tbsp", "1 1/2 tsp", "100 ml": { count, unit } or null.
+  const volumeName = /^\s*(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+|\d+\s+\d+\s*\/\s*\d+)\s*(cups?|c\.|tbsps?|tbs|tablespoons?|tsps?|teaspoons?|fl\.?\s*oz|fluid\s+ounces?|ml|millilit(?:er|re)s?)(?![a-z])/i;
+  function readCount(text) {
+    const t = String(text).replace(',', '.').trim();
+    const mixed = t.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+    if (mixed) return Number(mixed[3]) > 0 ? Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]) : NaN;
+    const fraction = t.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if (fraction) return Number(fraction[2]) > 0 ? Number(fraction[1]) / Number(fraction[2]) : NaN;
+    return Number(t);
+  }
+  // plain: nothing after the unit but perhaps its size in brackets ("1 cup", "1 cup (8 fl oz)"); "1 cup, whipped" or
+  // "1 cup, with hulls" is not plain.
+  const plainRest = /^\s*(\(\s*[\d.,/ ]+\s*(fl\.?\s*oz|ml|g|oz)\s*\))?\s*$/i;
+  function volumeOf(label) {
+    const text = String(label ?? '');
+    const match = volumeName.exec(text);
+    if (!match) return null;
+    const count = readCount(match[1]);
+    const word = match[2].toLowerCase().replace(/\s+/g, ' ');
+    const unit = /^c/.test(word) ? 'cup' : /^(tbs|tablespoon)/.test(word) ? 'tbsp' : /^(tsp|teaspoon)/.test(word) ? 'tsp' : /^(fl|fluid)/.test(word) ? 'fl-oz' : 'ml';
+    return Number.isFinite(count) && count > 0 ? { count, unit, plain: plainRest.test(text.slice(match[0].length)) } : null;
+  }
+  const isDensity = d => typeof d === 'number' && Number.isFinite(d) && d >= unitSettings.densityLeast && d <= unitSettings.densityMost;
+  // A gram food's weight per ml (review 2, M2): from its servings named as a volume, the plain ones ("1 cup", "1 tbsp")
+  // when it has any, else all of them; when those disagree by more than 15 % (cheddar's cup diced, shredded and melted)
+  // there is none, so the food offers its named cups but no bare cups or spoons; else the first by cups, spoons, fl oz,
+  // ml. "1 cup = 240 g" gives 1.0144. Null for an ml or per-serving food, or when no serving says.
+  function densityOf(food) {
+    if (!food || food.base !== 'g' || !Array.isArray(food.servings)) return null;
+    const order = ['cup', 'tbsp', 'tsp', 'fl-oz', 'ml'];
+    const all = food.servings.map(serving => ({ serving, volume: volumeOf(serving?.label) }))
+      .filter(item => item.volume && isAmount(item.serving.size) && item.serving.size > 0)
+      .map(item => ({ ...item, density: clean(item.serving.size / (item.volume.count * measures[item.volume.unit].size)) }));
+    const candidates = all.some(item => item.volume.plain) ? all.filter(item => item.volume.plain) : all;
+    if (!candidates.length) return null;
+    const values = candidates.map(item => item.density);
+    if (Math.max(...values) / Math.min(...values) > unitSettings.densitySpread) return null;
+    const found = [...candidates].sort((a, b) => order.indexOf(a.volume.unit) - order.indexOf(b.volume.unit))[0];
+    return isDensity(found.density) ? Math.round(found.density * 10000) / 10000 : null;
+  }
+
+  // Every unit a food (or an entry's own copy) can be logged in. source: { base, servings, gPerMl }.
+  // Gives [{ key, kind: 'serving', index, label, size } | { key, kind: 'measure', unit, label, toBase }], servings first
+  // (the label's serving is servings[0]). A gram food offers g, oz and lb, and cups and spoons only with a weight per ml
+  // (D176); an ml food offers mL, fl oz, tsp, tbsp and cup, and weights only with a weight per ml; a per-serving food
+  // offers its servings only.
+  // A bare unit is left out when the food has its own plain serving of one of it ("1 tbsp (15 g)" beside "tbsp"): the
+  // food's own tablespoon is the one to use (review 2, M2; review 1, O1). A per-serving food with no usable serving
+  // still offers "1 serving" (review 2, S3: a restored record the checks accept).
+  function unitChoices({ base, servings = [], gPerMl = null }) {
+    const choices = [];
+    const list = Array.isArray(servings) ? servings : [];
+    list.forEach((serving, index) => {
+      if (!serving || !isText(serving.label)) return;
+      if (base === 'serving' || (isAmount(serving.size) && serving.size > 0)) choices.push({ key: `serving-${index}`, kind: 'serving', index, label: serving.label, size: base === 'serving' ? null : serving.size });
+    });
+    if (base === 'serving' && !choices.length) choices.push({ key: 'serving-0', kind: 'serving', index: 0, label: '1 serving', size: null });
+    if (base !== 'g' && base !== 'ml') return choices;
+    const density = isDensity(gPerMl) ? gPerMl : null;
+    const ownUnits = new Set(choices.map(choice => volumeOf(choice.label)).filter(v => v && v.plain && v.count === 1).map(v => v.unit));
+    for (const [unit, m] of Object.entries(measures)) {
+      let toBase = null;
+      if (m.dim === base) toBase = m.size;
+      else if (density) toBase = base === 'g' ? m.size * density : m.size / density;
+      if (toBase && (unit === base || !ownUnits.has(unit))) choices.push({ key: unit, kind: 'measure', unit, label: m.name, toBase });
+    }
+    // The food's own unit first among the measures (g on a gram food, mL on a drink).
+    const own = choices.findIndex(choice => choice.key === base);
+    const firstMeasure = choices.findIndex(choice => choice.kind === 'measure');
+    if (own > firstMeasure) choices.splice(firstMeasure, 0, ...choices.splice(own, 1));
+    return choices;
+  }
+  const foodUnits = food => unitChoices({ base: food.base, servings: food.servings, gPerMl: densityOf(food) });
+
+  // A typed amount in a unit: "1.5", "1,5", "1/2" or "1 1/2" (cups and spoons are often fractions). Servings and the
+  // food's own unit keep to 0.1 as before; other units to 0.001, so a quarter cup stays a quarter cup. The iPhone's
+  // decimal keypad has no "/", so the amount step also has quarter, third, half and three-quarter buttons.
+  function readUnitAmount(text, choice) {
+    const raw = String(text ?? '').trim();
+    if (!raw) return { error: choice.kind === 'serving' ? 'Type how many servings.' : `Type the amount in ${choice.label}.` };
+    const value = /^\d+(?:[.,]\d*)?$|^[.,]\d+$|^\d+\s*\/\s*\d+$|^\d+\s+\d+\s*\/\s*\d+$/.test(raw) ? readCount(raw) : NaN;
+    if (!Number.isFinite(value)) return { error: 'Use a number, like 1.5 or 0.25.' };
+    const fine = choice.kind === 'measure' && choice.toBase !== 1;
+    // Three decimals for other units, so a third or an eighth of a cup is exact enough (review 2, O6).
+    const rounded = fine ? Math.round(clean(value * 1000)) / 1000 : round1(value);
+    if (rounded <= 0) return { error: 'Use a number above 0.' };
+    if (choice.kind === 'serving' && rounded > settings.mostServings) return { error: `That is more than ${fmtInt(settings.mostServings)} servings.` };
+    if (choice.kind === 'measure' && round1(rounded * choice.toBase) > settings.mostGrams) return { error: 'That is more than this app can log at once.' };
+    if (choice.kind === 'measure' && round1(rounded * choice.toBase) <= 0) return { error: 'That amount is too small to log.' };
+    return { value: rounded };
+  }
+
+  // What is stored for a typed amount in a unit (D175): { amount, unit, servingIndex, shown } with unit 'g', 'ml' or
+  // 'serving' as always; shown is the display note, only for a unit other than the stored one.
+  function storedAmount(choice, value, base) {
+    if (choice.kind === 'serving') return { amount: value, unit: 'serving', servingIndex: choice.index, shown: null };
+    const amount = round1(value * choice.toBase);
+    return { amount, unit: base, servingIndex: 0, shown: choice.unit === base ? null : { amount: value, unit: choice.unit } };
+  }
+
+  // An entry's (or meal item's) display note, when it still describes the stored amount (D177): a known unit, the entry
+  // in g or ml, and the note converting to the stored amount. Anything else (an older copy changed the amount, a copy
+  // without gPerMl) gives null, and the entry shows in g or ml as before.
+  function shownOf(record) {
+    const shown = record?.shown;
+    const per = record?.per;
+    if (!shown || typeof shown !== 'object' || !per || !isMeasure(shown.unit) || record.unit !== per.base || (per.base !== 'g' && per.base !== 'ml')) return null;
+    if (!isAmount(shown.amount) || shown.amount <= 0 || shown.amount > unitSettings.mostShown || shown.unit === per.base) return null;
+    const choice = unitChoices({ base: per.base, servings: [], gPerMl: per.gPerMl }).find(item => item.key === shown.unit);
+    if (!choice || !isAmount(record.amount)) return null;
+    return Math.abs(round1(shown.amount * choice.toBase) - record.amount) <= unitSettings.shownSlack ? { amount: shown.amount, unit: shown.unit } : null;
+  }
+  // "1.5 cups", "0.25 cup", "3 oz": plural only above 1.
+  const unitText = (amount, unit) => `${round1(amount) === amount ? fmtCount(amount) : amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${!isMeasure(unit) ? unit : amount <= 1 ? measures[unit].name : measures[unit].names}`;
+
+  // The unit choice and the typed amount the amount step opens on for an entry being edited (D178): its display note when
+  // it still holds, its serving, else its g or ml. choices: unitChoices of the entry's copy.
+  function entryStart(entry, choices) {
+    const shown = shownOf(entry);
+    if (shown) {
+      const choice = choices.find(item => item.key === shown.unit);
+      if (choice) return { choice, value: shown.amount };
+    }
+    if (entry.unit === 'serving') {
+      const choice = choices.find(item => item.kind === 'serving' && item.label === (entry.servingLabel || '1 serving') && (entry.per.base === 'serving' || item.size === entry.per.servingSize))
+        ?? choices.find(item => item.kind === 'serving');
+      if (choice) return { choice, value: entry.amount };
+    }
+    const own = choices.find(item => item.key === entry.per.base) ?? choices[0];
+    return { choice: own, value: own?.kind === 'serving' ? 1 : entry.amount };
+  }
+  // The units an entry can be edited in: its own copy's (its serving, g or ml, cups with a weight per ml), plus the
+  // food's other servings when the food is still in My foods (food may be null).
+  function entryUnits(entry, food = null) {
+    if (!entry?.per) return [];
+    const own = entry.per.base === 'serving' || entry.per.servingSize > 0 ? [{ label: entry.servingLabel || '1 serving', size: entry.per.base === 'serving' ? null : entry.per.servingSize }] : [];
+    const more = food && food.base === entry.per.base && Array.isArray(food.servings)
+      ? food.servings.filter(serving => serving && isText(serving.label) && (entry.per.base === 'serving' ? false : serving.size > 0) &&
+        !own.some(o => o.label === serving.label && o.size === serving.size)) : [];
+    return unitChoices({ base: entry.per.base, servings: [...own, ...more], gPerMl: isDensity(entry.per.gPerMl) ? entry.per.gPerMl : densityOf(food) });
   }
 
   // How many times the stored numbers count for an amount, or null when the unit does not fit.
@@ -174,18 +344,22 @@
   }
 
   // ---------- entries ----------
-  function makeEntry({ food, amount, unit, servingIndex = 0, day, slot, id, now }) {
+  // shown (D175): the unit you typed the amount in, when it is not g, ml or a serving ({ amount: 1.5, unit: 'cup' }). It
+  // is kept only when it converts to the stored amount.
+  function makeEntry({ food, amount, unit, servingIndex = 0, day, slot, id, now, shown = null }) {
     const per = perOf(food, servingIndex);
     const totals = totalsFor(per, amount, unit);
     if (!totals) return null;
     // The serving's name is kept whatever the unit, so an entry logged in grams can still be edited
     // as "1 pot" later (it goes with per.servingSize).
     const serving = food.servings?.[servingIndex];
-    return {
+    const entry = {
       id, v: 1, day, slot, kind: 'food', foodId: food.id, mealId: null, mealRun: null, mealName: null,
       name: food.name, amount, unit, servingLabel: serving ? serving.label : null,
       per, ...totals, createdAt: now, updatedAt: now,
     };
+    const note = shownOf({ ...entry, shown });
+    return note ? { ...entry, shown: note } : entry;
   }
 
   function makeQuickEntry({ values, day, slot, id, now }) {
@@ -198,10 +372,18 @@
 
   // A new amount is worked out from the entry's own copy of the food's numbers, never from the food,
   // so editing or deleting the food later never changes a past day.
-  function reamount(entry, amount, unit, now) {
-    const totals = totalsFor(entry.per, amount, unit);
+  // serving (D178): another serving of the food picked while editing ({ label, size }); shown: the new display note.
+  // An old display note never stays on a changed amount.
+  // gPerMl: the food's weight per ml, for an older entry whose copy has none, so a note in cups can be kept (review 2, O5).
+  function reamount(entry, amount, unit, now, { shown = null, serving = null, gPerMl = null } = {}) {
+    let per = serving && entry.per.base !== 'serving' && serving.size > 0 ? { ...copyPer(entry.per), servingSize: serving.size } : entry.per;
+    if (shown && isDensity(gPerMl) && !isDensity(per.gPerMl) && per.base === 'g') per = { ...copyPer(per), gPerMl };
+    const totals = totalsFor(per, amount, unit);
     if (!totals) return null;
-    return { ...entry, amount, unit, ...totals, updatedAt: now };
+    const { shown: before, ...rest } = entry;
+    const next = { ...rest, per, ...(serving ? { servingLabel: serving.label } : {}), amount, unit, ...totals, updatedAt: now };
+    const note = shownOf({ ...next, shown });
+    return note ? { ...next, shown: note } : next;
   }
 
   const fmtInt = n => round0(n).toLocaleString('en-US');
@@ -209,8 +391,11 @@
   const fmtCount = n => round1(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
   // "180 g", "250 ml", "1.5 × 1 bar (68 g)", "2 × 1 slice".
+  // With a display note (D175): "1.5 cups (355 g)", "3 oz (85 g)".
   function amountText(entry) {
     if (entry.kind === 'quick' || entry.unit === null) return 'Quick add';
+    const shown = entry.per ? shownOf(entry) : null;
+    if (shown) return `${unitText(shown.amount, shown.unit)} (${fmtGrams(entry.amount)} ${entry.unit})`;
     if (entry.unit !== 'serving') return `${fmtGrams(entry.amount)} ${entry.unit}`;
     const label = entry.servingLabel || '1 serving';
     const size = entry.per?.servingSize;
@@ -255,10 +440,31 @@
     return { amount: 100, unit: food.base, servingIndex: 0 };
   }
 
-  // A food after it is logged: its last amount, when, and how often.
-  const usedFood = (food, { amount, unit, servingIndex = 0 }, now) => ({
-    ...food, lastAmount: { amount, unit, servingIndex: unit === 'serving' ? servingIndex : 0 }, lastUsedAt: now, useCount: (food.useCount || 0) + 1,
+  // A food after it is logged: its last amount, when, and how often. shown: the unit typed, when not g, ml or a serving
+  // (D175), so the next time opens on "1.5 cups" again; older copies of the app ignore it.
+  const usedFood = (food, { amount, unit, servingIndex = 0, shown = null }, now) => ({
+    ...food, lastAmount: { amount, unit, servingIndex: unit === 'serving' ? servingIndex : 0, ...(shown ? { shown: { amount: shown.amount, unit: shown.unit } } : {}) },
+    lastUsedAt: now, useCount: (food.useCount || 0) + 1,
   });
+
+  // The unit and typed amount the amount step opens on (D179): the one used last time (in the unit you typed it in, when
+  // that unit still fits the food), else the label's serving (servings[0], "1 pot (150 g)", "1 large (50 g)"), else 100 g
+  // or ml. Gives { choice, value } from foodUnits(food).
+  function startUnit(food, choices = foodUnits(food)) {
+    const last = food.lastAmount;
+    const shown = last?.shown;
+    if (last && last.unit === food.base && shown && isMeasure(shown.unit)) {
+      const choice = choices.find(item => item.key === shown.unit);
+      if (choice && isAmount(shown.amount) && shown.amount > 0 && Math.abs(round1(shown.amount * choice.toBase) - last.amount) <= unitSettings.shownSlack) return { choice, value: shown.amount };
+    }
+    const start = startAmount(food);
+    if (start.unit === 'serving') {
+      const choice = choices.find(item => item.kind === 'serving' && item.index === start.servingIndex) ?? choices.find(item => item.kind === 'serving');
+      if (choice) return { choice, value: start.amount };
+    }
+    const own = choices.find(item => item.key === food.base) ?? choices[0];
+    return { choice: own, value: own?.kind === 'serving' ? 1 : start.unit === food.base ? start.amount : 100 };
+  }
 
   // − and + move along the half-serving grid, from 0.5 to 100.
   function stepServings(count, direction) {
@@ -384,14 +590,18 @@
   // A meal is a named list of items. Each item keeps its own copy of the numbers it was made with (per, and its
   // rounded totals, D8), so a meal still works if a food in it is edited or deleted. Logging a meal gives every item
   // its own entry with the same copy, sharing one mealRun id, so one item can still be changed or removed that day.
-  const copyPer = per => (per ? { base: per.base, nutrients: { ...per.nutrients }, servingSize: per.servingSize ?? null } : null);
+  // The weight per ml goes with the copy (D177), so a meal or Copy yesterday still shows "1.5 cups".
+  const copyPer = per => (per ? { base: per.base, nutrients: { ...per.nutrients }, servingSize: per.servingSize ?? null, ...(isDensity(per.gPerMl) ? { gPerMl: per.gPerMl } : {}) } : null);
+  // A record's display note, copied, when it still holds; else nothing.
+  const shownCopy = record => { const note = shownOf(record); return note ? { shown: note } : {}; };
   const mealItemFromEntry = entry => ({
     foodId: entry.foodId ?? null, name: entry.name, amount: entry.per ? entry.amount : null, unit: entry.per ? entry.unit : null,
     servingLabel: entry.servingLabel ?? null, per: copyPer(entry.per), kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat,
     ...(isAmount(entry.fibre) ? { fibre: entry.fibre } : {}),
+    ...shownCopy(entry),
   });
-  function mealItemFromFood(food, amount, unit, servingIndex = 0) {
-    const entry = makeEntry({ food, amount, unit, servingIndex, day: '2000-01-01', slot: 'snacks', id: 'item', now: '' });
+  function mealItemFromFood(food, amount, unit, servingIndex = 0, shown = null) {
+    const entry = makeEntry({ food, amount, unit, servingIndex, day: '2000-01-01', slot: 'snacks', id: 'item', now: '', shown });
     return entry ? mealItemFromEntry(entry) : null;
   }
   function readMealName(text) {
@@ -424,6 +634,7 @@
       name: item.name, amount: item.per ? item.amount : null, unit: item.per ? item.unit : null, servingLabel: item.servingLabel ?? null,
       per: copyPer(item.per), kcal: item.kcal, protein: item.protein, carbs: item.carbs, fat: item.fat,
       ...(isAmount(item.fibre) ? { fibre: item.fibre } : {}),
+      ...(item.per ? shownCopy(item) : {}),
       createdAt: later(now, index), updatedAt: later(now, index),
     }));
   }
@@ -440,8 +651,10 @@
     const runs = new Map();
     return [...entries].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map((entry, index) => {
       if (entry.mealRun && !runs.has(entry.mealRun)) runs.set(entry.mealRun, makeId());
-      return { ...entry, id: makeId(), day, mealRun: entry.mealRun ? runs.get(entry.mealRun) : null, per: copyPer(entry.per),
-        createdAt: later(now, index), updatedAt: later(now, index) };
+      // The display note goes with the copy when it still holds (D177); a stale one is not copied.
+      const { shown, ...rest } = entry;
+      return { ...rest, id: makeId(), day, mealRun: entry.mealRun ? runs.get(entry.mealRun) : null, per: copyPer(entry.per),
+        ...(entry.per ? shownCopy(entry) : {}), createdAt: later(now, index), updatedAt: later(now, index) };
     });
   }
 
@@ -2071,7 +2284,9 @@
       // A source this version does not know (a later one's) is kept, as an unknown diet style is (D129).
       (food.source === undefined || food.source === null || isText(food.source, 40)) &&
       // A shop's own code from Open Food Facts, kept so picking it again finds it (D130).
-      (food.offCode === undefined || (typeof food.offCode === 'string' && /^\d{1,40}$/.test(food.offCode))),
+      (food.offCode === undefined || (typeof food.offCode === 'string' && /^\d{1,40}$/.test(food.offCode))) &&
+      // A generic food from USDA FoodData Central keeps its FDC id, so picking it again finds it (D181).
+      (food.usdaId === undefined || (typeof food.usdaId === 'string' && /^\d{1,12}$/.test(food.usdaId))),
     meals: meal => meal?.v === 1 && isId(meal.id) && checkMeal(meal) &&
       meal.items.every(item => maybeId(item.foodId) && totalsWithin(item) && amountWithin(item.amount, item.unit) && perWithin(item.per)),
     entries: entry => entry?.v === 1 && isId(entry.id) && checkEntry(entry) && [entry.foodId, entry.mealId, entry.mealRun].every(maybeId) &&
@@ -2402,6 +2617,8 @@
     photoSettings, poses, poseNames, isPhotoId, fitSize, isJpeg, checkPhoto, checkPhotoImage, photoOrder, photoNames, unexportedCount, unexportedText,
     photoBytes, mbText, photoStorageText, photoWarn, photoWarnText, photoFileName, photoZipName, photoMeta, photoMetaText, exportBytes, exportSizeText, checkPhotoMeta,
     readPhotoMeta, photoImportPlan, photoImportText, comparePoses, poseOrder, photoTrendKg, photoTrendText,
+    // Units (D175 to D180).
+    measures, unitSettings, volumeOf, densityOf, unitChoices, foodUnits, readUnitAmount, storedAmount, shownOf, unitText, entryStart, entryUnits, startUnit, copyPer,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;

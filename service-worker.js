@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '7f76cdfd77';
+const shellVersion = '15e6b161c5';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -21,6 +21,12 @@ const thumbCache = `${cachePrefix}thumbs-v1`;
 // since a new version is a new file name.
 const barcodeCache = `${cachePrefix}barcode-zxing-0.23.0`;
 const barcodeFiles = ['vendor/zxing-0.23.0.min.js'];
+// USDA FoodData Central's generic foods (about 0.9 MB, D186), kept the same way as the barcode reader: not in the shell,
+// so an app update never downloads the list again and can't fail on it; its own cache, named by the data's version
+// (nutrition-local.js names the same file), filled after install, on opening Nutrition with a signal and on first use,
+// answered from there first, and kept across app versions. A new list is a new file name and a new cache name.
+const foodDataCache = `${cachePrefix}food-usda-2026-10-29-2`;
+const foodDataFiles = ['data/usda-foods-2026-10-29-2.json'];
 // Exercise pages and their full-size pictures (about 100 KB each) kept from recent visits.
 const profileLimit = 60;
 const imageLimit = 60;
@@ -59,6 +65,8 @@ const shellFiles = [
   'start-flow.js',
   // 2e: the Open Food Facts client. Its answers are never saved here: the fetch handler leaves other origins alone.
   'nutrition-online.js',
+  // The local search over your foods and USDA's generic foods (D181); its data file has its own cache (foodDataCache).
+  'nutrition-local.js',
   // The font: WOFF2 first. The TTF stays in the saved set for this release (lead's ruling, review 2 S2), so a phone
   // whose browser rejects the WOFF2 still has the font offline; drop it once the iPhone check in font-preview.html passes.
   'assets/type/PlusJakartaSans.woff2', 'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
@@ -95,9 +103,16 @@ async function saveThumbnails() {
 
 // Best effort, like the thumbnails: the barcode reader, once, so a first scan works offline. Already saved: nothing.
 async function saveBarcodeReader() {
+  return saveOwnCache(barcodeCache, barcodeFiles);
+}
+// The generic food list, the same way (D186).
+async function saveFoodData() {
+  return saveOwnCache(foodDataCache, foodDataFiles);
+}
+async function saveOwnCache(name, files) {
   try {
-    const cache = await caches.open(barcodeCache);
-    for (const file of barcodeFiles) {
+    const cache = await caches.open(name);
+    for (const file of files) {
       const url = new URL(file, scope);
       if (await cache.match(url)) continue;
       const stop = new AbortController();
@@ -119,12 +134,12 @@ self.addEventListener('install', event => {
   self.skipWaiting();
   event.waitUntil(caches.open(shellCache).then(cache => cache.addAll(shellFiles.map(file => (
     new Request(new URL(file, scope), { cache: 'reload' })
-  )))).then(() => Promise.all([saveThumbnails(), saveBarcodeReader()])));
+  )))).then(() => Promise.all([saveThumbnails(), saveBarcodeReader(), saveFoodData()])));
 });
 
 self.addEventListener('activate', event => {
   // The barcode reader's cache stays across app versions; an older reader's cache (another name) is deleted.
-  const current = new Set([shellCache, profileCache, imageCache, thumbCache, barcodeCache]);
+  const current = new Set([shellCache, profileCache, imageCache, thumbCache, barcodeCache, foodDataCache]);
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names.filter(name => name.startsWith(cachePrefix) && !current.has(name)).map(name => caches.delete(name)));
@@ -162,13 +177,15 @@ self.addEventListener('fetch', event => {
 
   const path = url.pathname.slice(scope.pathname.length) || 'index.html';
   // The barcode reader: its saved copy, else the network (and saved then). It is only ever asked for when you scan.
-  if (barcodeFiles.includes(path)) {
+  // The generic food list the same way (D186).
+  if (barcodeFiles.includes(path) || foodDataFiles.includes(path)) {
     const key = new URL(path, scope);
+    const own = barcodeFiles.includes(path) ? barcodeCache : foodDataCache;
     event.respondWith((async () => {
-      const saved = await readCached(barcodeCache, key);
+      const saved = await readCached(own, key);
       if (saved) return saved;
       const response = await fetch(request).catch(() => undefined);
-      if (response?.status === 200 && !response.redirected) event.waitUntil(remember(barcodeCache, key, response.clone()).catch(() => {}));
+      if (response?.status === 200 && !response.redirected) event.waitUntil(remember(own, key, response.clone()).catch(() => {}));
       return response ?? Response.error();
     })());
     return;
@@ -176,6 +193,7 @@ self.addEventListener('fetch', event => {
   // Opening Nutrition saves the reader too, once, quietly, if install could not (review 2, S4): one cache lookup when
   // it is already there.
   if (request.mode === 'navigate' && path === 'nutrition.html') event.waitUntil(saveBarcodeReader());
+  if (request.mode === 'navigate' && path === 'nutrition.html') event.waitUntil(saveFoodData());
   let name;
   let limit;
   if (shellPaths.has(path)) name = shellCache;
