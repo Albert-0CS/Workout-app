@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '0d35f75c6c';
+const shellVersion = '32b934f2e2';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -47,6 +47,8 @@ const shellFiles = [
   'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js', 'home-nutrition.js', 'nutrition-progress.js', 'nutrition-history.js',
   'nutrition-photos.js', 'nutrition-zip.js',
   'calendar-strip.js',
+  // 2e: the Open Food Facts client. Its answers are never saved here: the fetch handler leaves other origins alone.
+  'nutrition-online.js',
   'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
   'assets/app-icon-192.png', 'assets/app-icon-512.png',
 ];

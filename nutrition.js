@@ -286,7 +286,10 @@
     const links = h('div', { class: 'target-links' },
       !state.todayTarget ? h('button', { class: 'button', type: 'button', text: 'Set your targets', 'data-set-targets': true, onclick: () => { begin(); showTargetSetup(); } }) : null,
       h('button', { class: 'button button-link', type: 'button', text: 'About your targets', 'data-about-targets': true, onclick: () => { begin(); showTargetsAbout(); } }));
+    // Keto and Lower carb count net carbs (D128): the fibre taken off is named, so the carbs line can be checked.
+    const fibreOff = D.fibreOffText(summary.fibreOff);
     put($('[data-summary]'), top, h('div', { class: 'macros' }, summary.macros.map(macroBlock)),
+      fibreOff ? h('p', { class: 'summary-note', 'data-fibre-off': true, text: fibreOff }) : null,
       note ? h('p', { class: 'summary-note', text: note }) : null, links);
   }
 
@@ -921,6 +924,94 @@
       h('span', { class: 'pick-plus', 'aria-hidden': 'true' }, icon('plus'))));
   }
 
+  // ---------- Open Food Facts (2e; D120 to D139) ----------
+  // The credit the licence asks for, wherever its data is shown (D129): its text, with the two names as links.
+  const ext = (href, text) => h('a', { href, text, target: '_blank', rel: 'noopener noreferrer' });
+  const credit = () => h('p', { class: 'note online-credit', 'data-online-credit': true },
+    'Food data from Open Food Facts (', ext('https://world.openfoodfacts.org/', 'openfoodfacts.org'), '), available under the ',
+    ext('https://opendatacommons.org/licenses/odbl/1-0/', 'Open Database License'), '.');
+  const onLine = () => navigator.onLine !== false;
+  // The last answer, so Back from the check screen shows the same results without a second search; and the search on
+  // its way, so Back and a second tap on the same words wait for it rather than send another (review 2026-12-08, O1).
+  let lastOnline = null;
+  let pendingOnline = null;
+  let onlineTicket = 0;
+  // Redraws the add sheet's online row when the signal comes or goes while it is shown.
+  let refreshOnline = null;
+  window.addEventListener('online', () => refreshOnline?.());
+  window.addEventListener('offline', () => refreshOnline?.());
+
+  // The first time (D20, D123): the notice, with Continue and Not now. Continue is remembered on this phone
+  // (settings.onlineNoticeSeen, never in a backup); Not now asks again next time.
+  async function searchOnline(words) {
+    let seen = false;
+    try { seen = await S.readSetting('onlineNoticeSeen') === true; } catch { /* asked again */ }
+    if (seen) showOnlineResults(words);
+    else showOnlineNotice(words);
+  }
+  function showOnlineNotice(words) {
+    const go = async () => {
+      try { await S.saveSetting('onlineNoticeSeen', true); } catch (error) { console.warn(error); }
+      showOnlineResults(words);
+    };
+    show(top(window.nutritionOnline.noticeTitle, showMain), h('p', { class: 'online-notice', 'data-online-notice': true, text: window.nutritionOnline.noticeText }),
+      actions(action('Continue', 'data-online-continue', go), action('Not now', 'data-online-not-now', () => showMain(), 'button-quiet big')));
+  }
+
+  // One result: name, brand and calories per 100 g. A product already in My foods (by barcode) says so, and a tap opens
+  // your own food: your numbers win, and it works offline (D130).
+  function onlinePick(mapped, words) {
+    const ON = window.nutritionOnline;
+    const own = ON.ownFood(mapped, state.foods);
+    const name = mapped.name || 'Unnamed product';
+    const sub = [mapped.brand, ON.resultLine(mapped), own ? 'In My foods' : null].filter(Boolean).join(' · ');
+    return h('li', {}, h('button', { class: 'row', type: 'button', 'data-online-pick': mapped.code, 'aria-label': `${name}${mapped.brand ? ', ' + mapped.brand : ''}. ${ON.resultLine(mapped)}.${own ? ' In My foods.' : ''} ${own ? 'Choose an amount' : 'Check and add'}`,
+      onclick: () => (own ? showAmount(own) : showFoodForm(null, () => showOnlineResults(words), '', mapped)) },
+      h('span', { class: 'row-main' }, h('span', { class: 'row-name', text: name }), h('span', { class: 'row-sub', text: sub })),
+      h('span', { class: 'row-go', 'aria-hidden': 'true', text: '›' })));
+  }
+
+  // The results (D124): searched only when you tapped, one request a tap; errors say what happened and offer Try again
+  // and adding the food yourself.
+  async function showOnlineResults(words) {
+    const ON = window.nutritionOnline;
+    const status = h('p', { class: 'note online-status', role: 'status', 'data-online-status': true });
+    const list = h('ul', { class: 'picks', 'data-online-results': true });
+    show(top('Open Food Facts', showMain, `Results for “${words}”`), status, list, credit());
+    const ticket = ++onlineTicket;
+    const draw = got => {
+      status.classList.toggle('is-warning', !got.ok);
+      if (!got.ok) {
+        // Offline here, your own foods are one step back: the line says so, and Try again stays (it sends nothing offline).
+        status.textContent = got.error === 'offline' ? ON.messages.offlineResults : got.message;
+        put(list, h('li', { class: 'empty-state' },
+          h('button', { class: 'button', type: 'button', text: 'Try again', 'data-online-retry': true, onclick: () => { lastOnline = null; showOnlineResults(words); } }),
+          h('button', { class: 'button', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })));
+        return;
+      }
+      if (!got.products.length) {
+        status.textContent = `Nothing found for “${words}”.`;
+        put(list, h('li', { class: 'empty-state' }, h('span', { text: 'Check the spelling, try fewer words, or add the food yourself.' }),
+          h('button', { class: 'button', type: 'button', text: 'New food', onclick: () => showFoodForm(null, showMain, words) })));
+        return;
+      }
+      status.textContent = ON.countLine(got.products.length, got.count);
+      put(list, got.products.map(mapped => onlinePick(mapped, words)));
+    };
+    if (lastOnline?.words === words) { draw(lastOnline.got); return; }
+    status.textContent = 'Searching Open Food Facts.';
+    if (pendingOnline?.words !== words) {
+      const promise = ON.search(words);
+      pendingOnline = { words, promise };
+      promise.then(() => { if (pendingOnline?.promise === promise) pendingOnline = null; });
+    }
+    const got = await pendingOnline.promise;
+    // A slower answer after you moved on is dropped, and never replaces the answer of a later search.
+    if (ticket !== onlineTicket || !list.isConnected) return;
+    if (got.ok) lastOnline = { words, got };
+    draw(got);
+  }
+
   function showMain() {
     const list = h('ul', { class: 'picks', 'data-picks': true });
     const title = h('p', { class: 'list-title' });
@@ -935,6 +1026,7 @@
       title.hidden = !state.foods.length && !meals.length;
       if (meals.length) {
         put(list, meals.slice(0, 10).map(meal => mealPick(meal, 'log')), found.slice(0, 50).map(foodPick));
+        drawOnline();
         return;
       }
       if (!state.foods.length) {
@@ -948,12 +1040,38 @@
       } else {
         put(list, found.slice(0, 50).map(foodPick));
       }
+      drawOnline();
+      // When none of your foods or meals match, the online row comes first, above the list, so it is in sight above the
+      // keyboard; otherwise it is the last row (review 2026-12-08, S9).
+      if (words && !found.length) list.before(onlineRow); else list.after(onlineRow);
     };
+    // The online row (D124): with search words typed, a button to search Open Food Facts for them, sent only on a tap;
+    // with no signal, a line saying only your own foods are shown.
+    const onlineRow = h('div', { class: 'online-row', 'data-online-row': true });
+    const drawOnline = () => {
+      const words = query.trim();
+      onlineRow.hidden = !words || !window.nutritionOnline;
+      if (onlineRow.hidden) { put(onlineRow); return; }
+      put(onlineRow, onLine()
+        ? h('button', { class: 'button online-search', type: 'button', 'data-online-search': true,
+          // Off at once, so a double tap is one search, not two of the ten a minute.
+          onclick: event => { event.currentTarget.disabled = true; searchOnline(window.nutritionOnline.searchWords(words)); } },
+          icon('magnifying-glass'), h('span', { text: `Search Open Food Facts for “${window.nutritionOnline.searchWords(words)}”` }))
+        : h('p', { class: 'note', 'data-online-offline': true, text: window.nutritionOnline.messages.offline }));
+    };
+    refreshOnline = () => { if (onlineRow.isConnected) drawOnline(); };
     search.addEventListener('input', fill);
+    // The keyboard's search key sends nothing (D124): it closes the keyboard and brings the online row into sight.
+    search.addEventListener('keydown', event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      search.blur();
+      if (!onlineRow.hidden) onlineRow.scrollIntoView({ block: 'nearest' });
+    });
     const way = (glyph, label, run) => h('button', { class: 'button way', type: 'button', 'data-way': label, onclick: run }, icon(glyph), h('span', { text: label }));
     show(top('Add food'), slotChoice(() => addSlot, slot => { addSlot = slot; }), search,
       h('div', { class: 'ways' }, way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
-      title, list);
+      title, list, onlineRow);
     fill();
   }
 
@@ -1125,25 +1243,61 @@
 
   // ---------- new food and editing a food ----------
   // back: the view to return to. A food made from the add sheet goes straight to its amount step.
-  function showFoodForm(food, back, name = '') {
+  // online: a product picked from Open Food Facts (2e, nutritionOnline.mapProduct): the form becomes the check screen,
+  // filled with its numbers (a number not given stays blank), and the food is saved with source 'off' and its barcode.
+  function showFoodForm(food, back, name = '', online = null) {
     const editing = Boolean(food);
+    const fibreText = n => (typeof n.fibre === 'number' ? String(n.fibre) : '');
     const draft = editing
       ? { name: food.name, brand: food.brand ?? '', base: food.base, kcal: String(food.nutrients.kcal), protein: String(food.nutrients.protein), carbs: String(food.nutrients.carbs), fat: String(food.nutrients.fat),
+        fibre: fibreText(food.nutrients), fibreInCarbs: food.nutrients.fibreInCarbs ?? null,
         servings: food.servings.map(serving => ({ label: serving.label, size: serving.size === null ? '' : String(serving.size) })) }
-      : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', servings: [{ label: '', size: '' }] };
+      : online ? window.nutritionOnline.draftOf(online)
+        : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', fibre: '', fibreInCarbs: null, servings: [{ label: '', size: '' }] };
     if (!draft.servings.length) draft.servings.push({ label: '', size: '' });
+    if (online) draft.needMacros = true;
     let errors = {};
     // Made when the form opens, so a repeated save writes the same food.
     const id = editing ? food.id : newId();
     const createdAt = editing ? food.createdAt : nowIso();
+    // The fibre choice came from where the product is sold (D138): said under it until you tap one.
+    let guessed = Boolean(online?.fibreGuessed);
+    // An unnamed product puts the cursor in Name once, not on every redraw (review 2026-12-08, O4).
+    let namedFocus = false;
 
     const draw = () => {
       const bind = (node, set) => { node.addEventListener('input', () => { set(node.value); check(); }); return node; };
       const text = (key, extra = {}) => bind(h('input', { type: 'text', autocomplete: 'off', value: draft[key], 'data-f': key, maxlength: D.settings.nameLength, ...extra }), value => { draft[key] = value; });
-      const number = (key, mode) => bind(numberInput(draft[key], mode, { 'data-f': key, placeholder: key === 'kcal' ? 'from macros' : '0' }), value => { draft[key] = value; });
+      // A number Open Food Facts did not give shows no 0 that could pass for its value (D125).
+      const placeholder = key => (online?.missing.includes(key) && key !== 'kcal' ? 'From the label' : key === 'kcal' ? 'from macros' : key === 'fibre' ? '' : '0');
+      const number = (key, mode) => bind(numberInput(draft[key], mode, { 'data-f': key, placeholder: placeholder(key) }), value => { draft[key] = value; });
       const unit = draft.base === 'serving' ? 'serving' : `100 ${draft.base}`;
       const note = h('p', { class: 'note', 'data-food-note': true });
+      // Fibre's label rule (D127): shown once a fibre is typed. A pressed choice tapped again goes back to "not sure".
+      // Worded in review 2026-12-08 (S10): a question with yes and no.
+      const guessNote = h('p', { class: 'note is-warning', 'data-fibre-guess': true, text: window.nutritionOnline?.guessLine ?? '' });
+      const fibreChoice = h('div', { class: 'fibre-choice', 'data-fibre-choice': true },
+        h('p', { class: 'choice-label', id: 'fibre-choice-label', text: 'Do the carbs on this label include the fibre?' }),
+        h('div', { class: 'segmented', role: 'group', 'aria-labelledby': 'fibre-choice-label' },
+          [[false, 'No (EU, UK)'], [true, 'Yes (US, Canada)']].map(([value, label]) => h('button', { class: 'button', type: 'button', 'aria-pressed': String(draft.fibreInCarbs === value), text: label, 'data-fibre-in': String(value),
+            onclick: event => {
+              draft.fibreInCarbs = draft.fibreInCarbs === value ? null : value;
+              guessed = false;
+              fibreChoice.querySelectorAll('[data-fibre-in]').forEach(button => button.setAttribute('aria-pressed', String(String(draft.fibreInCarbs) === button.dataset.fibreIn)));
+              dirty = true;
+              event.currentTarget.focus();
+              check();
+            } }))),
+        guessNote,
+        h('p', { class: 'note', text: 'This only matters for the carbs limit on Keto and Lower carb. Not sure? Leave both off (tap a pressed one again), and the carbs count as given.' }));
       const check = () => {
+        fibreChoice.hidden = !String(draft.fibre ?? '').trim();
+        guessNote.hidden = !(guessed && draft.fibreInCarbs !== null);
+        // A number not given stops being marked once you type it (review 2026-12-08, O2).
+        if (online) for (const key of online.missing) {
+          const input = body.querySelector(`[data-f="${key}"]`);
+          input?.closest('.field')?.classList.toggle('is-missing', !String(draft[key] ?? '').trim());
+        }
         const read = D.readFood(draft);
         note.classList.toggle('is-warning', read.disagree);
         note.textContent = read.disagree ? 'These numbers don\'t add up. Check the label. You can still save.'
@@ -1177,7 +1331,12 @@
         const now = nowIso();
         const saved = editing
           ? { ...food, ...read.food, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
-          : { id, v: 1, ...read.food, lastAmount: null, barcode: null, source: 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
+          : online ? window.nutritionOnline.savedFood(read.food, online, { id, now: createdAt })
+            : { id, v: 1, ...read.food, lastAmount: null, barcode: null, source: 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
+        if (online) saved.updatedAt = now;
+        // Every food passes the same check a backup file's food must pass before it is written (D126), so a food from the
+        // network, or a form this code got wrong, can never put a record in the log that a restore would refuse.
+        if (!D.checkFoodRecord(saved)) { toast('These numbers can\'t be saved. Check them and try again.'); return; }
         try {
           await S.putFood(saved);
           state.foods = await S.allFoods();
@@ -1187,7 +1346,8 @@
           return;
         }
         dirty = false;
-        if (editing || back !== showMain) {
+        if (online) showAmount(saved);
+        else if (editing || back !== showMain) {
           showMyFoods();
           toast(`Saved ${saved.name}.`);
         } else showAmount(saved);
@@ -1205,19 +1365,37 @@
         showMyFoods();
         if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreFood(record); state.foods = await S.allFoods(); if (sheet.open && body.querySelector('[data-my-foods]')) showMyFoods(); });
       };
-      show(top(editing ? 'Edit food' : 'New food', back),
+      const ON = window.nutritionOnline;
+      // The check screen (D125): where the numbers came from, which were not given, and the licence's credit.
+      const missing = online ? ON.missingText(online.missing) : null;
+      const fromOff = online || (editing && food.source === 'off');
+      const numbers = h('div', { class: 'grid-2' }, field('Calories', number('kcal', 'numeric'), errors.kcal), field('Protein g', number('protein', 'decimal'), errors.protein),
+        field('Carbs g', number('carbs', 'decimal'), errors.carbs), field('Fat g', number('fat', 'decimal'), errors.fat),
+        field('Fibre g (optional)', number('fibre', 'decimal'), errors.fibre));
+      // A number Open Food Facts did not give is marked until you type it.
+      // Each is tied to the line that names it, for a screen reader (review 2026-12-08, O3), unless an error is shown.
+      if (online) for (const key of online.missing) {
+        const input = numbers.querySelector(`[data-f="${key}"]`);
+        input?.closest('.field')?.classList.add('is-missing');
+        if (input && !input.hasAttribute('aria-describedby')) input.setAttribute('aria-describedby', 'online-missing');
+      }
+      show(top(editing ? 'Edit food' : online ? 'Check the numbers' : 'New food', back),
+        online ? h('p', { class: 'note', 'data-online-source': true, text: ON.sourceLine }) : null,
         field('Name', text('name', { placeholder: 'Cottage cheese', required: true }), errors.name),
         field('Brand (optional)', text('brand'), errors.brand),
         baseSwitch,
         h('p', { class: 'list-title', text: draft.base === 'serving' ? 'Nutrition per serving' : `Nutrition per 100 ${draft.base}` }),
-        h('div', { class: 'grid-2' }, field('Calories', number('kcal', 'numeric'), errors.kcal), field('Protein g', number('protein', 'decimal'), errors.protein),
-          field('Carbs g', number('carbs', 'decimal'), errors.carbs), field('Fat g', number('fat', 'decimal'), errors.fat)),
+        missing ? h('p', { class: 'note is-warning', id: 'online-missing', 'data-online-missing': true, text: missing }) : null,
+        numbers, fibreChoice,
         note, servingPart,
         editing ? h('p', { class: 'note', text: 'Days you already logged keep the numbers they were logged with.' }) : null,
-        actions(action(editing || back !== showMain ? 'Save food' : 'Save and choose amount', 'data-save-food', save),
+        fromOff ? credit() : null,
+        actions(action(online ? 'Save and choose amount' : editing || back !== showMain ? 'Save food' : 'Save and choose amount', 'data-save-food', save),
           editing ? action('Delete food', 'data-delete-food', remove, 'button-danger') : null));
       check();
-      body.querySelector('[aria-invalid="true"]')?.focus();
+      const firstName = online && !draft.name && !namedFocus;
+      namedFocus = true;
+      (body.querySelector('[aria-invalid="true"]') ?? (firstName ? body.querySelector('[data-f="name"]') : null))?.focus();
     };
     draw();
   }

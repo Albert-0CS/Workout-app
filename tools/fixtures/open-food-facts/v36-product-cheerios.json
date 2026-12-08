@@ -1,0 +1,151 @@
+{
+  "code": "0016000275287",
+  "errors": [],
+  "product": {
+    "brands": "Cheerios",
+    "code": "0016000275287",
+    "countries_tags": [
+      "en:united-states"
+    ],
+    "nutriments": {},
+    "nutrition": {
+      "aggregated_set": {
+        "nutrients": {
+          "carbohydrates": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 74.3589743589744
+          },
+          "energy": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "kJ",
+            "value": 1801.28205128205
+          },
+          "energy-kcal": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "kcal",
+            "value": 358.974358974359,
+            "value_computed": 166.5
+          },
+          "energy-kj": {
+            "modifier": "~",
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "kJ",
+            "value": 1801.28205128205
+          },
+          "fat": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 6.41025641025641
+          },
+          "fiber": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 10.2564102564103
+          },
+          "proteins": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 12.8205128205128
+          },
+          "salt": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 1.21794871794872,
+            "value_computed": 0.475
+          },
+          "sugars": {
+            "source": "packaging",
+            "source_index": 0,
+            "source_per": "serving",
+            "unit": "g",
+            "value": 5.12820512820513
+          }
+        },
+        "per": "100g",
+        "preparation": "as_sold"
+      },
+      "input_sets": [
+        {
+          "last_updated_t": 1772637583,
+          "nutrients": {
+            "carbohydrates": {
+              "unit": "g",
+              "value": 29,
+              "value_string": "29"
+            },
+            "energy-kcal": {
+              "unit": "kcal",
+              "value": 140,
+              "value_computed": 166.5,
+              "value_string": "140"
+            },
+            "energy-kj": {
+              "unit": "kJ",
+              "value_computed": 702.5
+            },
+            "fat": {
+              "unit": "g",
+              "value": 2.5,
+              "value_string": "2.5"
+            },
+            "fiber": {
+              "unit": "g",
+              "value": 4,
+              "value_string": "4"
+            },
+            "proteins": {
+              "unit": "g",
+              "value": 5,
+              "value_string": "5"
+            },
+            "salt": {
+              "unit": "g",
+              "value": 0.475,
+              "value_computed": 0.475,
+              "value_string": "0.475"
+            },
+            "sugars": {
+              "unit": "g",
+              "value": 2,
+              "value_string": "2"
+            }
+          },
+          "per": "serving",
+          "per_quantity": 39,
+          "per_unit": "g",
+          "preparation": "as_sold",
+          "source": "packaging"
+        }
+      ]
+    },
+    "product_name": "Cheerios",
+    "product_quantity_unit": "g",
+    "serving_quantity": 39,
+    "serving_size": "39g"
+  },
+  "result": {
+    "id": "product_found",
+    "lc_name": "Product found",
+    "name": "Product found"
+  },
+  "status": "success",
+  "warnings": []
+}

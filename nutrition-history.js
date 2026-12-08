@@ -97,8 +97,11 @@
       const goal = { kcal: summary.kcal.progress ? target.kcal : null };
       for (const line of summary.macros) goal[line.key] = line.progress ? target[line.key] : null;
       // Keto and Lower carb: carbs are a limit, not a goal (DS15), as daySummary says.
-      const carbsLimit = Boolean(summary.macros.find(line => line.key === 'carbs')?.limit);
-      return { day, count: list.length, kcal: summary.totals.kcal, protein: summary.totals.protein, carbs: summary.totals.carbs, fat: summary.totals.fat, target: goal, carbsLimit };
+      const carbsLine = summary.macros.find(line => line.key === 'carbs');
+      const carbsLimit = Boolean(carbsLine?.limit);
+      // On a carbs limit the day counts net carbs, as the day screen does (D128, 2e).
+      const carbs = carbsLimit ? carbsLine.eaten : summary.totals.carbs;
+      return { day, count: list.length, kcal: summary.totals.kcal, protein: summary.totals.protein, carbs, fat: summary.totals.fat, target: goal, carbsLimit };
     });
   }
 
@@ -298,6 +301,11 @@
     };
   }
 
+  // A day on Keto or Lower carb counts net carbs (D128), as it was counted against its target; when a window holds any
+  // such day, the carbs graph and the statistics say so (D137). Gives the sentence or null.
+  const netCarbsLine = 'Net carbs on Keto and Lower carb days.';
+  const netCarbsNote = (days, window) => (inWindow(days, window).some(day => day.carbsLimit) ? netCarbsLine : null);
+
   // "160 kcal under", "12 g over", "On target"; for a carbs limit, "18 g under your limit", "At your limit".
   function diffText(diff, unit, limit = false) {
     if (diff === 0) return limit ? 'At your limit' : 'On target';
@@ -307,7 +315,7 @@
   const api = {
     settings, frames, weekStart, monthOf, addMonths, monthEnd, longDay, short,
     frameWindow, dailyTotals, inWindow, upTo, earliestDay, averageOf, bucketValues, chartBars, emptyText, loggedCount, streak, againstTarget, withinTarget, extremes,
-    checkWater, waterStats, weightChange, weightAlong, targetPicker, statistics, diffText,
+    checkWater, waterStats, weightChange, weightAlong, targetPicker, statistics, diffText, netCarbsNote, netCarbsLine,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionHistory = api;
