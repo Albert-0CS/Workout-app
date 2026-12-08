@@ -2,7 +2,10 @@
 
 @font-face {
   font-family: 'Plus Jakarta Sans';
-  src: url('assets/type/PlusJakartaSans.ttf') format('truetype');
+  /* WOFF2 (65 KB, made from the TTF master by tools/make-woff2.cjs, 2026-12-08) and preloaded by the main pages; the
+     TTF (176 KB) stays as the master and the fallback, and in the offline set for this release, so a browser that
+     rejects the WOFF2 still has the font offline (review 2 S2). */
+  src: url('assets/type/PlusJakartaSans.woff2') format('woff2'), url('assets/type/PlusJakartaSans.ttf') format('truetype');
   font-weight: 200 800;
   font-display: swap;
 }
@@ -52,6 +55,11 @@
   --space-6: 24px;
   --space-8: 32px;
   --font-label: .875rem;
+  /* One family, three weights (2026-12-08, the owner's rule): 700 for titles and headings, 400 for everything else,
+     600 only for buttons and tab labels. Large display figures (a card's calories, a stat) count as titles. */
+  --weight-title: 700;
+  --weight-text: 400;
+  --weight-control: 600;
   --ease: cubic-bezier(.22, 1, .36, 1);
 
   /* Muscle roles match the anatomy art. Interface controls use --primary. */
@@ -85,7 +93,7 @@ section[id] { scroll-margin-top: 18px; }
 }
 .site-header { background: var(--bg); view-transition-name: site-header; }
 .header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 64px; }
-.brand { display: inline-flex; align-items: center; flex-shrink: 0; gap: var(--space-2); min-height: 44px; font-weight: 600; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; flex-shrink: 0; gap: var(--space-2); min-height: 44px; font-weight: var(--weight-title); text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--surface-tonal); color: var(--primary); }
 .brand-mark i { width: 22px; height: 22px; background: currentColor; mask: var(--icon-barbell) center / contain no-repeat; }
 .header-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; }
@@ -115,15 +123,46 @@ section[id] { scroll-margin-top: 18px; }
 [data-metric="strength"] { --metric-color: var(--chart-strength); }
 
 .app-tabs { display: flex; gap: var(--space-1); margin-inline-start: auto; view-transition-name: app-tabs; }
-.app-tab { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding-inline: var(--space-3); border-radius: var(--radius-md); color: var(--muted); font-weight: 500; text-decoration: none; }
+.app-tab { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding-inline: var(--space-3); border-radius: var(--radius-md); color: var(--muted); font-weight: var(--weight-control); text-decoration: none; }
 .app-tab .app-icon { --icon-size: 20px; }
 .app-tab:hover, .app-tab[aria-current] { background: var(--surface-raised); color: var(--primary); }
-/* Five tabs beside the brand overflow the header row below 900 px, so the header layout drops their icons there. */
+/* "+" (2026-12-08): starts a workout through start-flow.js. A round teal button after the tabs, 44 px in the header
+   and 52 px in the phone bar; its name, "Start a workout", is its aria-label. */
+.app-tabs { align-items: center; }
+.app-start {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: var(--space-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
+}
+.app-start:hover { background: var(--primary-hover); }
+.app-start:active { transform: scale(.96); }
+.app-start-glyph { position: relative; width: 20px; height: 20px; }
+.app-start-glyph::before, .app-start-glyph::after { content: ''; position: absolute; inset: calc(50% - 1.5px) 0 auto; height: 3px; border-radius: 2px; background: currentColor; }
+.app-start-glyph::after { transform: rotate(90deg); }
+@media (forced-colors: active) {
+  .app-start { border: 2px solid ButtonText; }
+  .app-start-glyph::before, .app-start-glyph::after { forced-color-adjust: none; background: ButtonText; }
+}
+/* Five tabs and "+" beside the brand overflow the header row below 900 px, so the header layout drops their icons there. */
 @media (min-width: 701px) and (max-width: 899px) {
   .app-tab .app-icon { display: none; }
   /* "Nutrition" (2026-12-04) is wider than "Food": a narrower tab keeps the header on one row at 701 px with a desktop
      scrollbar showing (review 2026-12-04, optional 8). */
   .app-tab { padding-inline: var(--space-2); }
+}
+/* A profile keeps its History link beside the tabs. With "+" (2026-12-08) that row no longer fits beside the full brand
+   below 1000 px, so there the brand shows its mark only; its words stay in the link as its name. */
+@media (min-width: 701px) and (max-width: 999px) {
+  .header-inner:has(.header-nav:not([hidden])) .brand { justify-content: center; gap: 0; min-width: 44px; font-size: 0; }
 }
 
 @media (max-width: 700px) {
@@ -133,14 +172,16 @@ section[id] { scroll-margin-top: 18px; }
      z-index only counts once the header itself is lifted (else positioned content, like library cards, covers it). */
   .site-header:has(.app-tabs) { position: relative; z-index: 6; }
   body:has(.app-tabs) { padding-bottom: var(--app-tabs-offset); }
+  /* The bar keeps its height (52 px tabs and "+" inside 4 px padding and a 1 px border: 62 px, 8 px above the
+     bottom edge), so --app-tabs-offset, which workout.css and nutrition.css use, is unchanged at 78 px. */
   .app-tabs {
     position: fixed;
     z-index: 6;
     inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
     inset-block-end: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-1);
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+    gap: 2px;
     width: min(520px, 100% - 24px);
     margin-inline: auto;
     padding: var(--space-1);
@@ -149,14 +190,27 @@ section[id] { scroll-margin-top: 18px; }
     background: var(--surface-raised);
     box-shadow: 0 8px 24px #0006;
   }
-  /* Inner radius = bar radius (20) minus its padding (4). */
-  .app-tab { flex-direction: column; gap: var(--space-1); min-height: 52px; padding: var(--space-1); border-radius: var(--radius-lg); font-size: .75rem; line-height: 1.2; }
-  .app-tab .app-icon { --icon-size: 24px; }
+  /* Inner radius = bar radius (20) minus its padding (4). The tabs are a little smaller than before "+" came
+     (11 px labels, 22 px icons), so the five fit beside it from 360 px; below that, see the next rule. */
+  .app-tab { position: relative; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: var(--space-1) 2px; border-radius: var(--radius-lg); font-size: .6875rem; line-height: 1.2; white-space: nowrap; }
+  .app-tab .app-icon { --icon-size: 22px; }
   .app-tab[aria-current] { background: var(--surface-tonal); }
+  .app-start { width: 52px; height: 52px; margin-inline-start: var(--space-1); }
+  .app-start-glyph { width: 22px; height: 22px; }
+}
+/* Below 360 px the five labels can't fit beside "+" at a readable size, so the tabs show icons only. Each label stays
+   in the page, hidden from sight, as the tab's name for a screen reader (decided 2026-12-08). */
+@media (max-width: 359px) {
+  .app-tab .app-icon { --icon-size: 24px; }
+  .app-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* In forced colours the masked icons vanish, so the labels come back there, small (review 1, optional 8). */
+@media (forced-colors: active) and (max-width: 359px) {
+  .app-tab-label { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; font-size: .5625rem; }
 }
 
 main { padding-block: var(--space-6) 48px; }
-.eyebrow { margin-bottom: var(--space-3); color: var(--muted); font-size: .75rem; font-weight: 500; }
+.eyebrow { margin-bottom: var(--space-3); color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
 .button {
   display: inline-flex;
   align-items: center;
@@ -169,7 +223,7 @@ main { padding-block: var(--space-6) 48px; }
   color: var(--text);
   font: inherit;
   font-size: var(--font-label);
-  font-weight: 500;
+  font-weight: var(--weight-control);
   text-decoration: none;
   cursor: pointer;
 }
@@ -199,7 +253,7 @@ main { padding-block: var(--space-6) 48px; }
   background: var(--surface-raised);
   color: var(--tag-color, var(--amber));
   font-size: .75rem;
-  font-weight: 500;
+  font-weight: var(--weight-control);
   line-height: 1.3;
   text-decoration: none;
 }
@@ -224,7 +278,7 @@ main { padding-block: var(--space-6) 48px; }
 }
 h1 {
   font-size: clamp(1.5rem, 3.4vw, 2.25rem);
-  font-weight: 500;
+  font-weight: var(--weight-title);
   line-height: 1.15;
   letter-spacing: -.02em;
   text-wrap: balance;
@@ -239,7 +293,7 @@ h1 {
   min-height: 44px;
   color: var(--primary);
   font-size: .95rem;
-  font-weight: 600;
+  font-weight: var(--weight-control);
   cursor: pointer;
   list-style: none;
 }
@@ -315,7 +369,7 @@ h1 {
   inset: 3% auto auto 0;
   color: var(--purple);
   font-size: .75rem;
-  font-weight: 600;
+  font-weight: var(--weight-text);
   line-height: 1.2;
   white-space: normal;
   max-width: 100%;
@@ -389,7 +443,7 @@ h1 {
 .muscle-tooltip[data-role="Primary"] span { color: var(--amber); }
 .profile-movement .muscle-tooltip { inset: var(--tip-y) auto auto 43%; }
 .muscle-hint { margin-block: 8px 16px; color: var(--muted); font-size: .875rem; text-align: center; }
-h2 { font-size: 1.125rem; font-weight: 500; line-height: 1.2; }
+h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
 .history-section { margin-top: var(--space-8); }
 
 @media (max-width: 700px) {
@@ -424,7 +478,7 @@ h2 { font-size: 1.125rem; font-weight: 500; line-height: 1.2; }
 /* The calendar strip (calendar-strip.js), shared by Home and the Nutrition day screen (moved here from home.css on
    2026-12-04; the class names are Home's, kept so nothing about Home's strip changed). No scrollbar: you scroll by
    swiping or dragging the days themselves, or with the wheel (the owner's direction, 2026-12-04, D81). */
-.home-calendar-heading { margin-bottom: var(--space-2); color: var(--text); font-size: var(--font-label); font-weight: 600; }
+.home-calendar-heading { margin-bottom: var(--space-2); color: var(--text); font-size: var(--font-label); font-weight: var(--weight-title); }
 .home-calendar-days { display: flex; padding-block: 2px var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; }
 .home-calendar-days::-webkit-scrollbar { display: none; }
 .home-calendar-days.is-dragging { cursor: grabbing; user-select: none; }
@@ -450,10 +504,10 @@ h2 { font-size: 1.125rem; font-weight: 500; line-height: 1.2; }
 .home-calendar-day--next .home-calendar-number { color: var(--text-soft); }
 /* Nutrition: days after the last day you can open, shown so the month reads whole, never picked. */
 .home-calendar-day--off { cursor: default; }
-.home-calendar-day--off .home-calendar-number { color: var(--muted); font-weight: 400; }
+.home-calendar-day--off .home-calendar-number { color: var(--muted); font-weight: var(--weight-text); }
 .home-calendar-day--off:hover .home-calendar-number { background: transparent; }
 .home-calendar-weekday { color: var(--muted); font-size: .75rem; }
-.home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: var(--weight-control); font-variant-numeric: tabular-nums; }
 .home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); }
 .home-calendar-day[aria-current="date"] .home-calendar-number { color: var(--primary); }
 .home-calendar-day[aria-pressed="true"] .home-calendar-number { background: var(--primary); color: var(--on-primary); }
@@ -465,7 +519,33 @@ h2 { font-size: 1.125rem; font-weight: 500; line-height: 1.2; }
 .goal-ring { position: relative; display: grid; flex: none; width: var(--ring-size, 52px); height: var(--ring-size, 52px); place-items: center; border-radius: 50%;
   background: conic-gradient(var(--ring-color, var(--primary)) calc(var(--fill, 0) * 1%), var(--surface-raised) 0); }
 .goal-ring::before { content: ''; position: absolute; inset: var(--ring-width, 6px); border-radius: 50%; background: var(--ring-hole, var(--surface)); }
-.goal-ring-text { position: relative; color: var(--text); font-size: .6875rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.goal-ring-text { position: relative; color: var(--text); font-size: .6875rem; font-weight: var(--weight-text); font-variant-numeric: tabular-nums; line-height: 1; }
 .goal-ring-text.is-long { font-size: .5rem; letter-spacing: -.03em; }   /* "999%+" stays inside a 40 px ring */
 .goal-ring-water { --ring-color: var(--water); }
 .goal-ring-steps { --ring-color: var(--steps); }
+
+/* The start sheet (start-flow.js, 2026-12-08): "+" with a program workout open offers it first and an empty workout
+   second. A bottom sheet on phones, a small centred panel wider than that. */
+.start-sheet {
+  width: min(440px, calc(100% - 32px));
+  max-width: none;
+  padding: var(--space-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 16px 48px #0008;
+}
+.start-sheet::backdrop { background: #000a; }
+.start-sheet h2 { margin-bottom: var(--space-4); font-size: 1.25rem; }
+.start-sheet-actions { display: grid; gap: var(--space-2); }
+.start-sheet-actions .button { min-height: 48px; text-align: center; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .start-sheet {
+    width: 100%;
+    margin: auto 0 0;
+    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+}

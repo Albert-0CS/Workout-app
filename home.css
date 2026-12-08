@@ -1,9 +1,14 @@
 /* Homepage. Shared tokens, header, buttons and type come from styles.css. */
-.home h1 { margin-bottom: var(--space-4); }
+/* The page title (2026-12-08): Today, larger than anything under it, with the date beside it in plain text. Then the
+   heading levels run strictly down: a card's name (Workout, Nutrition) 20 px, the card's own title 18 px. */
+.home-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin-bottom: var(--space-3); font-size: clamp(1.75rem, 3.4vw, 2.25rem); }
+.home-title-date { color: var(--muted); font-size: 1rem; font-weight: var(--weight-text); letter-spacing: 0; }
+.home-card-title { margin: 0; font-size: 1.25rem; line-height: 1.2; }
+.workout-feature > .home-card-title { display: flex; align-items: center; min-height: 44px; margin-bottom: var(--space-3); }
 /* Sections sit 40 apart so each reads as its own group; a heading sits 12 above its card. */
 .home-section { margin-top: 40px; }
 .home-section > h2 { margin-bottom: var(--space-3); }
-.home h3 { margin: 0 0 var(--space-3); font-size: 1rem; font-weight: 500; }
+.home h3 { margin: 0 0 var(--space-3); font-size: 1rem; font-weight: var(--weight-title); }
 .home-empty { margin-bottom: var(--space-4); color: var(--muted); }
 .home-empty:last-child { margin-bottom: 0; }
 
@@ -28,15 +33,16 @@
 }
 
 /* A single feature card keeps the main action ahead of the day's details. */
+/* The same padding and corners as the Nutrition card, its equal (2026-12-08); the teal edge keeps the start action first. */
 .workout-feature {
-  padding: clamp(20px, 4vw, 36px);
+  padding: var(--space-4) var(--space-5) var(--space-5);
   border: 1px solid var(--primary-border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .workout-feature--rest { border-color: var(--border); background: var(--surface); }
-.workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: var(--font-label); font-weight: 650; }
-.workout-feature h2 { font-size: clamp(1.625rem, 4vw, 2.5rem); font-weight: 650; line-height: 1.12; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
+.workout-feature-copy > h3 { margin: 0; font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.25; overflow-wrap: anywhere; }
 .workout-feature-detail { max-width: 54ch; margin-top: var(--space-2); color: var(--muted); }
 .start-workout-button { gap: var(--space-2); min-height: 48px; margin-top: var(--space-4); padding-inline: var(--space-4); text-align: center; }
 [data-storage-error] { margin-top: var(--space-3); }
@@ -48,7 +54,7 @@
 @media (min-width: 768px) {
   .workout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.last-workout-name { color: var(--text); font-size: 1.125rem; font-weight: 500; overflow-wrap: anywhere; }
+.last-workout-name { color: var(--text); font-size: 1.125rem; font-weight: var(--weight-title); overflow-wrap: anywhere; }
 .workout-summary { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
 .exercise-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 .exercise-list a, .exercise-list .exercise-row {
@@ -62,14 +68,14 @@
   background: var(--surface-raised);
   text-decoration: none;
 }
-.exercise-name { font-weight: 500; overflow-wrap: anywhere; }
+.exercise-name { font-weight: var(--weight-text); overflow-wrap: anywhere; }
 .exercise-detail { color: var(--muted); font-size: var(--font-label); text-align: right; overflow-wrap: anywhere; }
 
 /* Recent stats */
 .stats-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .stats-heading h2 { margin-bottom: 0; }
 .segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
+.segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--weight-control); }
 .segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
 .stats-period { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--font-label); }
 /* Three lead figures, then one strip of supporting counts. Numbers only, no glyphs. */
@@ -78,8 +84,8 @@
 @media (min-width: 560px) { .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .stat { display: grid; align-content: space-between; gap: var(--space-2); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
 .stat dt { color: var(--muted); font-size: var(--font-label); }
-.stat dd { margin: 0; font-size: 2rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.stat dd small { margin-inline-start: 2px; color: var(--muted); font-size: .875rem; font-weight: 400; }
+.stat dd { margin: 0; font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat dd small { margin-inline-start: 2px; color: var(--muted); font-size: .875rem; font-weight: var(--weight-text); }
 @media (max-width: 559px) {
   .stat-grid .stat { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding-block: var(--space-4); }
   .stat-grid .stat dd { font-size: 1.5rem; text-align: end; }
@@ -106,7 +112,7 @@
 /* The photos note's slot (2d): no box of its own, so with no photo the card is laid out exactly as before. */
 [data-backup-photos-slot] { display: contents; }
 .bodyweight-latest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.bodyweight-value { font-size: 1.75rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bodyweight-value { font-size: 1.75rem; font-weight: var(--weight-title); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .bodyweight-date, .home-data-note { color: var(--muted); font-size: var(--font-label); }
 .home-data-note { max-width: 60ch; }
 .home-data-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
@@ -125,7 +131,7 @@
 .home-data-list { margin: 0; padding: 0; list-style: none; }
 .home-data-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 44px; border-top: 1px solid var(--border); font-size: var(--font-label); }
 .home-data-amount { margin-inline-end: auto; color: var(--text); font-variant-numeric: tabular-nums; }
-.home-data-list .button-quiet { padding-inline: var(--space-2); color: var(--primary); font-weight: 400; }
+.home-data-list .button-quiet { padding-inline: var(--space-2); color: var(--primary); font-weight: var(--weight-text); }
 .home-data-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); }
 .home-data-confirm > * { margin: 0; }
 .home-data-confirm .home-data-actions { margin-top: var(--space-1); }
@@ -144,7 +150,7 @@
 .home-calendar { margin-bottom: var(--space-6); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 
 /* Workout panel: the selected day's exercises, and what can be done about it. */
-.workout-feature h3 { margin: var(--space-4) 0 0; font-size: 1.125rem; }
+.workout-feature h4 { margin: var(--space-4) 0 0; font-size: 1rem; font-weight: var(--weight-title); }
 .workout-preview { margin-top: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
 .workout-preview summary { min-height: 44px; padding-block: var(--space-3); color: var(--primary); font-size: var(--font-label); cursor: pointer; }
 .workout-preview-list { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
@@ -158,7 +164,7 @@
 .workout-feature-actions .start-workout-button { margin-top: 0; }
 .workout-feature-actions .button:not(.button-primary) { min-height: 48px; }
 .workout-feature-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin-top: var(--space-2); }
-.workout-feature-links .button-quiet { padding-inline: 0; color: var(--primary); font-size: var(--font-label); font-weight: 400; }
+.workout-feature-links .button-quiet { padding-inline: 0; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
 
 /* Food today (home-nutrition.js, 2026-12-03). Every row is always there (bars kept invisible with no target, and
    the row under the calories reserved for "left / over" or the card's note), so the card is the same height before
@@ -167,16 +173,16 @@
 .home-food { display: grid; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .home-food > * { margin: 0; }
 .home-food-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--text); text-decoration: none; }
-.home-food-head h2 { margin: 0; font-size: 1.125rem; }
+.home-food-head h2 { margin: 0; }
 .home-food-go { color: var(--primary); font-size: 1.5rem; line-height: 1; }
 .home-food-head:hover h2 { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
 .home-food-kcal { display: grid; gap: var(--space-1); }
 .home-food-kcal p { margin: 0; }
 .home-food-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.home-food-value { font-size: 2rem; font-weight: 650; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.home-food-value { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .home-food-of { color: var(--muted); font-size: var(--font-label); }
 .home-food-rest { min-height: 1.45em; font-size: var(--font-label); }
-.home-food-rest [data-food-rest] { color: var(--primary); font-weight: 600; }
+.home-food-rest [data-food-rest] { color: var(--primary); font-weight: var(--weight-text); }
 .home-food-rest [data-food-rest].is-over { color: var(--muted); }
 .home-food-rest [data-food-note] { color: var(--muted); }
 .home-food-bar { position: relative; height: 6px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-raised); }
@@ -188,12 +194,12 @@
 .home-food-macro { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
 .home-food-macro p { margin: 0; }
 /* One line: "Net carbs" (Keto, Lower carb) never wraps, so the card keeps its height. */
-.home-food-macro-name { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: .75rem; font-weight: 500; white-space: nowrap; }
+.home-food-macro-name { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: .75rem; font-weight: var(--weight-text); white-space: nowrap; }
 .home-food-macro-name::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--food-bar); }
 /* One line, at a fixed line height: a long line ("1,234.5 / 2,500 g") gets smaller text from home-nutrition.js, never
    a second line, so the card keeps one height (review 2026-12-03). */
-.home-food-macro-nums { overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-food-macro-nums small { color: var(--muted); font-size: .8em; font-weight: 400; line-height: 1; }
+.home-food-macro-nums { overflow: hidden; font-size: .9375rem; font-weight: var(--weight-text); line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-food-macro-nums small { color: var(--muted); font-size: .8em; font-weight: var(--weight-text); line-height: 1; }
 [data-food-macro="protein"] { --food-bar: var(--protein); }
 [data-food-macro="carbs"] { --food-bar: var(--carbs); }
 [data-food-macro="fat"] { --food-bar: var(--fat); }
@@ -207,12 +213,12 @@
 a.home-food-extra-main:hover .home-food-extra-name { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
 .home-food-extra .goal-ring { --ring-size: 44px; --ring-width: 5px; }
 .home-food-extra-words { display: grid; flex: 1 1 auto; min-width: 0; }
-.home-food-extra-name { display: flex; align-items: center; gap: var(--space-1); font-size: .75rem; font-weight: 500; line-height: 1.1rem; }
+.home-food-extra-name { display: flex; align-items: center; gap: var(--space-1); font-size: .75rem; font-weight: var(--weight-text); line-height: 1.1rem; }
 .home-food-extra-name .home-food-go { font-size: 1.125rem; }
-.home-food-extra-nums { overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-food-extra-nums small { color: var(--muted); font-size: .8em; font-weight: 400; }
+.home-food-extra-nums { overflow: hidden; font-size: .9375rem; font-weight: var(--weight-text); line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-food-extra-nums small { color: var(--muted); font-size: .8em; font-weight: var(--weight-text); }
 /* A refused or failed quick add, for a few seconds (M3): up to two lines in the same fixed row, so nothing moves. */
-.home-food-extra-nums.is-notice { color: var(--amber); font-size: .8125rem; font-weight: 600; line-height: 1rem; white-space: normal; }
+.home-food-extra-nums.is-notice { color: var(--amber); font-size: .8125rem; font-weight: var(--weight-text); line-height: 1rem; white-space: normal; }
 .home-food-extra-go { min-width: 108px; padding-inline: var(--space-3); white-space: nowrap; }
 /* Water's Undo (D100, 2026-12-05): always there beside the quick add, off when there is nothing to take back, so the
    row never changes width. */

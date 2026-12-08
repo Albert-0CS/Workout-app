@@ -12,7 +12,11 @@ Use `--bg`, `--surface`, `--surface-raised` and `--surface-tonal` for the four l
 
 ### Navigation and data color
 
-`app-navigation.js` adds **Home**, **Log**, **Program** and **Library** on every product page. On phones, `.app-tabs` is a floating translucent bar with an inset active tab. The opaque surface serves browsers where blur is unavailable and people who prefer reduced transparency. `--app-tabs-offset` also positions the workout footer above the tabs. On desktop, the same destinations sit in the header.
+`app-navigation.js` adds **Home**, **Nutrition**, **Progress** (`history.html`, the page titled Progress since 2026-12-08; "History" now means only one exercise's past sets), **Program** and **Library** on every product page, and a round teal **+** on the right (`.app-start`: `--primary` fill, `--on-primary` plus, named "Start a workout") that starts a workout through `start-flow.js` (since 2026-12-08; before, the tabs were Home, Log, Nutrition, Program and Library). On phones, `.app-tabs` is a floating opaque bar with an inset active tab: five tabs with 11 px labels and 22 px icons, then "+" at 52 px. Below 360 px the tabs show icons only and keep each label, hidden from sight, as the tab's name. `--app-tabs-offset` (78 px plus the safe area; the bar is 62 px) also positions the workout footer and the Nutrition add dock above the tabs. On desktop, the same destinations and "+" (44 px) sit in the header, without icons below 900 px; on a profile, which keeps its History link in the header, the brand shows only its mark from 701 to 999 px. The logger marks no tab; History marks Progress; a profile marks Library. In the logger with a workout open, "+" is named **Add exercise** and opens the Add exercise picker.
+
+### Type
+
+One family, Plus Jakarta Sans, from `assets/type/PlusJakartaSans.woff2` (preloaded on Home, Progress, Program, Library and the logger; the TTF stays in the offline set as the fallback for this release), until the owner picks a family from `planning/font-preview.html`. Weights (2026-12-08): `--weight-title` 700 for titles, headings and large display numbers, `--weight-text` 400 for everything else, `--weight-control` 600 only for buttons and tab labels. No other weight is used.
 
 Home stat glyphs and charts share `data-metric` colors. Weight lifted and volume are teal, workouts blue, sets violet, reps amber, and strength and personal bests coral. Keep the week streak glyph neutral. Use those colors for data ink and marks. Charts continue to use `WorkoutChart`.
 
@@ -65,9 +69,11 @@ Keep `.workout-feature-actions` ahead of `.workout-preview`. **View exercises** 
 | Draft | **Workout in progress**, the draft name and its original start date, exercise count and logged set count. Keep **Resume workout** as the primary action, including when another date is being previewed. |
 | Today's scheduled workout | **Today's workout** above the program day name, for example **Pull A**. Show the exercise preview and **Start workout**. |
 | Another date | Use the full date above the workout name or day status. Show the preview for that date and **Back to today** as a quiet control. Starting a scheduled workout belongs to today's panel. |
-| Rest day | Use `.workout-feature--rest`, a moon icon, **Rest day**, and the next scheduled workout when available. On today's rest day the primary action is **Start a custom workout**. |
+| Rest day | Use `.workout-feature--rest`, a moon icon, **Rest day**, and the next scheduled workout when available. On today's rest day the primary action is **Start a new workout** (Start a custom workout until 2026-12-08). |
 | Missed workout | Show the missed workout's date and name with **Start workout**, **Skip**, and the option to skip all missed workouts when several are pending. |
-| No program | Use **Your next workout** with **Set up a program** and **Just log a workout**. |
+| No program | **Ready to train?** with **Start a new workout** and **Set up a program**. |
+
+Since 2026-12-08 the card sits under Home's h1 **Today**, with **Workout** as its h2 at the top and the state's title as an h3 below it; the secondary text link for a program workout is **Start an empty workout**, the same words as the start sheet.
 
 ### Split picker
 
@@ -86,7 +92,7 @@ Selecting a muscle opens the inline picker inside that day. `.program-picker-fil
 - **Locked template.** Keep **Edit program** available after confirmation. Use **Changes apply from your next workout.** Saved workout history stays as recorded. A swap offers **Just this workout** or **My whole split**.
 - **Dumbbells.** Label the weight input **Weight per dumbbell**. Use **Enter the weight printed on one dumbbell.** as help text if needed.
 - **Stall.** Three consecutive flat sessions count as a stall, including a repeat called for by the rules. A flat session has no rep gained in any working set at the same weights and rep range. Show the back-off suggestion as a weight and ask before applying it, or let the user choose a swap. See the [stall decision](<../../Vision Board/4 Decisions/Decision - Stall Handling.md>).
-- **Rest days and free workouts.** On a scheduled rest day, **Start a custom workout** opens free logging. Saved workouts outside the program can inform exercise targets.
+- **Rest days and free workouts.** On a scheduled rest day, **Start a new workout** (Start a custom workout until 2026-12-08) opens free logging. Saved workouts outside the program can inform exercise targets.
 
 ### Coach preview
 

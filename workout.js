@@ -1413,6 +1413,7 @@
 
   // keepTyped: a set typed in the open exercise's row stays as it is (the draw was for something else).
   function render({ opening = false, entry = null, keepTyped = false } = {}) {
+    labelPlus();
     // A swap choice whose exercise can no longer be swapped (its planned sets are in, or it is gone) is dropped.
     if (swap?.toId && !swappable(findItem(swap.fromId))) swap = null;
     const kept = keepTyped && hasUnsavedSet() ? typedEntry() : null;
@@ -2197,6 +2198,7 @@
   function showSummary(workout, celebrate = false) {
     $('#discard-workout').hidden = true;
     $('#logger').hidden = true;
+    labelPlus();
     const summary = $('#workout-summary');
     summary.classList.toggle('celebrate', celebrate);
     summary.hidden = false;
@@ -2875,12 +2877,19 @@
   window.addEventListener('error', crashed);
   window.addEventListener('unhandledrejection', crashed);
 
-  // For the tab bar's "+" (the nav branch's start-flow.js): on this page with a workout open, "+" opens Add exercise
-  // instead of starting anything. Gives true when it did; false when there is no open workout here (the caller then
-  // goes on as on any other page).
+  // For the tab bar's "+" (app-navigation.js and start-flow.js): on this page with a workout open, "+" opens Add
+  // exercise instead of starting anything, and is named "Add exercise". addExercise gives true when it did; false when
+  // there is no open workout here (the caller then goes on as on any other page). An empty workout held in memory
+  // (draftUnsaved) counts as open: its first exercise saves it.
+  const canAddExercise = () => !!draft && !$('#logger').hidden && catalog.length > 0;
+  function labelPlus() {
+    const plus = document.querySelector('.app-start');
+    if (plus) plus.setAttribute('aria-label', canAddExercise() ? 'Add exercise' : 'Start a workout');
+  }
   window.workoutLogger = Object.freeze({
+    canAddExercise,
     addExercise() {
-      if (!draft || $('#logger').hidden || !catalog.length || saving) return false;
+      if (!canAddExercise() || saving) return false;
       if (sheet.open) sheet.close();
       if (!picker.open) openPicker();
       return true;

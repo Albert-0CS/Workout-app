@@ -1,4 +1,4 @@
-// The History page (history.html, added 2026-12-03): every saved workout, newest first, grouped by calendar month.
+// The Progress page (history.html, added 2026-12-03 as History, renamed 2026-12-08 for its tab): every saved workout, newest first, grouped by calendar month.
 // Each row opens the workout's summary, where it can be edited or deleted (workout.html?summary=<id>).
 // It only reads: saved workouts come through workoutStorage.readWorkouts and are never written here.
 (() => {
@@ -233,6 +233,18 @@
     $('[data-history-scope]').focus();
   });
 
+  // The empty page's start link goes the way the tab bar's "+" does (review 1, S4): resume, the sheet with a program
+  // workout due, or an empty workout. Without "+" (or JavaScript) the address opens the quick start, as before.
+  const startLink = () => {
+    const link = el('a', { class: 'history-link', href: 'workout.html?quick=1', 'aria-label': 'Start a workout' }, 'Start a workout →');
+    link.addEventListener('click', event => {
+      const plus = document.querySelector('.app-start');
+      if (!plus) return;
+      event.preventDefault();
+      plus.click();
+    });
+    return link;
+  };
   // What was read last time, to redraw only when it changed.
   let snapshot = null;
   function render() {
@@ -252,7 +264,7 @@
     const lead = $('[data-history-lead]');
     if (!workouts.length) {
       lead.replaceChildren('No workouts yet. Each workout you finish shows up here, newest first. ',
-        el('a', { class: 'history-link', href: 'workout.html?quick=1', 'aria-label': 'Start a workout' }, 'Start a workout →'));
+        startLink());
       $('[data-all-workouts]').hidden = true;
       $('[data-week]').hidden = true;
       $('[data-scope]').hidden = true;
@@ -270,14 +282,7 @@
   render();
   // anatomy-rotation.js, which runs next, turns a stage that has its views; with no workouts yet, it gets a bare figure.
   if (stage && turntable && !stage.querySelector('[data-rotation-frame]')) turntable.build(stage, []);
-  // History belongs with Home (it is reached from Home's Last workout card), so the tab bar marks Home, not the
-  // Library tab app-navigation.js marks for a page it doesn't list. That script runs after this one, before this event.
-  document.addEventListener('DOMContentLoaded', () => {
-    for (const tab of document.querySelectorAll('.app-tab')) {
-      if (tab.getAttribute('href') === 'index.html') tab.setAttribute('aria-current', 'location');
-      else tab.removeAttribute('aria-current');
-    }
-  });
+  // Since 2026-12-08 History is the Progress tab, so app-navigation.js marks it itself.
   // Back to this page, or a change in another tab: redraw only if what is saved changed, and keep the first row you
   // could see where it was, so the list doesn't move under you.
   function refresh() {
@@ -484,7 +489,7 @@
     const unit = model.unit;
     const inUnit = kg => D.round1(D.weightIn(kg, unit));
     if (!weight.total) {
-      note.textContent = 'Log your weight on Home or on the Nutrition tab\'s Progress view to see your trend here.';
+      note.textContent = 'Log your weight on Home or under Body on the Nutrition tab to see your trend here.';   // the Nutrition view called Body from the merge (2026-12-08)
       box.hidden = true; values.hidden = true; box.nhDraw = null; box.replaceChildren();
       return;
     }

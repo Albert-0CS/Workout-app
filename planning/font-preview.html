@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Font preview</title>
+<!-- A standalone page for choosing the app's font (2026-12-08). Not linked from the app and not in the offline list.
+     The fonts come from Google Fonts here only; the app bundles the chosen one. Weights follow the app's rule:
+     700 titles and headings, 400 everything else, 600 buttons and tab labels. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=Roboto:wght@400;600;700&display=swap">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #121314;
+    --surface: #18191b;
+    --surface-raised: #1f2022;
+    --surface-tonal: #15302c;
+    --border: #27292b;
+    --border-strong: #4c5054;
+    --text: #ececed;
+    --muted: #a4a7ac;
+    --primary: #2dd4bf;
+    --on-primary: #06201c;
+    --primary-border: #27867a;
+    --protein: #60a5fa;
+    --carbs: #fbbf24;
+    --fat: #a78bfa;
+    --water: #38bdf8;
+    --green: #34d399;
+  }
+  /* The app is dark only, so the preview is too, whatever the phone's setting. */
+  @media (prefers-color-scheme: light) { :root:not([data-theme="light"]) { color-scheme: dark; } }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, h4, p { margin: 0; }
+  .page { width: min(1120px, 100% - 32px); margin-inline: auto; padding-block: 24px 48px; }
+  .intro h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .intro p { max-width: 62ch; margin-top: 8px; color: var(--muted); }
+  /* The phone check for the app's own WOFF2 (review 2 S2): this face has no other source, and falls back to a
+     typewriter face if the browser rejects the file. The second address is for a published copy of this page with the
+     WOFF2 beside it (PlusJakartaSans.woff2); both are the same file. */
+  @font-face { font-family: 'App WOFF2 test'; src: url('../assets/type/PlusJakartaSans.woff2') format('woff2'), url('PlusJakartaSans.woff2') format('woff2'); font-weight: 200 800; }
+  .woff2-test { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); }
+  .woff2-test p + p { margin-top: 6px; }
+  .woff2-test .sample { font-family: 'App WOFF2 test', monospace; font-size: 18px; }
+  .woff2-test .sample b { font-weight: 700; }
+  .woff2-test .how { color: var(--muted); font-size: 13px; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding: 0; list-style: none; }
+  .jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 9999px; color: var(--text); text-decoration: none; }
+  .jump a:hover { border-color: var(--primary-border); color: var(--primary); }
+
+  .font { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--border); font-family: var(--f); scroll-margin-top: 16px; }
+  .font-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .font-head h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+  .font-tag { color: var(--primary); font-size: 13px; }
+  .font-line { max-width: 62ch; margin-top: 6px; color: var(--muted); }
+  .specimen { margin-top: 10px; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .specimen b { color: var(--text); font-weight: 700; }
+  .screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-top: 16px; }
+  .screen-label { margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+  .card { padding: 16px 20px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+  .card.lead { border-color: var(--primary-border); }
+  .card-title { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 8px; font-size: 20px; font-weight: 700; }
+  .card-title span { color: var(--primary); font-size: 24px; font-weight: 400; }
+  .status { color: var(--primary); font-size: 14px; }
+  .day-name { margin-top: 2px; font-size: 18px; font-weight: 700; }
+  .detail { margin-top: 6px; color: var(--muted); }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: 16px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font: inherit; font-size: 14px; font-weight: 600; }
+  .button.quiet { min-height: 40px; margin-top: 8px; padding: 0 12px; background: var(--surface-tonal); color: var(--text); }
+  .text-link { display: block; margin-top: 12px; color: var(--primary); font-size: 14px; }
+  .list { margin: 14px 0 0; padding: 0; list-style: none; }
+  .list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .list li span:last-child { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+
+  .exercise { font-size: 18px; font-weight: 700; }
+  .target { margin-top: 4px; color: var(--muted); font-size: 13px; }
+  table { width: 100%; margin-top: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { padding: 0 4px 6px; color: var(--muted); font-size: 12px; font-weight: 400; text-align: center; }
+  th:first-child, td:first-child { text-align: left; }
+  td { padding: 5px 4px; border-top: 1px solid var(--border); text-align: center; }
+  td.last { color: var(--muted); font-size: 13px; }
+  td .field { display: inline-grid; place-items: center; min-width: 52px; height: 36px; border-radius: 8px; background: var(--surface-raised); font-size: 16px; }
+  tr.done td .field { background: transparent; }
+  tr.done td { color: var(--text); }
+  .tick { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--surface-raised); color: var(--muted); font-weight: 600; }
+  tr.done .tick { background: var(--green); color: #06201c; }
+  .warm { color: var(--muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .kcal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .kcal strong { font-size: 32px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .kcal span { color: var(--muted); }
+  .left { margin-top: 2px; color: var(--primary); }
+  .bar { position: relative; height: 8px; margin-top: 8px; overflow: hidden; border-radius: 9999px; background: var(--surface-raised); }
+  .bar i { position: absolute; inset: 0 auto 0 0; width: var(--fill); border-radius: inherit; background: var(--c, var(--primary)); }
+  .macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+  .macro-name { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .macro-name::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .macro-nums { margin-top: 2px; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .macro-nums small { color: var(--muted); font-size: .8em; }
+  .macro .bar { height: 6px; }
+  .water { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .water p { font-size: 12px; }
+  .water strong { display: block; font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .water .button { margin-top: 0; min-height: 44px; }
+  .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; align-items: center; gap: 2px; margin-top: 16px; padding: 4px; border: 1px solid #ececed1a; border-radius: 20px; background: var(--surface-raised); }
+  .tabs span { display: grid; place-items: center; min-height: 44px; border-radius: 16px; overflow: hidden; color: var(--muted); font-size: 10px; font-weight: 600; white-space: nowrap; }
+  .tabs span.on { background: var(--surface-tonal); color: var(--primary); }
+  /* The app shows icons only below 360 px; this sketch has no icons, so it is left out there. */
+  @media (max-width: 359px) { .tabs { display: none; } }
+  .tabs b { display: grid; place-items: center; width: 44px; height: 44px; margin-left: 4px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: 26px; font-weight: 400; line-height: 1; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="intro">
+    <h1>Pick the app's font</h1>
+    <p>Each block below shows the same three screens in one font: Home's workout card, a set table from the logger, and a Nutrition day with numbers. Titles are bold, text is regular and buttons are semibold, as in the app. Open this on your phone and tell me which one you want.</p>
+    <ul class="jump" aria-label="Jump to a font">
+      <li><a href="#inter">Inter</a></li>
+      <li><a href="#jakarta">Plus Jakarta Sans</a></li>
+      <li><a href="#figtree">Figtree</a></li>
+      <li><a href="#roboto">Roboto</a></li>
+      <li><a href="#system">System font</a></li>
+    </ul>
+    <div class="woff2-test" role="group" aria-label="Phone check of the app's font file">
+      <p class="sample"><b>Start workout</b> · 1,605 kcal · 145 lb × 8</p>
+      <p class="how">Phone check: this line uses the app's own font file. If it looks like a typewriter (every letter the same width), tell me: your phone can't read that file.</p>
+    </div>
+  </header>
+
+  <template id="screens">
+    <div class="screens">
+      <section aria-label="Home's workout card">
+        <p class="screen-label">Home</p>
+        <div class="card lead">
+          <h3 class="card-title">Workout</h3>
+          <p class="status">Today's workout</p>
+          <h4 class="day-name">Push A</h4>
+          <p class="detail">5 exercises · about 55 minutes</p>
+          <span class="button">Start workout <span aria-hidden="true">→</span></span>
+          <span class="text-link">Start an empty workout</span>
+          <ul class="list">
+            <li><span>Barbell Bench Press</span><span>3 × 8 @ 145 lb</span></li>
+            <li><span>Overhead Press</span><span>3 × 10 @ 85 lb</span></li>
+            <li><span>Lateral Raise</span><span>3 × 12–15</span></li>
+          </ul>
+        </div>
+      </section>
+      <section aria-label="A set table in the logger">
+        <p class="screen-label">Logger</p>
+        <div class="card">
+          <h3 class="exercise">Barbell Bench Press</h3>
+          <p class="target">Target: 3 sets · 145 lb × 8</p>
+          <table>
+            <thead><tr><th scope="col">Set</th><th scope="col">Last time</th><th scope="col">lb</th><th scope="col">Reps</th><th scope="col"><span class="sr">Done</span></th></tr></thead>
+            <tbody>
+              <tr class="done"><td class="warm">W</td><td class="last">45 × 10</td><td><span class="field">45</span></td><td><span class="field">10</span></td><td><span class="tick">✓</span></td></tr>
+              <tr class="done"><td>1</td><td class="last">140 × 8</td><td><span class="field">145</span></td><td><span class="field">8</span></td><td><span class="tick">✓</span></td></tr>
+              <tr><td>2</td><td class="last">140 × 8</td><td><span class="field">145</span></td><td><span class="field">8</span></td><td><span class="tick">✓</span></td></tr>
+              <tr><td>3</td><td class="last">140 × 7</td><td><span class="field">145</span></td><td><span class="field">8</span></td><td><span class="tick">✓</span></td></tr>
+            </tbody>
+          </table>
+          <span class="button quiet">+ Add set</span>
+        </div>
+      </section>
+      <section aria-label="A Nutrition day">
+        <p class="screen-label">Nutrition</p>
+        <div class="card">
+          <h3 class="card-title">Nutrition <span aria-hidden="true">›</span></h3>
+          <p class="kcal"><strong>1,605</strong><span>of 2,370 kcal</span></p>
+          <p class="left">765 left</p>
+          <div class="bar" style="--fill: 68%"><i></i></div>
+          <div class="macros">
+            <div class="macro" style="--c: var(--protein)"><p class="macro-name">Protein</p><p class="macro-nums">112 <small>/ 170 g</small></p><div class="bar" style="--fill: 66%"><i></i></div></div>
+            <div class="macro" style="--c: var(--carbs)"><p class="macro-name">Carbs</p><p class="macro-nums">180 <small>/ 274 g</small></p><div class="bar" style="--fill: 66%"><i></i></div></div>
+            <div class="macro" style="--c: var(--fat)"><p class="macro-name">Fat</p><p class="macro-nums">48.5 <small>/ 66 g</small></p><div class="bar" style="--fill: 73%"><i></i></div></div>
+          </div>
+          <div class="water"><p>Water<strong>1,250 / 2,500 ml</strong></p><span class="button quiet">+500 ml</span></div>
+          <div class="tabs" aria-hidden="true"><span>Home</span><span class="on">Nutrition</span><span>Progress</span><span>Program</span><span>Library</span><b>+</b></div>
+        </div>
+      </section>
+    </div>
+  </template>
+
+  <section class="font" id="inter" style="--f: 'Inter', sans-serif" aria-labelledby="inter-title">
+    <div class="font-head"><h2 id="inter-title">Inter</h2><span class="font-tag">Recommended</span></div>
+    <p class="font-line">Neutral and very easy to read, the closest free match to the iPhone's own look, with clear numbers.</p>
+    <p class="specimen"><b>Aa Bb Gg Rr</b> 0123456789 · 1,605 kcal · 145 lb × 8</p>
+  </section>
+  <section class="font" id="jakarta" style="--f: 'Plus Jakarta Sans', sans-serif" aria-labelledby="jakarta-title">
+    <div class="font-head"><h2 id="jakarta-title">Plus Jakarta Sans</h2><span class="font-tag">What the app uses now</span></div>
+    <p class="font-line">Friendly and slightly wide, with rounder letters; it gives the app a softer, more branded feel.</p>
+    <p class="specimen"><b>Aa Bb Gg Rr</b> 0123456789 · 1,605 kcal · 145 lb × 8</p>
+  </section>
+  <section class="font" id="figtree" style="--f: 'Figtree', sans-serif" aria-labelledby="figtree-title">
+    <div class="font-head"><h2 id="figtree-title">Figtree</h2></div>
+    <p class="font-line">Round and clean, the closest free stand-in for Proxima Nova, the look of MyFitnessPal.</p>
+    <p class="specimen"><b>Aa Bb Gg Rr</b> 0123456789 · 1,605 kcal · 145 lb × 8</p>
+  </section>
+  <section class="font" id="roboto" style="--f: 'Roboto', sans-serif" aria-labelledby="roboto-title">
+    <div class="font-head"><h2 id="roboto-title">Roboto</h2></div>
+    <p class="font-line">Android's own font: neutral, compact and a little mechanical.</p>
+    <p class="specimen"><b>Aa Bb Gg Rr</b> 0123456789 · 1,605 kcal · 145 lb × 8</p>
+  </section>
+  <section class="font" id="system" style="--f: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" aria-labelledby="system-title">
+    <div class="font-head"><h2 id="system-title">System font</h2><span class="font-tag">SF Pro on iPhone</span></div>
+    <p class="font-line">Your phone's own font: exactly iOS on your iPhone and nothing to download, but it looks different on other devices (Segoe UI on Windows).</p>
+    <p class="specimen"><b>Aa Bb Gg Rr</b> 0123456789 · 1,605 kcal · 145 lb × 8</p>
+  </section>
+</main>
+<script>
+  // The same three screens in every block, from the one template.
+  const screens = document.getElementById('screens');
+  for (const block of document.querySelectorAll('.font')) block.append(screens.content.cloneNode(true));
+</script>
+</body>
+</html>

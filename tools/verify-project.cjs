@@ -128,7 +128,7 @@ for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyP
   if (result.added.length) console.log(`New exercise IDs, add to the lock (node tools/exercise-lock.cjs --update): ${result.added.join(', ')}`);
   assert.ok(result.ok, lock.explain(result));
 }
-for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
+for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs', 'test-start-flow.cjs', 'make-woff2.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
@@ -143,4 +143,16 @@ require('./test-nutrition-history.cjs'); // the Nutrition view of History (nutri
 require('./test-photos.cjs'); // progress photos (nutrition-data.js), the ZIP file (nutrition-zip.js), the schema and the backup reminder's food-part mark (2026-12-05); prints its own PASS line, and sets a failing exit code itself
 require('./test-food-search.cjs'); // the Open Food Facts search (nutrition-online.js) and fibre and net carbs (2e); prints its own PASS line, and sets a failing exit code itself
 require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barcode through the backup and main's frozen code, and the reader's own offline cache (2f); prints its own PASS line, and sets a failing exit code itself
+require('./test-start-flow.cjs'); // the one way to start a workout (start-flow.js) and the tab list (app-navigation.js), 2026-12-08; prints its own PASS line
+// The app's font (2026-12-08): the WOFF2 the pages load holds the TTF master's tables byte for byte. After changing the
+// TTF, run node tools/make-woff2.cjs.
+{
+  const { readSfnt, readWoff2 } = require('./make-woff2.cjs');
+  const ttf = readSfnt(fs.readFileSync(path.join(root, 'assets/type/PlusJakartaSans.ttf'))).tables;
+  const woff2File = fs.readFileSync(path.join(root, 'assets/type/PlusJakartaSans.woff2'));
+  assert.equal(woff2File.length % 4, 0, 'the WOFF2 ends on a 4-byte boundary, or browsers reject it (node tools/make-woff2.cjs)');
+  const woff2 = readWoff2(woff2File);
+  assert.deepEqual(woff2.map(table => table.tag).sort(), ttf.map(table => table.tag).sort(), 'the WOFF2 has the TTF\'s tables (node tools/make-woff2.cjs)');
+  for (const table of ttf) assert.ok(woff2.find(other => other.tag === table.tag).data.equals(table.data), `WOFF2 table ${table.tag} matches the TTF (node tools/make-woff2.cjs)`);
+}
 console.log(`PASS: homepage, ${profiles.length} unique linked profiles, ${refs} local references, source JavaScript syntax, profile/card tags, skip navigation, brand links, rotation markup/script order and JSON inputs.`);
