@@ -950,9 +950,21 @@
     search.addEventListener('input', fill);
     const way = (glyph, label, run) => h('button', { class: 'button way', type: 'button', 'data-way': label, onclick: run }, icon(glyph), h('span', { text: label }));
     show(top('Add food'), slotChoice(() => addSlot, slot => { addSlot = slot; }), search,
-      h('div', { class: 'ways' }, way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
+      h('div', { class: 'ways' }, way('barcode', 'Scan', openScan), way('lightning', 'Quick add', showQuick), way('stack', 'Meals', () => showMeals('log')), way('plus', 'New food', () => showFoodForm(null, showMain, ''))),
       title, list);
     fill();
+  }
+
+  // Scan (2f): the scanner is nutrition-scan.js. A code found in My foods opens its amount step; any other opens the new
+  // food form with the code attached (and the online lookup's numbers when it found the food). settle: the scanner hands
+  // over (or goes back to the camera), so the typed number no longer holds the sheet open (review 1, S2).
+  // At the merge with the food search (2e), add here: lookup (its lookupBarcode, answering the scanner's four outcomes),
+  // beforeLookup (its privacy notice, D20, shown at this tap; false means no online lookup for this scan) and found
+  // (its check screen, given the food and the scanned 13-digit code). See planning/PROGRESSION_HANDOFF.md.
+  function openScan() {
+    if (!window.foodScan) { toast('The scanner could not be loaded. Reload the page to try again.'); return; }
+    window.foodScan.open({ foods: () => state.foods, showAmount, newFood: from => showFoodForm(null, showMain, '', from), back: showMain,
+      settle: () => { dirty = false; } });
   }
 
   // Servings with − and +, or grams (ml for a drink) typed. per(servingIndex) gives the numbers to count.
@@ -1123,13 +1135,20 @@
 
   // ---------- new food and editing a food ----------
   // back: the view to return to. A food made from the add sheet goes straight to its amount step.
-  function showFoodForm(food, back, name = '') {
+  // from (2f, a scan): { barcode, found, note }: the 13-digit code to keep on the new food, the online lookup's food to
+  // start from (saved with source 'off'), and a line on what the lookup found.
+  function showFoodForm(food, back, name = '', from = null) {
     const editing = Boolean(food);
+    const B = window.nutritionBarcode;
+    const found = !editing && from?.found ? from.found : null;
     const draft = editing
       ? { name: food.name, brand: food.brand ?? '', base: food.base, kcal: String(food.nutrients.kcal), protein: String(food.nutrients.protein), carbs: String(food.nutrients.carbs), fat: String(food.nutrients.fat),
         servings: food.servings.map(serving => ({ label: serving.label, size: serving.size === null ? '' : String(serving.size) })) }
-      : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', servings: [{ label: '', size: '' }] };
+      : found && B ? B.formDraft(found)
+        : { name, brand: '', base: 'g', kcal: '', protein: '', carbs: '', fat: '', servings: [{ label: '', size: '' }] };
     if (!draft.servings.length) draft.servings.push({ label: '', size: '' });
+    // A food's barcode is kept as it is when you edit it, unless you remove it; a new one takes only a checked code.
+    let barcode = editing ? food.barcode ?? null : (B?.isGtin(from?.barcode) ? from.barcode : null);
     let errors = {};
     // Made when the form opens, so a repeated save writes the same food.
     const id = editing ? food.id : newId();
@@ -1174,8 +1193,8 @@
         if (!read.ok) { errors = read.errors; draw(); return; }
         const now = nowIso();
         const saved = editing
-          ? { ...food, ...read.food, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
-          : { id, v: 1, ...read.food, lastAmount: null, barcode: null, source: 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
+          ? { ...food, ...read.food, barcode, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
+          : { id, v: 1, ...read.food, lastAmount: null, barcode, source: found ? 'off' : 'own', createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
         try {
           await S.putFood(saved);
           state.foods = await S.allFoods();
@@ -1203,7 +1222,14 @@
         showMyFoods();
         if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreFood(record); state.foods = await S.allFoods(); if (sheet.open && body.querySelector('[data-my-foods]')) showMyFoods(); });
       };
+      // 2f: the code this food is found by, the lookup's line, and the credit the Open Food Facts licence asks for.
+      const barcodePart = barcode ? h('div', { class: 'barcode-line', 'data-barcode': barcode },
+        h('p', { class: 'note', text: `Barcode ${B ? B.show(barcode) : barcode}` }),
+        editing ? h('button', { class: 'button button-link', type: 'button', text: 'Remove barcode', 'data-remove-barcode': true, onclick: () => { barcode = null; dirty = true; draw(); } }) : null) : null;
       show(top(editing ? 'Edit food' : 'New food', back),
+        !editing && from?.note ? h('p', { class: 'note', 'data-barcode-note': true, text: from.note }) : null,
+        barcodePart,
+        found ? h('p', { class: 'note', text: 'Food data from Open Food Facts (openfoodfacts.org), available under the Open Database License.' }) : null,
         field('Name', text('name', { placeholder: 'Cottage cheese', required: true }), errors.name),
         field('Brand (optional)', text('brand'), errors.brand),
         baseSwitch,

@@ -1,0 +1,23 @@
+/* The barcode scanner on the Nutrition tab's add sheet (step 2f, nutrition-scan.js), and a food's barcode line in the
+   food form. Its own file, so the food search (2e) and this step do not edit the same lines of nutrition.css. */
+.nutrition-page {
+  /* Phosphor barcode (MIT, assets/phosphor/LICENSE.txt), used on this page only. */
+  --icon-barcode: url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M232%2C48V88a8%2C8%2C0%2C0%2C1-16%2C0V56H184a8%2C8%2C0%2C0%2C1%2C0-16h40A8%2C8%2C0%2C0%2C1%2C232%2C48ZM72%2C200H40V168a8%2C8%2C0%2C0%2C0-16%2C0v40a8%2C8%2C0%2C0%2C0%2C8%2C8H72a8%2C8%2C0%2C0%2C0%2C0-16Zm152-40a8%2C8%2C0%2C0%2C0-8%2C8v32H184a8%2C8%2C0%2C0%2C0%2C0%2C16h40a8%2C8%2C0%2C0%2C0%2C8-8V168A8%2C8%2C0%2C0%2C0%2C224%2C160ZM32%2C96a8%2C8%2C0%2C0%2C0%2C8-8V56H72a8%2C8%2C0%2C0%2C0%2C0-16H32a8%2C8%2C0%2C0%2C0-8%2C8V88A8%2C8%2C0%2C0%2C0%2C32%2C96ZM80%2C80a8%2C8%2C0%2C0%2C0-8%2C8v80a8%2C8%2C0%2C0%2C0%2C16%2C0V88A8%2C8%2C0%2C0%2C0%2C80%2C80Zm104%2C88V88a8%2C8%2C0%2C0%2C0-16%2C0v80a8%2C8%2C0%2C0%2C0%2C16%2C0ZM144%2C80a8%2C8%2C0%2C0%2C0-8%2C8v80a8%2C8%2C0%2C0%2C0%2C16%2C0V88A8%2C8%2C0%2C0%2C0%2C144%2C80Zm-32%2C0a8%2C8%2C0%2C0%2C0-8%2C8v80a8%2C8%2C0%2C0%2C0%2C16%2C0V88A8%2C8%2C0%2C0%2C0%2C112%2C80Z%22%2F%3E%3C%2Fsvg%3E');
+}
+.nutrition-page [data-icon="barcode"] { --icon: var(--icon-barcode); }
+
+/* Four ways in on the add sheet once Scan is there: Scan, Quick add, Meals, New food. */
+.ways:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* The camera, cropped to a 4:3 box, with the frame guide over the band the reader reads (the middle 40 % of the height;
+   the reader takes a little more than the guide shows). */
+.scan-box { position: relative; overflow: hidden; width: 100%; aspect-ratio: 4 / 3; max-height: 50vh; max-height: 50dvh; border-radius: var(--radius-md); background: #000; }
+.scan-video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scan-guide { position: absolute; inset: 30% 8%; border: 2px solid #fff; border-radius: var(--radius-md); box-shadow: 0 0 0 9999px #0007; pointer-events: none; }
+.scan-status { color: var(--text); }
+.scan-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.scan-actions .button { min-width: 0; }
+
+/* A food's barcode in the food form: the 13 digits, and Remove barcode when editing. */
+.barcode-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
+.barcode-line .note { font-variant-numeric: tabular-nums; }

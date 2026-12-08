@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '1862ce418b';
+const shellVersion = 'bbcd4d3cb9';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -14,6 +14,13 @@ const imageCache = `${cachePrefix}images-v2`;
 // Every library thumbnail (about 6 MB in all), listed in thumbs/offline-images.json and saved
 // in the background after install, so the whole library shows its pictures offline.
 const thumbCache = `${cachePrefix}thumbs-v1`;
+// The barcode reader (ZXing 0.23.0, about 362 KB, D21, D140): not in the shell, so an app update never downloads it again
+// and can't fail on it. It has a cache of its own, named by its version (nutrition-barcode.js names the same file and
+// cache), filled in the background after install, on opening Nutrition with a signal and on first use, and read from
+// there first: the file never changes,
+// since a new version is a new file name.
+const barcodeCache = `${cachePrefix}barcode-zxing-0.23.0`;
+const barcodeFiles = ['vendor/zxing-0.23.0.min.js'];
 // Exercise pages and their full-size pictures (about 100 KB each) kept from recent visits.
 const profileLimit = 60;
 const imageLimit = 60;
@@ -45,6 +52,7 @@ const shellFiles = [
   'deadlift-rotation-rear.webp', 'deadlift-rotation-rear-quarter.webp', 'deadlift-rotation-side.webp',
   'deadlift-rotation-front-quarter.webp', 'anatomy-model-front.webp',
   'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js', 'home-nutrition.js', 'nutrition-progress.js', 'nutrition-history.js',
+  'nutrition-barcode.js', 'nutrition-scan.js', 'nutrition-scan.css',
   'calendar-strip.js',
   'assets/type/PlusJakartaSans.ttf', 'manifest.webmanifest',
   'assets/app-icon-192.png', 'assets/app-icon-512.png',
@@ -78,16 +86,38 @@ async function saveThumbnails() {
   }
 }
 
+// Best effort, like the thumbnails: the barcode reader, once, so a first scan works offline. Already saved: nothing.
+async function saveBarcodeReader() {
+  try {
+    const cache = await caches.open(barcodeCache);
+    for (const file of barcodeFiles) {
+      const url = new URL(file, scope);
+      if (await cache.match(url)) continue;
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 30000);
+      try {
+        const response = await fetch(url, { signal: stop.signal });
+        if (response.status === 200 && !response.redirected) await cache.put(url, response);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+  } catch {
+    // Offline: it is saved on first use instead.
+  }
+}
+
 self.addEventListener('install', event => {
   // Take over as soon as the new set is saved, instead of waiting for every app window to close.
   self.skipWaiting();
   event.waitUntil(caches.open(shellCache).then(cache => cache.addAll(shellFiles.map(file => (
     new Request(new URL(file, scope), { cache: 'reload' })
-  )))).then(saveThumbnails));
+  )))).then(() => Promise.all([saveThumbnails(), saveBarcodeReader()])));
 });
 
 self.addEventListener('activate', event => {
-  const current = new Set([shellCache, profileCache, imageCache, thumbCache]);
+  // The barcode reader's cache stays across app versions; an older reader's cache (another name) is deleted.
+  const current = new Set([shellCache, profileCache, imageCache, thumbCache, barcodeCache]);
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names.filter(name => name.startsWith(cachePrefix) && !current.has(name)).map(name => caches.delete(name)));
@@ -124,6 +154,21 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname) || request.headers.has('range')) return;
 
   const path = url.pathname.slice(scope.pathname.length) || 'index.html';
+  // The barcode reader: its saved copy, else the network (and saved then). It is only ever asked for when you scan.
+  if (barcodeFiles.includes(path)) {
+    const key = new URL(path, scope);
+    event.respondWith((async () => {
+      const saved = await readCached(barcodeCache, key);
+      if (saved) return saved;
+      const response = await fetch(request).catch(() => undefined);
+      if (response?.status === 200 && !response.redirected) event.waitUntil(remember(barcodeCache, key, response.clone()).catch(() => {}));
+      return response ?? Response.error();
+    })());
+    return;
+  }
+  // Opening Nutrition saves the reader too, once, quietly, if install could not (review 2, S4): one cache lookup when
+  // it is already there.
+  if (request.mode === 'navigate' && path === 'nutrition.html') event.waitUntil(saveBarcodeReader());
   let name;
   let limit;
   if (shellPaths.has(path)) name = shellCache;
