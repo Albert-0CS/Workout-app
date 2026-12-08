@@ -19,8 +19,11 @@
   <!-- 2f: the barcode rules (pure), first: the food search reads codes with them too (D171). The scanner is after
        nutrition.js; the barcode reader itself (vendor/) loads only when you scan. -->
   <script src="nutrition-barcode.js" defer></script>
-  <!-- 2e: the Open Food Facts search and the barcode lookup the scanner shares. Reached only when you tap Search or Scan. -->
+  <!-- 2e: the Open Food Facts search and the barcode lookup the scanner shares. Brand results are asked for after you
+       pause typing, once you agreed to the privacy notice (D182). -->
   <script src="nutrition-online.js" defer></script>
+  <!-- The local search: your foods and USDA's generic foods (D181 to D186). Its data file loads when the add sheet opens. -->
+  <script src="nutrition-local.js" defer></script>
   <script src="nutrition.js" defer></script>
   <script src="nutrition-scan.js" defer></script>
   <!-- 2d: the Progress view (weight trend, goal, body fat, measurements) and its line chart. -->
@@ -55,7 +58,7 @@
 
     <div class="view-switch" role="group" aria-label="View" data-views hidden>
       <button class="button" type="button" data-view="day" aria-pressed="true">Day</button>
-      <button class="button" type="button" data-view="progress" aria-pressed="false">Progress</button>
+      <button class="button" type="button" data-view="progress" aria-pressed="false">Body</button>
     </div>
 
     <p class="food-message" data-message role="status" hidden></p>

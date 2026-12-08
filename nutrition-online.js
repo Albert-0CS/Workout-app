@@ -30,8 +30,15 @@
     mismatchShare: 0.2,
     mismatchKcal: 30,
     // Fields asked for (D19): only what the mapper reads. countries_tags is for the fibre guess (D127).
+    // product_quantity (D180): the pack's weight in g or ml, offered as "1 pack" beside the label's serving.
     fields: ['code', 'product_name', 'product_name_en', 'brands', 'nutriments', 'nutrition', 'serving_size', 'serving_quantity',
-      'nutrition_data_per', 'quantity', 'product_quantity_unit', 'countries_tags'],
+      'nutrition_data_per', 'quantity', 'product_quantity', 'product_quantity_unit', 'countries_tags'],
+    // A pack with no serving on the label is one serving, and the default, when it looks single: up to 200 g and 600 kcal
+    // (a 150 g pot, not a 250 g block of butter) or up to 500 ml (a 330 ml can, a 500 ml bottle). Packs under 5 g or ml
+    // are not read (review 2, S6 and O9).
+    singlePack: { grams: 200, kcal: 600, ml: 500, least: 5 },
+    // The searches sent in the last minute are kept for the tab (sessionStorage), so a reload never resets the count.
+    limiterKey: 'workout-optimizer:off-limiter',
     // Where a label's "carbohydrate" already leaves fibre out (EU Regulation 1169/2011, Annex I: carbohydrate is what is
     // metabolised; fibre is its own line, at 2 kcal a gram in Annex XIV; the UK kept the same rule, and the EEA follows it;
     // Australia and New Zealand: FSANZ Standard 1.2.8 with Schedule 11 takes dietary fibre off, D138), and where the carbs
@@ -63,24 +70,41 @@
   // through in the last 60 seconds. pause() holds a kind back until a time (after a 429). now: milliseconds.
   // A clock set back (the phone's time changed) never locks it: times after now are dropped, and a pause longer than
   // the longest a 429 can give ends (review 2026-12-08).
-  function makeLimiter({ reads = settings.reads, searches = settings.searches, windowMs = settings.windowMs } = {}) {
+  // store (optional): { load(), save(state) }, so the count outlives a reload (review 2, M1); a store that fails is
+  // ignored (the page's own count still holds).
+  function makeLimiter({ reads = settings.reads, searches = settings.searches, windowMs = settings.windowMs, store = null } = {}) {
     const most = { read: reads, search: searches };
     const sent = { read: [], search: [] };
     const pausedUntil = { read: 0, search: 0 };
+    try {
+      const saved = store?.load();
+      for (const kind of ['read', 'search']) {
+        if (Array.isArray(saved?.sent?.[kind])) sent[kind] = saved.sent[kind].filter(at => typeof at === 'number' && Number.isFinite(at)).slice(-most[kind]);
+        if (typeof saved?.pausedUntil?.[kind] === 'number' && Number.isFinite(saved.pausedUntil[kind])) pausedUntil[kind] = saved.pausedUntil[kind];
+      }
+    } catch { /* nothing saved */ }
+    const keep = () => { try { store?.save({ sent, pausedUntil }); } catch { /* the page's count still holds */ } };
     return {
       take(kind, now) {
-        if (!(kind in most)) throw new Error(`Unknown kind ${kind}`);
+        if (!Object.hasOwn(most, kind)) throw new Error(`Unknown kind ${kind}`);
         if (pausedUntil[kind] - now > settings.pausedMostMs) pausedUntil[kind] = 0;
         if (now < pausedUntil[kind]) return { ok: false, waitMs: pausedUntil[kind] - now };
         sent[kind] = sent[kind].filter(at => at > now - windowMs && at <= now);
         if (sent[kind].length >= most[kind]) return { ok: false, waitMs: sent[kind][0] + windowMs - now };
         sent[kind].push(now);
+        keep();
         return { ok: true };
       },
-      pause(kind, until) { pausedUntil[kind] = Math.max(pausedUntil[kind], until); },
+      pause(kind, until) { pausedUntil[kind] = Math.max(pausedUntil[kind], until); keep(); },
       count: (kind, now) => sent[kind].filter(at => at > now - windowMs && at <= now).length,
     };
   }
+  // The page's store: sessionStorage, one key (never in a backup; nothing else on the Nutrition tab uses it).
+  const sessionStore = () => {
+    const storage = root.sessionStorage;
+    if (!storage) return null;
+    return { load: () => JSON.parse(storage.getItem(settings.limiterKey) || 'null'), save: state => storage.setItem(settings.limiterKey, JSON.stringify(state)) };
+  };
 
   // ---------- addresses (D19) ----------
   const fieldList = () => settings.fields.join(',');
@@ -206,6 +230,22 @@
     return !(gap > settings.mismatchKcal && gap > settings.mismatchShare * kcal);
   }
 
+  // The pack in g or ml (review 2, S6), or null. Open Food Facts gives product_quantity in g or ml already ("18 oz (510 g)"
+  // reads 510.29 g); a number that is plainly in the unit named (1 with "l", 33 with "cl") is converted. A unit that is
+  // not the food's, a pack over the largest serving or under 5 is not read.
+  const packUnits = { g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], cl: ['ml', 10], dl: ['ml', 100], l: ['ml', 1000] };
+  function packSize(quantity, unitText, base) {
+    let value = amount(quantity);
+    const unit = tidy(unitText).toLowerCase();
+    if (value === null || value <= 0) return null;
+    if (unit) {
+      const known = packUnits[unit];
+      if (!known || known[0] !== base) return null;
+      if (known[1] > 1 && value * known[1] <= settings.servingMost && value < (known[1] >= 1000 ? 20 : 200)) value *= known[1];
+    }
+    return value >= settings.singlePack.least && value <= settings.servingMost ? value : null;
+  }
+
   // One product as the app reads it, or null when it has neither a name nor a single number.
   // Gives { code, barcode, name, brand, base, per: '100' | 'serving', nutrients: { kcal, protein, carbs, fat, fibre } (each a
   // rounded number or null: not given), missing: ['fat', ...] (of kcal, protein, carbs, fat), servings: [{ label, size }],
@@ -259,6 +299,17 @@
     if (per !== 'serving' && sized) labelText = labelText.replace(/\s*\(\s*[\d.,]+\s*(g|gr|ml)\.?\s*\)\s*$/i, '').trim();
     labelText = cut(labelText, settings.nameLength) || '1 serving';
     const servings = per === 'serving' ? [{ label: labelText, size: null }] : sized ? [{ label: labelText, size: round1(servingSize) }] : [];
+    // The pack (D180): after the label's serving as "1 pack" when it is bigger; with no serving on the label, a pack that
+    // looks single (settings.singlePack) is the serving and the default. Only in the food's own unit (a pack in g on a
+    // drink is not read).
+    const pack = packSize(product.product_quantity, product.product_quantity_unit, base);
+    if (per !== 'serving' && pack !== null) {
+      const size = round1(pack);
+      const kcal = values.kcal === null ? null : values.kcal * size / 100;
+      const single = base === 'ml' ? size <= settings.singlePack.ml : size <= settings.singlePack.grams && (kcal === null || kcal <= settings.singlePack.kcal);
+      if (servings.length && size > servings[0].size + 1) servings.push({ label: '1 pack', size });
+      else if (!servings.length && single) servings.push({ label: '1 pack', size });
+    }
     const code = tidy(String(product.code ?? ''));
     return {
       code, barcode: barcodeKey(code), name: cut(name, settings.nameLength), brand: cut(brand, settings.nameLength) || null,
@@ -334,7 +385,8 @@
 
   // ---------- messages (D123) ----------
   const messages = {
-    offline: 'No signal. Showing your own foods only.',
+    // Since D182 your foods and USDA's generic foods show offline; only brands need a signal.
+    offline: 'No signal. Brands need a signal; foods saved on this phone still show.',
     // On the results screen, where your own foods are one step back (review 2026-12-08).
     offlineResults: 'No signal. Try again when you have it, or go back to your own foods.',
     timeout: 'No answer from Open Food Facts. Try again, or add the food yourself.',
@@ -363,17 +415,23 @@
     const fail = (error, extra = {}) => ({ ok: false, error, message: messages[error], ...extra });
 
     // waitMs: this request's own limit, when less than timeoutMs (the second try of a lookup).
-    async function get(url, kind, allow404, waitMs = timeoutMs) {
+    // cancel (D182): an AbortSignal from the caller. A search cancelled before it is sent costs nothing; once sent it
+    // still counts in the limit, and its answer is dropped ({ ok: false, error: 'aborted' }, no message).
+    async function get(url, kind, allow404, waitMs = timeoutMs, cancel = null) {
+      if (cancel?.aborted) return fail('aborted', { message: null });
       if (!onLine()) return fail('offline');
       const taken = limiter.take(kind, now());
       if (!taken.ok) return fail('limit', { waitMs: taken.waitMs, message: limitText(kind, taken.waitMs) });
       const stop = typeof AbortController === 'function' ? new AbortController() : null;
       let timedOut = false;
       let timer;
+      let dropped;
       const late = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; stop?.abort(); resolve('late'); }, waitMs); });
+      const gone = new Promise(resolve => { dropped = () => { stop?.abort(); resolve('aborted'); }; cancel?.addEventListener?.('abort', dropped, { once: true }); });
       try {
         // No cookies, no page address (D19); no extra headers, so no preflight (D124).
-        const response = await Promise.race([fetch(url, { method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: stop?.signal }), late]);
+        const response = await Promise.race([fetch(url, { method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: stop?.signal }), late, gone]);
+        if (response === 'aborted' || cancel?.aborted) return fail('aborted', { message: null });
         if (response === 'late') return fail('timeout');
         if (response.status === 429) {
           // Retry-After is read when the service lets a page see it, and held to 5 minutes at most.
@@ -384,23 +442,27 @@
         }
         if (response.status >= 500) return fail('busy');
         if (!response.ok && !(allow404 && response.status === 404)) return fail('unreachable');
-        const body = await Promise.race([response.json().catch(() => 'bad'), late]);
+        const body = await Promise.race([response.json().catch(() => 'bad'), late, gone]);
+        if (body === 'aborted' || cancel?.aborted) return fail('aborted', { message: null });
         if (body === 'late') return fail('timeout');
         if (body === 'bad') return fail('bad');
         return { ok: true, body };
       } catch {
         // A rejected fetch: no network, or a 503 sent without its CORS header (D19), which the page can't tell apart.
+        if (cancel?.aborted) return fail('aborted', { message: null });
         if (timedOut) return fail('timeout');
         return fail(onLine() ? 'unreachable' : 'offline');
       } finally {
         clearTimeout(timer);
+        cancel?.removeEventListener?.('abort', dropped);
       }
     }
 
     return {
       limiter,
-      // Search by words (sent only when you tap Search). Gives { ok, count, products } or a failure; never throws.
-      async search(words) {
+      // Search by words (after a pause in typing, D182). Gives { ok, count, products } or a failure; never throws.
+      // signal: cancels it (a newer search replaced it).
+      async search(words, { signal = null } = {}) {
         let url;
         try {
           if (!searchWords(words)) return { ok: true, count: 0, products: [] };
@@ -408,7 +470,7 @@
         } catch {
           return fail('bad');
         }
-        const got = await get(url, 'search', false);
+        const got = await get(url, 'search', false, timeoutMs, signal);
         if (!got.ok) return got;
         const read = readSearch(got.body);
         return read ? { ok: true, ...read } : fail('bad');
@@ -450,13 +512,14 @@
 
   // The page's one client, made on first use, so every search and lookup shares one limiter.
   let shared = null;
-  const client = () => (shared ??= makeClient());
+  // Its limiter keeps its count in the tab's sessionStorage, so a reload never resets it (review 2, M1).
+  const client = () => (shared ??= makeClient({ limiter: makeLimiter({ store: sessionStore() }) }));
 
   const api = {
     settings, makeLimiter, searchUrl, productUrl, searchWords, checkDigitOk, barcodeKey, sentCode, upcEAlias, scanOutcome,
     mapProduct, readSearch, readProduct, fibreGuess, kcalFits, draftOf, missingText, savedFood, ownFood, resultLine, countLine, messages, limitText,
-    makeClient, client,
-    search: words => client().search(words),
+    makeClient, client, packSize,
+    search: (words, options) => client().search(words, options),
     lookupBarcode: code => client().lookupBarcode(code),
     // The scanner's adapter (D171): through the page's one client and its limiter; lookups and searches are counted
     // apart (15 lookups and 10 searches a minute, D121), so a scan never uses up a search.
@@ -466,7 +529,10 @@
     guessLine: 'Guessed from where it\'s sold. Check your label.',
     noticeTitle: 'Searching online',
     // D20's notice, with the browser's own details named (D139, review 2026-12-08).
-    noticeText: 'To search, this app sends your search words, or the barcode you scan, to Open Food Facts, a free public food database. Nothing else from the app is sent: not your log, your targets, your weight or anything about you. Like any website, their server sees your internet address, and your browser also sends its usual details, like its type, language and this app\'s web address. Foods you pick are saved on this phone, so they work offline next time.',
+    // Since D187 (review 1, S7) it says when words are sent; a phone that agreed to the earlier wording sees it once more
+    // (noticeVersion).
+    noticeVersion: 2,
+    noticeText: 'Your foods and the generic foods are searched on this phone; nothing is sent for them. To find brands, this app sends your search words to Open Food Facts, a free public food database, only when you tap Search brands or your keyboard\'s Search key, and the barcode you scan when it is not in your foods. Nothing else from the app is sent: not your log, your targets, your weight or anything about you. Like any website, their server sees your internet address, and your browser also sends its usual details, like its type, language and this app\'s web address. Foods you pick are saved on this phone, so they work offline next time.',
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionOnline = api;
