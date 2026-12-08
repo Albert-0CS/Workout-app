@@ -53,10 +53,26 @@
 
   const kcalFromMacros = (protein, carbs, fat) => round0(4 * (protein || 0) + 4 * (carbs || 0) + 9 * (fat || 0));
 
+  // ---------- fibre and net carbs (D127, D128) ----------
+  // A food may carry its fibre (nutrients.fibre, grams per 100 or per serving) and whether its label's carbs include
+  // that fibre (nutrients.fibreInCarbs): true on US and Canadian labels ("Total carbohydrate"), false on EU and UK labels
+  // (EU Regulation 1169/2011, Annex I: carbohydrate is what the body metabolises; fibre is its own line), null when you
+  // are not sure. Net carbs take the fibre off only when the label's carbs include it; otherwise the carbs are already net
+  // (EU) or counted as given (not sure: the stricter count).
+  const isFibre = n => n && isAmount(n.fibre);
+  const netCarbsOf = n => (isFibre(n) && n.fibreInCarbs === true ? round1(Math.max(0, (n.carbs || 0) - n.fibre)) : round1(n?.carbs || 0));
+  // Calories from the macros, with fibre at 2 kcal a gram (EU Annex XIV) when it is known which side of the carbs it is on.
+  function foodKcal(n) {
+    if (!isFibre(n) || (n.fibreInCarbs !== true && n.fibreInCarbs !== false)) return kcalFromMacros(n.protein, n.carbs, n.fat);
+    const digested = n.fibreInCarbs ? Math.max(0, (n.carbs || 0) - n.fibre) : (n.carbs || 0);
+    return round0(4 * (n.protein || 0) + 4 * digested + 2 * n.fibre + 9 * (n.fat || 0));
+  }
+
   // True when the typed calories and 4P + 4C + 9F differ by more than 20 percent of the typed
   // calories and by more than 30 kcal. Only a quiet note: fibre and alcohol make real labels differ.
-  function numbersDisagree(kcal, protein, carbs, fat) {
-    const worked = kcalFromMacros(protein, carbs, fat);
+  // fibre: { fibre, fibreInCarbs } when the food has them, so the fibre counts at 2 kcal a gram (D128).
+  function numbersDisagree(kcal, protein, carbs, fat, fibre = null) {
+    const worked = fibre ? foodKcal({ protein, carbs, fat, ...fibre }) : kcalFromMacros(protein, carbs, fat);
     const gap = Math.abs(kcal - worked);
     return gap > settings.mismatchKcal && gap > settings.mismatchShare * kcal;
   }
@@ -103,9 +119,12 @@
   // A food's numbers as an entry keeps them: per 100 g or ml, or per 1 serving when base is 'serving'.
   function perOf(food, servingIndex = 0) {
     const serving = food.servings?.[servingIndex];
+    const n = food.nutrients;
+    // The fibre and its label rule go with the entry's own copy (D8), so net carbs stay right after the food changes.
+    const fibre = isFibre(n) ? { fibre: n.fibre, fibreInCarbs: n.fibreInCarbs === true || n.fibreInCarbs === false ? n.fibreInCarbs : null } : {};
     return {
       base: food.base,
-      nutrients: { kcal: food.nutrients.kcal, protein: food.nutrients.protein, carbs: food.nutrients.carbs, fat: food.nutrients.fat },
+      nutrients: { kcal: n.kcal, protein: n.protein, carbs: n.carbs, fat: n.fat, ...fibre },
       servingSize: food.base === 'serving' ? null : (serving?.size ?? null),
     };
   }
@@ -128,6 +147,8 @@
       carbs: round1(per.nutrients.carbs * times),
       fat: round1(per.nutrients.fat * times),
     };
+    // The fibre eaten, only for a food that has it (D128): the entry keeps it next to its carbs.
+    if (isFibre(per.nutrients)) totals.fibre = round1(per.nutrients.fibre * times);
     // Numbers too large to be real (or not numbers at all) are never written: no Infinity or NaN in a record.
     return Object.values(totals).every(value => Number.isFinite(value) && value <= limits.entryKcal) ? totals : null;
   }
@@ -264,8 +285,11 @@
     return { value: whole ? round0(value) : round1(value) };
   }
 
-  // The new food form. raw: { name, brand, base, kcal, protein, carbs, fat, servings: [{ label, size }] }, all as typed.
+  // The new food form. raw: { name, brand, base, kcal, protein, carbs, fat, servings: [{ label, size }] }, all as typed,
+  // and (2e) fibre (optional, as typed), fibreInCarbs (true, false or null: the label's carbs include the fibre) and
+  // needMacros (a food from Open Food Facts: protein, carbs and fat must each be typed, 0 included, never taken as 0, D125).
   // Gives { ok, errors: { field: message }, food: { name, brand, base, nutrients, servings }, workedKcal, disagree }.
+  // nutrients has fibre and fibreInCarbs only when a fibre was typed, so a food without it is exactly as before.
   function readFood(raw) {
     const errors = {};
     const name = tidy(raw.name);
@@ -284,11 +308,24 @@
     if (!Object.keys(errors).some(key => key !== 'name' && key !== 'brand') && Object.values(typed).every(value => value === null)) {
       errors.kcal = 'Type the calories, or at least one of protein, carbs and fat.';
     }
+    if (raw.needMacros) {
+      for (const key of macros) if (typed[key] === null && !errors[key]) errors[key] = 'Not given. Type it from the label (0 is fine).';
+    }
     const nutrients = { kcal: typed.kcal, protein: typed.protein ?? 0, carbs: typed.carbs ?? 0, fat: typed.fat ?? 0 };
+    // Fibre (2e, D128): optional. With a label that counts it in the carbs, it can't be more than the carbs.
+    const fibreRead = readNumber(raw.fibre, limit.grams, false);
+    if (fibreRead.error) errors.fibre = fibreRead.error;
+    else if (fibreRead.value !== null) {
+      const inCarbs = raw.fibreInCarbs === true || raw.fibreInCarbs === false ? raw.fibreInCarbs : null;
+      nutrients.fibre = fibreRead.value;
+      nutrients.fibreInCarbs = inCarbs;
+      if (inCarbs && fibreRead.value > nutrients.carbs && !errors.carbs) errors.fibre = 'This label counts fibre in the carbs, so fibre can\'t be more than the carbs.';
+    }
     const workedKcal = typed.kcal === null;
-    if (workedKcal) nutrients.kcal = kcalFromMacros(nutrients.protein, nutrients.carbs, nutrients.fat);
+    if (workedKcal) nutrients.kcal = foodKcal(nutrients);
     if (workedKcal && nutrients.kcal > limit.kcal && !errors.kcal) errors.kcal = `That is more than ${fmtInt(limit.kcal)} kcal.`;
-    const disagree = !workedKcal && typed.kcal !== null && numbersDisagree(nutrients.kcal, nutrients.protein, nutrients.carbs, nutrients.fat);
+    const disagree = !workedKcal && typed.kcal !== null &&
+      numbersDisagree(nutrients.kcal, nutrients.protein, nutrients.carbs, nutrients.fat, isFibre(nutrients) ? { fibre: nutrients.fibre, fibreInCarbs: nutrients.fibreInCarbs } : null);
 
     const servings = [];
     const rows = Array.isArray(raw.servings) ? raw.servings : [];
@@ -351,6 +388,7 @@
   const mealItemFromEntry = entry => ({
     foodId: entry.foodId ?? null, name: entry.name, amount: entry.per ? entry.amount : null, unit: entry.per ? entry.unit : null,
     servingLabel: entry.servingLabel ?? null, per: copyPer(entry.per), kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat,
+    ...(isAmount(entry.fibre) ? { fibre: entry.fibre } : {}),
   });
   function mealItemFromFood(food, amount, unit, servingIndex = 0) {
     const entry = makeEntry({ food, amount, unit, servingIndex, day: '2000-01-01', slot: 'snacks', id: 'item', now: '' });
@@ -385,6 +423,7 @@
       id: makeId(), v: 1, day, slot, kind: item.per ? 'food' : 'quick', foodId: item.foodId ?? null, mealId: meal.id, mealRun: run, mealName: meal.name,
       name: item.name, amount: item.per ? item.amount : null, unit: item.per ? item.unit : null, servingLabel: item.servingLabel ?? null,
       per: copyPer(item.per), kcal: item.kcal, protein: item.protein, carbs: item.carbs, fat: item.fat,
+      ...(isAmount(item.fibre) ? { fibre: item.fibre } : {}),
       createdAt: later(now, index), updatedAt: later(now, index),
     }));
   }
@@ -453,8 +492,10 @@
     };
     // Keto and Lower carb: carbs are a limit, a ceiling and not a goal (DS15): "32 / 50 g limit" here and on Home.
     const limited = Boolean(kcalProgress) && limitStyles.includes(styleOf(target));
+    // There the carbs line counts net carbs (D128): fibre is taken off only for entries whose label counts it in the carbs.
+    const net = limited ? netCarbsTotal(entries) : null;
     const macroLines = macros.map(key => {
-      const eaten = totals[key];
+      const eaten = key === 'carbs' && net !== null ? net : totals[key];
       const aim = goal(key);
       const line = progress(eaten, aim, false, true);
       const rest = line ? (line.isOver ? `${fmtGrams(line.over)} g over` : `${fmtGrams(line.left)} g left`) : null;
@@ -468,8 +509,22 @@
           : `${macroNames[key]} ${fmtGrams(eaten)} grams`,
       };
     });
-    return { totals, empty: entries.length === 0, hasTarget: Boolean(kcalProgress), kcal, macros: macroLines };
+    // fibreOff: the grams of fibre taken off the carbs that day (0 when none), for the day screen's line (D128).
+    return { totals, empty: entries.length === 0, hasTarget: Boolean(kcalProgress), kcal, macros: macroLines, fibreOff: net === null ? 0 : round1(totals.carbs - net) };
   }
+  // An entry's net carbs (D128): its carbs, less its fibre when its own copy of the food's numbers says the label counts
+  // fibre in the carbs. A quick add, or an entry whose copy has no fibre, counts its carbs as given. The fibre is worked
+  // out from that copy and the amount, never taken from the entry's stored fibre, which an older copy of the app leaves
+  // as it was when it changes the amount (D136).
+  function entryNetCarbs(entry) {
+    const n = entry?.per?.nutrients;
+    if (!n || n.fibreInCarbs !== true || !isAmount(n.fibre)) return round1(entry?.carbs || 0);
+    const fibre = totalsFor(entry.per, entry.amount, entry.unit)?.fibre;
+    return isAmount(fibre) ? round1(Math.max(0, (entry.carbs || 0) - fibre)) : round1(entry?.carbs || 0);
+  }
+  const netCarbsTotal = entries => round1(entries.reduce((sum, entry) => sum + entryNetCarbs(entry), 0));
+  // "6 g of fibre taken off your carbs." under the day's totals, on Keto and Lower carb (D128).
+  const fibreOffText = grams => (grams > 0 ? `Net carbs: ${fmtGrams(grams)} g of fibre taken off.` : null);
 
   // ---------- targets (2c) ----------
   // Spec: "Nutrition - Targets" (D12 to D14, D29, D49 to D58). Every function takes the age, never the clock, so the
@@ -647,7 +702,9 @@
   const lowFatLine = 'Fat under 20 % of calories for a long time makes it hard to get some vitamins and essential fats.';
   const sameText = 'Same as Balanced at your calories.';
   const mediterraneanText = 'Mediterranean, vegetarian and vegan eating are about which foods you choose, so any style here works with them.';
-  const netCarbsText = 'Carbs are counted as food labels give them; on US labels that includes fibre. Many keto plans count net carbs (carbs minus fibre), so this limit can be a little stricter than theirs.';
+  // Changed with 2e (D128): fibre now comes off when the app knows it. The first sentence is kept as it was.
+  // Reworded in review 2026-12-08 (S5), so it no longer starts by saying the opposite.
+  const netCarbsText = 'This limit counts net carbs (carbs minus fibre). When a food has its fibre and its label counts fibre in the carbs (US and Canadian labels), the fibre is taken off. EU and UK labels already leave fibre out of the carbs, so those count as given. A quick add, or a food with no fibre given, counts its carbs as typed.';
 
   // What every style starts from, for a calorie target and your answers (a record's inputs or readSetup's values).
   // inputs null (targets you typed): no base protein and no fat floor; only Custom is offered.
@@ -1949,7 +2006,9 @@
   const tombstonesToDrop = count => Math.max(0, count - settings.tombstones);
 
   const isText = (text, most = settings.nameLength) => typeof text === 'string' && text.length > 0 && text.length <= most;
-  const isNutrients = n => n && typeof n === 'object' && ['kcal', ...macros].every(key => isAmount(n[key]));
+  // fibre and fibreInCarbs (2e) are optional: absent, or a number at or above 0 and true, false or null.
+  const isNutrients = n => n && typeof n === 'object' && ['kcal', ...macros].every(key => isAmount(n[key])) &&
+    (n.fibre === undefined || isAmount(n.fibre)) && [undefined, null, true, false].includes(n.fibreInCarbs);
 
   // Checks the shape of a stored or restored record before it is drawn (D31: bad ones are skipped).
   function checkFood(food) {
@@ -1960,6 +2019,7 @@
   function checkEntry(entry) {
     if (!entry || typeof entry !== 'object' || !isText(entry.id, 200) || !isDay(entry.day) || !slots.includes(entry.slot)) return false;
     if (!isText(entry.name) || !['food', 'quick'].includes(entry.kind) || !['kcal', ...macros].every(key => isAmount(entry[key]))) return false;
+    if (entry.fibre !== undefined && !isAmount(entry.fibre)) return false;
     if (![entry.servingLabel, entry.mealName].every(label => label === null || label === undefined || isText(label))) return false;
     if (entry.kind === 'quick') return true;
     return Boolean(isAmount(entry.amount) && entry.amount > 0 && entry.per && bases.includes(entry.per.base) && isNutrients(entry.per.nutrients) &&
@@ -1974,6 +2034,7 @@
     if (!meal.items.length || meal.items.length > settings.mealItems) return false;
     // A food item needs what checkEntry needs of the entry it logs: an amount above 0 that fits its numbers.
     return meal.items.every(item => item && typeof item === 'object' && isText(item.name) && ['kcal', ...macros].every(key => isAmount(item[key])) &&
+      (item.fibre === undefined || isAmount(item.fibre)) &&
       (item.servingLabel === null || item.servingLabel === undefined || isText(item.servingLabel)) &&
       (item.per === null || (item.per && isAmount(item.amount) && item.amount > 0 && bases.includes(item.per.base) && isNutrients(item.per.nutrients) &&
         factor(item.per, item.amount, item.unit) !== null)));
@@ -1995,15 +2056,20 @@
   // largest amount of the largest food could give (so nothing the app can make is ever refused).
   const nutrientsWithin = (n, base) => {
     const most = base === 'serving' ? settings.perServing : settings.per100;
-    return n.kcal <= most.kcal && macros.every(key => n[key] <= most.grams);
+    return n.kcal <= most.kcal && macros.every(key => n[key] <= most.grams) && (n.fibre === undefined || n.fibre <= most.grams);
   };
-  const totalsWithin = record => record.kcal <= limits.entryKcal && macros.every(key => record[key] <= limits.entryGrams);
+  const totalsWithin = record => record.kcal <= limits.entryKcal && macros.every(key => record[key] <= limits.entryGrams) &&
+    (record.fibre === undefined || record.fibre <= limits.entryGrams);
   const amountWithin = (amount, unit) => amount === null || amount === undefined || amount <= (unit === 'serving' ? settings.mostServings : settings.mostGrams);
   const perWithin = per => !per || (nutrientsWithin(per.nutrients, per.base) && (per.servingSize === null || per.servingSize === undefined || per.servingSize <= settings.servingSize));
   const checks = {
     foods: food => food?.v === 1 && isId(food.id) && checkFood(food) && (food.brand === null || food.brand === undefined || isText(food.brand)) &&
       (food.barcode === null || food.barcode === undefined || /^\d{13}$/.test(food.barcode)) && nutrientsWithin(food.nutrients, food.base) &&
-      food.servings.every(serving => serving.size === null || serving.size <= settings.servingSize),
+      food.servings.every(serving => serving.size === null || serving.size <= settings.servingSize) &&
+      // A source this version does not know (a later one's) is kept, as an unknown diet style is (D129).
+      (food.source === undefined || food.source === null || isText(food.source, 40)) &&
+      // A shop's own code from Open Food Facts, kept so picking it again finds it (D130).
+      (food.offCode === undefined || (typeof food.offCode === 'string' && /^\d{1,40}$/.test(food.offCode))),
     meals: meal => meal?.v === 1 && isId(meal.id) && checkMeal(meal) &&
       meal.items.every(item => maybeId(item.foodId) && totalsWithin(item) && amountWithin(item.amount, item.unit) && perWithin(item.per)),
     entries: entry => entry?.v === 1 && isId(entry.id) && checkEntry(entry) && [entry.foodId, entry.mealId, entry.mealRun].every(maybeId) &&
@@ -2140,6 +2206,8 @@
     tombstonesToDrop, checkFood, checkEntry, checkMeal, upgrade,
     mealItemFromEntry, mealItemFromFood, readMealName, makeMeal, usedMeal, mealEntries, mealTotals, mealLine, itemsText, copyEntries, slotGroups,
     readNutrition, mergePlan, readMeal, foodBackupDue,
+    // 2e: fibre, net carbs, and the file's food check, which every food passes before it is saved (D126).
+    foodKcal, netCarbsOf, entryNetCarbs, netCarbsTotal, fibreOffText, checkFoodRecord: food => Boolean(checks.foods(food)),
     targetSettings, activities, sexes, goals, ageFrom, kgFrom, weightIn, leanKgOf, isMinor, floorFor, lowBodyFat, underEighteenText, lowCarbsText, bodyFatLine, howText, realPace, fitMacros, calculateTargets, editTargets,
     readTargetNumbers, belowFloor, readSetup, weekly, paceText, targetReasons, loweredText, targetRecord, offTarget, checkTarget,
     targetInForce, weightMoved, recheck, paceSentence, kcalSentence, resultLines, aboutLines,

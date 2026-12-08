@@ -9,6 +9,8 @@
 }
 .nutrition-page [data-icon="lightning"] { --icon: var(--icon-lightning); }
 .nutrition-page [data-icon="plus"] { --icon: var(--icon-plus); }
+/* Phosphor magnifying-glass, bold (MIT), for the online search row (2e). */
+.nutrition-page [data-icon="magnifying-glass"] { --icon: url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M232.49%2C215.51%2C185%2C168a92.12%2C92.12%2C0%2C1%2C0-17%2C17l47.53%2C47.54a12%2C12%2C0%2C0%2C0%2C17-17ZM44%2C112a68%2C68%2C0%2C1%2C1%2C68%2C68A68.07%2C68.07%2C0%2C0%2C1%2C44%2C112Z%22%2F%3E%3C%2Fsvg%3E'); }
 .food { max-width: 560px; padding-bottom: calc(var(--dock-height) + var(--space-6)); }
 .food h1 { margin-inline-end: auto; font-size: 1.5rem; }
 .food-top { display: flex; align-items: center; gap: var(--space-2); }
@@ -143,6 +145,18 @@ dialog.sheet::backdrop { background: #000a; }
 .note { color: var(--muted); font-size: .8125rem; text-wrap: pretty; }
 .note.is-warning { color: var(--amber); }
 .empty-state { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--muted); }
+/* Open Food Facts (2e): the add sheet's online row, the results' status and credit, the check screen's marks. */
+.online-row { display: grid; }
+.online-search { justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border-color: var(--border); background: var(--surface-raised); text-align: left; overflow-wrap: anywhere; }
+.online-search .app-icon { --icon-size: 20px; color: var(--primary); }
+.online-status { color: var(--text); overflow-wrap: anywhere; }
+/* A long unbroken search word never pushes the sheet sideways (review 2026-12-08, S8). */
+.sheet-top p, .empty-state span { overflow-wrap: anywhere; }
+.online-credit a { color: var(--primary); text-underline-offset: .2em; overflow-wrap: anywhere; }
+.online-notice { color: var(--text); text-wrap: pretty; }
+.field.is-missing input:not([aria-invalid="true"]) { border-color: var(--amber); }
+.fibre-choice { display: grid; gap: var(--space-2); }
+.fibre-choice .choice-label { margin-bottom: 0; }
 .stepper { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; gap: var(--space-2); }
 .stepper .button { min-height: 52px; padding: 0; border-color: var(--border); background: var(--surface-raised); font-size: 1.375rem; }
 .stepper output { display: grid; justify-items: center; text-align: center; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }

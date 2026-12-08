@@ -527,8 +527,10 @@
     const daily = span.unit === 'day';
     const average = H.averageOf(H.inWindow(model.days, span));
     const name = macroNames[state.macro];
+    // Carbs on a Keto or Lower carb day are net carbs, as that day was counted (D137): said whenever the frame has one.
+    const net = state.macro === 'carbs' ? H.netCarbsNote(model.days, span) : null;
     $('[data-nh-headline="macros"]').textContent = average
-      ? `${name} ${gramText(average[state.macro])} a day on average, over ${plural(average.days, 'logged day')} (${frameName(state.macros).toLowerCase()}).`
+      ? `${name} ${gramText(average[state.macro])} a day on average, over ${plural(average.days, 'logged day')} (${frameName(state.macros).toLowerCase()}).${net ? ' ' + net : ''}`
       : `No food logged in this time frame (${frameName(state.macros).toLowerCase()}).`;
     const box = $('[data-nh-chart="macros"]');
     box.style.setProperty('--metric-color', `var(--${state.macro})`);
@@ -553,7 +555,8 @@
     const rows = [];
     const row = (key, name, value, detail = null) => rows.push(el('div', { class: 'nh-stat', 'data-stat': key }, el('dt', {}, name), el('dd', {}, value, detail ? el('small', {}, detail) : null)));
     if (s.average) {
-      row('average', 'Average a day', kcalText(s.average.kcal), `Protein ${gramText(s.average.protein)} · Carbs ${gramText(s.average.carbs)} · Fat ${gramText(s.average.fat)}`);
+      const net = H.netCarbsNote(model.days, span);
+      row('average', 'Average a day', kcalText(s.average.kcal), `Protein ${gramText(s.average.protein)} · Carbs ${gramText(s.average.carbs)} · Fat ${gramText(s.average.fat)}${net ? '. ' + net : ''}`);
     } else row('average', 'Average a day', 'Nothing logged', 'No food logged in this time frame.');
     row('logged', 'Days logged', `${D.fmtInt(s.logged.logged)} of ${D.fmtInt(s.logged.of)}`, 'Counted from your first logged day.');
     row('streak', 'Logging streak', plural(s.streak.days, 'day'), s.streak.days ? `Up to ${s.streak.last === model.today ? 'today' : 'yesterday'}.` : 'Log food today to start one.');
