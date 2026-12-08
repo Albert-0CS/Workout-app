@@ -122,6 +122,9 @@
   // when it comes back into view, and after a restore. Download then joins it with no wait.
   // food: { state: 'reading' | 'ready' | 'failed', part }.
   let food = { state: 'reading', part: null };
+  // How many progress photos there are (2d, D106): Your data says photos are not in the backup file only when there is
+  // one. Read with the food part; 0 until known, and when it cannot be read.
+  let photoCount = 0;
   let foodReads = 0;
   async function readFood() {
     const S = window.nutritionStorage;
@@ -130,9 +133,10 @@
     // The part read before is not used once a new read has started: food may have been logged meanwhile.
     food = { state: 'reading', part: null };
     try {
-      const part = await S.exportNutrition();
+      const [part, photos] = await Promise.all([S.exportNutrition(), typeof S.countPhotos === 'function' ? S.countPhotos().catch(() => 0) : 0]);
       if (ticket === foodReads) {
         food = { state: 'ready', part };
+        if (photos !== photoCount) { photoCount = photos; updatePhotoNote(); }
         updateReminder();
       }
     } catch (error) {
@@ -141,6 +145,12 @@
     } finally {
       if (ticket === foodReads) S.close();
     }
+  }
+  const photoWords = 'Progress photos are not in the backup file. Export them on their own from Nutrition, Progress.';
+  const photoNote = () => el('div', { 'data-backup-photos-slot': '' }, photoCount > 0 ? el('p', { class: 'home-data-note', 'data-backup-photos': '' }, photoWords) : null);
+  function updatePhotoNote() {
+    const slot = dataPanel.querySelector('[data-backup-photos-slot]');
+    if (slot) slot.replaceWith(photoNote());
   }
   const foodCount = part => part.entries.length;
   const entriesWord = n => (n === 1 ? '1 food entry' : `${n} food entries`);
@@ -167,7 +177,8 @@
       `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}${foodWords}. Keep it somewhere other than this phone.` +
       (withFood ? '' : food.state === 'reading'
         ? ' This backup has no nutrition data: it was still being read. Download again in a moment to include it.'
-        : ' This backup has no nutrition data: it could not be read in this browser.'));
+        : ' This backup has no nutrition data: it could not be read in this browser.') +
+      (photoCount > 0 ? ` ${photoWords}` : ''));
   }
 
   async function choose(file) {
@@ -280,6 +291,8 @@
       if (fileFood.total) lines.push(`${count(fileFood.total, 'nutrition record')} in it could not be read and will be left out.`);
     } else if (pending.backup.nutrition === null) lines.push('It has no nutrition data.');
     lines.push('Restoring adds what this browser doesn\'t have yet. Nothing here is deleted.');
+    // Always, even with no photo here (D107): a new phone is where photos are missed, and they are never in this file.
+    lines.push('Progress photos are never in a backup file. Bring them back with Import photos in Nutrition, Progress.');
     let programChoice = null;
     if (summary.program) {
       let hasProgram = false;
@@ -326,20 +339,25 @@
   // against the fingerprints kept with the last backup) and the food log (nutritionData.foodBackupDue), from the part
   // read ahead, each say whether there is something new since the last backup; either one is enough for the reminder.
   const savedWeighIns = () => { try { return storage.readBodyweight(); } catch { return []; } };
+  // The food log counts as backed up only by a backup that held it (D108): workoutStorage.lastFoodExport, from the marks.
   function reminderDue() {
     const lastExport = storage.readLastExport();
+    const marks = storage.readExportMarks();
     const workouts = storage.backupReminder({ lastExport, workouts: savedWorkouts(), weighIns: savedWeighIns(),
-      nutrition: food.state === 'ready' ? food.part : null, marks: storage.readExportMarks() });
-    const meals = food.state === 'ready' && window.nutritionData ? window.nutritionData.foodBackupDue({ lastExport, part: food.part }) : null;
-    return [workouts, meals].find(due => due?.reason === 'never') ?? workouts ?? meals;
+      nutrition: food.state === 'ready' ? food.part : null, marks });
+    const meals = food.state === 'ready' && window.nutritionData
+      ? window.nutritionData.foodBackupDue({ lastExport, foodExport: storage.lastFoodExport({ lastExport, marks }), part: food.part }) : null;
+    return [workouts, meals].find(due => due?.reason === 'never') ?? [workouts, meals].find(due => due?.reason === 'no-food') ?? workouts ?? meals;
   }
+  const reminderWords = due => due.reason === 'never' ? 'There\'s no backup from this device on record yet.'
+    : due.reason === 'no-food' ? 'Your last backup has no nutrition data. Download a new backup to include it.'
+      : `Your last backup is ${due.days} days old, and you've added or changed data since.`;
   function reminderLine() {
     // The reminder must never stop Your data from being drawn (Download, Restore): if it fails, there is no line.
     let due = null;
     try { due = reminderDue(); } catch (error) { console.warn('The backup reminder could not be worked out.', error); }
     const slot = el('div', { 'data-backup-reminder-slot': '' });
-    if (due) slot.append(el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason },
-      due.reason === 'never' ? 'There\'s no backup from this device on record yet.' : `Your last backup is ${due.days} days old, and you've added or changed data since.`));
+    if (due) slot.append(el('p', { class: 'home-data-note home-data-reminder', 'data-backup-reminder': due.reason }, reminderWords(due)));
     return slot;
   }
   // The food part lands after Home is drawn: only the reminder line is drawn again, so focus and typing stay put.
@@ -358,7 +376,7 @@
       onchange: event => { choose(event.target.files?.[0]); event.target.value = ''; } });
     dataPanel.replaceChildren(
       el('p', { class: 'home-data-note' }, 'Your workouts and nutrition log are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
-      ...[keepLine(), reminderLine(), sizeLine()].filter(Boolean),
+      ...[keepLine(), reminderLine(), sizeLine(), photoNote()].filter(Boolean),
       el('div', { class: 'home-data-actions' },
         el('button', { class: 'button button-primary', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'),
         el('button', { class: 'button', type: 'button', 'data-backup-restore': '', disabled: Boolean(pending), onclick: () => input.click() }, 'Restore from file'),

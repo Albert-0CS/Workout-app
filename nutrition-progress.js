@@ -1,7 +1,7 @@
 // The Food tab's Progress view (2d, first commit): your weigh-ins and their smoothed trend on a line chart, the weekly
 // change and the goal date once there is enough data (D16, D17), a goal weight, body fat with lean and fat mass, and body
 // measurements. Since 2026-12-05 (D73): lean and fat mass as chart lines, and a goal set as a body fat. Photos and their
-// export come after.
+// ZIP export (2d, second commit) are nutrition-photos.js's card, placed last in this view.
 // Spec: "Nutrition - Weight Tracking" in the vault one level up. The arithmetic is nutritionData's (weightReport,
 // bodyFatReport, measureReport, goalGuard ...). Weigh-ins stay where Home keeps them: they are read and written only
 // through workoutStorage (readBodyweight, saveBodyweight, removeBodyweight), so Home and the backup stay the one source.
@@ -35,6 +35,7 @@
     const mine = ++ticket;
     state.today = D.dayKey();
     if (!state.loaded) put(box, h('p', { class: 'note', text: 'Reading your progress…' }));
+    window.foodPhotos?.refresh();
     try {
       const [measurements, goal, target, profile, fatGoal] = await Promise.all([S.allMeasurements(), S.readSetting('goal'), S.targetFor(state.today, { count: false }), S.readSetting('profile'),
         S.readSetting('fatGoal')]);
@@ -539,7 +540,8 @@
     const weight = weightCard();
     const fat = D.bodyFatReport({ records: state.measurements, weighIns: weighIns(), unit, today: state.today });
     const skipped = S.skippedMeasurements();
-    put(box, weight.node, goalCard(weight.report, fat), bodyFatCard(fat, weight.report), measurementsCard(),
+    // Photos (2d, second commit) are their own card, kept by nutrition-photos.js across these redraws.
+    put(box, weight.node, goalCard(weight.report, fat), bodyFatCard(fat, weight.report), measurementsCard(), window.foodPhotos?.node() ?? null,
       skipped ? h('p', { class: 'note', 'data-progress-skipped': true, text: skipped === 1 ? '1 saved measurement could not be read, so it is not shown.' : `${skipped} saved measurements could not be read, so they are not shown.` }) : null);
     drawCharts();
   }

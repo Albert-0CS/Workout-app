@@ -103,6 +103,8 @@
 /* Body weight and Your data (home-data.js, 2026-11-28): one card each, plain labeled controls. */
 .home-data-card { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
 .home-data-card > * { margin: 0; }
+/* The photos note's slot (2d): no box of its own, so with no photo the card is laid out exactly as before. */
+[data-backup-photos-slot] { display: contents; }
 .bodyweight-latest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
 .bodyweight-value { font-size: 1.75rem; font-weight: 500; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .bodyweight-date, .home-data-note { color: var(--muted); font-size: var(--font-label); }

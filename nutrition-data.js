@@ -2095,7 +2095,8 @@
       plan[store] = file[store].filter(record => !have.has(keyOf[store](record)));
     }
     const stonesHere = new Set((here.deleted ?? []).map(tomb));
-    const live = new Set(['foods', 'meals', 'entries'].flatMap(store => (here[store] ?? []).map(id => `${store}\n${id}`)));
+    // Photos too (review 2026-12-05, S3): a file's tombstone for a photo live here is not taken, as for the others.
+    const live = new Set(['foods', 'meals', 'entries', 'photos'].flatMap(store => (here[store] ?? []).map(id => `${store}\n${id}`)));
     plan.deleted = file.deleted.filter(stone => !stonesHere.has(tomb(stone)) && !live.has(tomb(stone)));
     for (const key of backupSettings) if (!here.settings?.[key] && file.settings[key]) plan.settings[key] = file.settings[key];
     plan.counts = { foods: plan.foods.length, meals: plan.meals.length, entries: plan.entries.length, targets: plan.targets.length,
@@ -2117,16 +2118,189 @@
   // Gives null, { reason: 'never' } (no backup on record, and a food, meal, entry, measurement or body-fat reading
   // saved), or { reason: 'old', days } (the last backup is more than 14 days old, and one of those was saved, or a record
   // deleted, after it). Measurements and body fat count from 2d; they have no tombstones, so deleting one does not.
-  function foodBackupDue({ lastExport = null, part = null, now = new Date() } = {}) {
+  // foodExport (2026-12-05, D108): the time of the last backup that held the food part (workoutStorage.lastFoodExport).
+  // It defaults to lastExport, as before. When the last backup left the food part out (it was still being read, or could
+  // not be read), the food log counts as backed up only up to foodExport: anything saved or deleted after it, or anything
+  // at all when no backup with the food part is on record (null), gives { reason: 'no-food' } at once, with no 14 days.
+  // A deleted photo's tombstone does not count (D109): photos are never in the backup file.
+  function foodBackupDue({ lastExport = null, foodExport = lastExport, part = null, now = new Date() } = {}) {
     if (!part) return null;
     const records = [...(part.foods ?? []), ...(part.meals ?? []), ...(part.entries ?? []), ...(part.measurements ?? [])];
+    const stones = (part.deleted ?? []).filter(stone => stone?.store !== 'photos');
     const exported = typeof lastExport === 'string' ? Date.parse(lastExport) : NaN;
     if (!Number.isFinite(exported)) return records.length ? { reason: 'never' } : null;
+    const times = [...records.map(record => record.updatedAt ?? record.createdAt), ...stones.map(stone => stone.at)];
+    const changedAfter = time => times.some(at => Date.parse(at) > time);
+    const foodAt = typeof foodExport === 'string' ? Date.parse(foodExport) : NaN;
+    if (!(foodAt >= exported)) {
+      const due = Number.isFinite(foodAt) ? changedAfter(foodAt) : records.length > 0 || stones.length > 0;
+      return due ? { reason: 'no-food' } : null;
+    }
     const age = now.getTime() - exported;
     if (age <= settings.backupRemindDays * 864e5) return null;
-    const times = [...records.map(record => record.updatedAt ?? record.createdAt), ...(part.deleted ?? []).map(stone => stone.at)];
-    return times.some(at => Date.parse(at) > exported) ? { reason: 'old', days: Math.floor(age / 864e5) } : null;
+    return changedAfter(exported) ? { reason: 'old', days: Math.floor(age / 864e5) } : null;
   }
+
+  // ---------- progress photos (2d, second commit; D18, D11, D104 to D116) ----------
+  // A photo is two records in two stores (D9): `photos` { id, v: 1, day, pose, thumb: ArrayBuffer, thumbType, width,
+  // height, bytes, exported, createdAt } (the grid reads only these) and `photoImages` { id, image: ArrayBuffer, type }.
+  // Every number the photos use is here.
+  const photoSettings = {
+    longEdge: 1280,                        // the stored image's long edge, px (D18)
+    thumbEdge: 320,                        // the thumbnail's long edge, px
+    quality: 0.82,                         // JPEG quality of both
+    maxImageBytes: 5 * 1024 * 1024,        // a stored image above this fails its check (a 1280 px JPEG is about 0.3 MB)
+    maxThumbBytes: 512 * 1024,
+    warnBytes: 200 * 1024 * 1024,          // above this, the card suggests exporting and deleting old ones (D18)
+    nearDays: 7,                           // a compared photo's trend weight comes from a weigh-in at most this many days before
+    metaBytes: 5 * 1024 * 1024,            // photos.json in a ZIP file is refused above this
+    exportVersion: 1,                      // photos.json's version
+  };
+  const poses = ['front', 'side', 'back'];
+  const poseNames = { front: 'Front', side: 'Side', back: 'Back' };
+  // Photo ids go into file names, so they are plainer than other ids: letters, digits, - and _ only.
+  const photoIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
+  const isPhotoId = id => typeof id === 'string' && photoIdPattern.test(id);
+  const isBuffer = value => Object.prototype.toString.call(value) === '[object ArrayBuffer]';
+  const isWhole = (n, low, high) => Number.isInteger(n) && n >= low && n <= high;
+
+  // The size to draw a picture at so its long edge is at most `longest`, never made larger. Gives { width, height } or null.
+  function fitSize(width, height, longest) {
+    if (!(width > 0 && height > 0 && longest > 0) || ![width, height, longest].every(Number.isFinite)) return null;
+    const scale = Math.min(1, longest / Math.max(width, height));
+    return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+  }
+  // A JPEG starts with FF D8 FF.
+  const isJpeg = bytes => Boolean(bytes && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff);
+
+  function checkPhoto(photo) {
+    const s = photoSettings;
+    return Boolean(photo && typeof photo === 'object' && !Array.isArray(photo) && photo.v === 1 && isPhotoId(photo.id) && isDay(photo.day) &&
+      poses.includes(photo.pose) && isBuffer(photo.thumb) && photo.thumb.byteLength > 0 && photo.thumb.byteLength <= s.maxThumbBytes &&
+      photo.thumbType === 'image/jpeg' && isWhole(photo.width, 1, s.longEdge) && isWhole(photo.height, 1, s.longEdge) &&
+      isWhole(photo.bytes, 1, s.maxImageBytes) && typeof photo.exported === 'boolean' && isTime(photo.createdAt));
+  }
+  // photo: when given, the image must be that photo's (same id, and its size what the photo says).
+  function checkPhotoImage(record, photo = null) {
+    if (!record || typeof record !== 'object' || !isPhotoId(record.id) || record.type !== 'image/jpeg' || !isBuffer(record.image)) return false;
+    if (!(record.image.byteLength > 0 && record.image.byteLength <= photoSettings.maxImageBytes)) return false;
+    return !photo || (photo.id === record.id && photo.bytes === record.image.byteLength);
+  }
+
+  // Newest day first; on one day, the latest added first.
+  const photoOrder = (a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0);
+  // Each photo's name, for its alt text and buttons: "Front photo, Dec 5", and ", 2 of 2" when that pose has more than
+  // one photo that day (D105), counted in the order they were added. Gives { id: name }.
+  function photoNames(photos, today = null) {
+    const groups = new Map();
+    for (const photo of photos) {
+      const key = `${photo.day}|${photo.pose}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(photo);
+    }
+    const names = {};
+    for (const group of groups.values()) {
+      group.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+      group.forEach((photo, i) => {
+        names[photo.id] = `${poseNames[photo.pose]} photo, ${shortDay(photo.day, today)}${group.length > 1 ? `, ${i + 1} of ${group.length}` : ''}`;
+      });
+    }
+    return names;
+  }
+
+  const unexportedCount = photos => photos.filter(photo => photo.exported !== true).length;
+  const unexportedText = n => (n === 1 ? '1 photo not exported yet.' : `${fmtInt(n)} photos not exported yet.`);
+  // Bytes on this phone: each image and its thumbnail.
+  const photoBytes = photos => photos.reduce((sum, photo) => sum + (photo.bytes || 0) + (photo.thumb?.byteLength || 0), 0);
+  // "less than 0.1 MB", "3.2 MB", "38 MB" (MB of 1,048,576 bytes, as the backup's size line).
+  function mbText(bytes) {
+    const mb = bytes / 1048576;
+    if (mb < 0.1) return 'less than 0.1 MB';
+    return mb < 10 ? `${round1(mb).toLocaleString('en-US', { maximumFractionDigits: 1 })} MB` : `${fmtInt(Math.round(mb))} MB`;
+  }
+  const photoStorageText = bytes => `Photos: ${mbText(bytes)} on this phone.`;
+  const photoWarn = bytes => bytes > photoSettings.warnBytes;
+  const photoWarnText = 'That is a lot for a browser to keep. Export your photos and keep the file, then delete old ones you no longer need here. Import can bring them back.';
+
+  // The ZIP export (D11): one JPEG per photo and photos.json.
+  const photoFileName = photo => `${photo.day}-${photo.pose}-${photo.id}.jpg`;
+  const photoZipName = (now = new Date()) => `workout-optimizer-photos-${dayKey(now)}.zip`;
+  // photos.json: what each file is. A small header names it, so a ZIP from elsewhere is told apart (D110).
+  const photoMeta = (photos, exportedAt) => ({ app: 'workout-optimizer', kind: 'progress-photos', version: photoSettings.exportVersion, exportedAt,
+    photos: photos.map(photo => ({ id: photo.id, day: photo.day, pose: photo.pose, width: photo.width, height: photo.height, createdAt: photo.createdAt, file: photoFileName(photo) })) });
+  // photos.json as written in the file.
+  const photoMetaText = (photos, exportedAt) => JSON.stringify(photoMeta(photos, exportedAt), null, 1);
+  // How large the ZIP file will be: the images, a header and a directory entry for each, photos.json and the end record.
+  function exportBytes(photos, exportedAt = '2026-01-01T00:00:00.000Z') {
+    const meta = new TextEncoder().encode(photoMetaText(photos, exportedAt)).length;
+    const names = photos.reduce((sum, photo) => sum + 76 + 2 * photoFileName(photo).length + (photo.bytes || 0), 0);
+    return names + meta + 76 + 2 * 'photos.json'.length + 22;
+  }
+  // "About 40 MB", or "Less than 0.1 MB".
+  const exportSizeText = bytes => (bytes / 1048576 < 0.1 ? 'Less than 0.1 MB' : `About ${mbText(bytes)}`);
+
+  // One photo's line in photos.json, checked.
+  const checkPhotoMeta = item => Boolean(item && typeof item === 'object' && !Array.isArray(item) && isPhotoId(item.id) && isDay(item.day) &&
+    poses.includes(item.pose) && isWhole(item.width, 1, photoSettings.longEdge) && isWhole(item.height, 1, photoSettings.longEdge) &&
+    item.file === photoFileName(item) && (item.createdAt === undefined || isTime(item.createdAt)));
+  // Reads photos.json (text). Gives { ok: true, items, bad } (a bad line is left out and counted; an id seen twice is kept
+  // once), or { ok: false } when it is not this app's photo list.
+  function readPhotoMeta(text) {
+    let raw;
+    try { raw = typeof text === 'string' ? JSON.parse(text) : text; } catch { return { ok: false }; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.app !== 'workout-optimizer' || raw.kind !== 'progress-photos' ||
+      !Number.isInteger(raw.version) || raw.version < 1 || !Array.isArray(raw.photos)) return { ok: false };
+    const items = new Map();
+    let bad = 0;
+    for (const item of raw.photos) {
+      if (!checkPhotoMeta(item)) { bad++; continue; }
+      if (!items.has(item.id)) items.set(item.id, { id: item.id, day: item.day, pose: item.pose, width: item.width, height: item.height, file: item.file, createdAt: item.createdAt ?? null });
+    }
+    return { ok: true, items: [...items.values()], bad };
+  }
+  // What an import adds (D11, D112): the photos this phone does not have, by id, and not one you deleted here (its
+  // tombstone). ids: the photo ids here; deleted: the ids of photo tombstones here. Gives { add, here, deleted }.
+  // missing: ids of photos here whose full image is missing; the file's copy mends them (review 2026-12-05). Gives { add,
+  // mend, here, deleted, gone } (gone: the items you deleted, for Bring back, D112).
+  function photoImportPlan({ ids = [], deleted = [], missing = [], items = [] } = {}) {
+    const have = new Set(ids);
+    const gone = new Set(deleted);
+    const broken = new Set(missing);
+    const plan = { add: [], mend: [], here: 0, deleted: 0, gone: [] };
+    for (const item of items) {
+      if (broken.has(item.id)) plan.mend.push(item);
+      else if (have.has(item.id)) plan.here++;
+      else if (gone.has(item.id)) { plan.deleted++; plan.gone.push(item); }
+      else plan.add.push(item);
+    }
+    return plan;
+  }
+  // "Added 12 photos. 3 were already here. 1 you deleted was not brought back. 1 could not be read."
+  // mended: photos here whose missing full image the file put back. revived: photos you deleted, brought back on request.
+  function photoImportText({ added = 0, here = 0, deleted = 0, bad = 0, mended = 0, revived = 0 } = {}) {
+    const was = n => (n === 1 ? 'was' : 'were');
+    const photos = n => (n === 1 ? '1 photo' : `${fmtInt(n)} photos`);
+    const parts = [revived ? `Brought back ${photos(revived)} you deleted.` : added ? `Added ${photos(added)}.` : mended ? null : 'No photos were added.'];
+    if (revived && added) parts.push(`Added ${photos(added)}.`);
+    if (mended) parts.push(`Put back the full picture of ${photos(mended)}.`);
+    if (here) parts.push(`${fmtInt(here)} ${was(here)} already here.`);
+    if (deleted) parts.push(`${fmtInt(deleted)} you deleted ${was(deleted)} not brought back.`);
+    if (bad) parts.push(`${fmtInt(bad)} could not be read.`);
+    return parts.filter(Boolean).join(' ');
+  }
+
+  // Compare (D18): the poses with at least two photos, and a pose's photos oldest first (the default pair is the first
+  // and the latest).
+  const comparePoses = photos => poses.filter(pose => photos.filter(photo => photo.pose === pose).length >= 2);
+  const poseOrder = (photos, pose) => photos.filter(photo => photo.pose === pose).sort((a, b) => -photoOrder(a, b));
+  // The weight trend under a compared photo (D113): the trend at the last weigh-in on or before its day, when that is at
+  // most 7 days before. series: weightTrend(...). Gives kg or null.
+  function photoTrendKg(series, day) {
+    let found = null;
+    for (const point of series) if (point.day <= day) found = point; else break;
+    return found && daysBetween(found.day, day) <= photoSettings.nearDays ? found.trend : null;
+  }
+  const photoTrendText = (kg, unit) => (kg === null ? 'No weigh-in in the week before' : `Trend ${weightText(kg, unit)}`);
 
   const api = {
     settings, slots, slotNames, bases,
@@ -2155,6 +2329,9 @@
     waterAdds, checkWater, lastWaterAdd, undoLastWater, takeWaterAdd, onCut, stepGoalDefault, stepGoalNote,
     readWater, readSteps, checkWaterGoal, checkStepGoal, waterGoalOf, stepGoalOf, readWaterGoal, readStepGoal, goalProgress, waterSummary, stepsSummary,
     mergeSteps, stripRange, ringText, foodDots, lastWeighIn, backupSettings,
+    photoSettings, poses, poseNames, isPhotoId, fitSize, isJpeg, checkPhoto, checkPhotoImage, photoOrder, photoNames, unexportedCount, unexportedText,
+    photoBytes, mbText, photoStorageText, photoWarn, photoWarnText, photoFileName, photoZipName, photoMeta, photoMetaText, exportBytes, exportSizeText, checkPhotoMeta,
+    readPhotoMeta, photoImportPlan, photoImportText, comparePoses, poseOrder, photoTrendKg, photoTrendText,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;

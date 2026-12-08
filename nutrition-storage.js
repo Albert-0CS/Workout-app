@@ -187,22 +187,27 @@
 
   // ---------- backup (D10) ----------
   const backupStores = ['foods', 'meals', 'entries', 'targets', 'measurements', 'settings', 'deleted'];
+  // A restore also reads the photo ids (never writes photos; photos are never in a backup file).
+  const mergeStores = [...backupStores, 'photos'];
   // What this browser has, as mergePlan takes it: the keys of each store, the tombstones, and which settings are set.
   async function keysHere(tx) {
     const keys = name => ask(tx.objectStore(name).getAllKeys());
     // The water and step goals (2026-12-04): a file's goal is taken only when this browser has none, as the others.
     // The body-fat goal (2026-12-05, D73) the same way.
-    const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal, fatGoal] = await Promise.all([
+    // The photo ids too (review 2026-12-05, S3), only read: a file's tombstone for a photo live here is not taken.
+    const [foods, meals, entries, targets, measurements, deleted, profile, goal, waterGoal, stepGoal, fatGoal, photos] = await Promise.all([
       keys('foods'), keys('meals'), keys('entries'), keys('targets'), keys('measurements'), ask(tx.objectStore('deleted').getAll()),
       ask(tx.objectStore('settings').get('profile')), ask(tx.objectStore('settings').get('goal')),
-      ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal')), ask(tx.objectStore('settings').get('fatGoal'))]);
-    return { foods, meals, entries, targets, measurements, deleted, settings: { profile: profile?.value != null, goal: goal?.value != null,
+      ask(tx.objectStore('settings').get('waterGoal')), ask(tx.objectStore('settings').get('stepGoal')), ask(tx.objectStore('settings').get('fatGoal')),
+      keys('photos')]);
+    return { foods, meals, entries, targets, measurements, deleted, photos, settings: { profile: profile?.value != null, goal: goal?.value != null,
       waterGoal: waterGoal?.value != null, stepGoal: stepGoal?.value != null, fatGoal: fatGoal?.value != null } };
   }
 
   // Records that fail their check are not shown; how many were left out of the latest read is kept, so
   // the page can say so (D31).
   const skipped = { entries: 0, foods: 0, meals: 0, targets: 0, extras: 0 };
+  let skippedPhotos = 0;   // kept apart, as measurements are: the day screen sums skipped()
   let skippedMeasurements = 0;
   const upgraded = (store, list, check) => {
     const good = list.map(D.upgrade).filter(check);
@@ -379,9 +384,9 @@
         waterGoal: waterGoal?.value ?? null, stepGoal: stepGoal?.value ?? null, fatGoal: fatGoal?.value ?? null }, deleted };
     }),
     // What restoring a file's nutrition part (readNutrition's data) would add, without changing anything.
-    previewNutrition: file => run(backupStores, 'readonly', async tx => D.mergePlan(await keysHere(tx), file).counts),
+    previewNutrition: file => run(mergeStores, 'readonly', async tx => D.mergePlan(await keysHere(tx), file).counts),
     // Restores it: the plan is worked out and applied in one transaction, all or nothing (D10). Gives the plan's counts.
-    restoreNutrition: file => run(backupStores, 'readwrite', async tx => {
+    restoreNutrition: file => run(mergeStores, 'readwrite', async tx => {
       const plan = D.mergePlan(await keysHere(tx), file);
       for (const store of ['foods', 'meals', 'entries', 'targets', 'measurements']) for (const record of plan[store]) tx.objectStore(store).put(record);
       for (const stone of plan.deleted) tx.objectStore('deleted').put(stone);
@@ -481,6 +486,100 @@
     // The days from `from` to `to` with food logged: the entries there that pass their check (the strip's dots).
     entryDaysBetween: (from, to) => run(['entries'], 'readonly', async tx =>
       D.foodDots((await ask(tx.objectStore('entries').index('day').getAll(IDBKeyRange.bound(from, to)))).map(D.upgrade))),
+
+    // ---------- progress photos (2d, second commit; D9, D11, D18) ----------
+    // The stores were made at version 1 (D9), so photos need no version change (D104). Never in the backup file.
+    // Every photo's record (fields and thumbnail; never the full images), checked; how many failed is skippedPhotos().
+    allPhotos: () => run(['photos'], 'readonly', async tx => {
+      const all = (await ask(tx.objectStore('photos').getAll())).map(D.upgrade);
+      const good = all.filter(D.checkPhoto);
+      skippedPhotos = all.length - good.length;
+      return good;
+    }),
+    skippedPhotos: () => skippedPhotos,
+    // How many photos there are (Home's note that photos are not in the backup file).
+    countPhotos: () => run(['photos'], 'readonly', tx => ask(tx.objectStore('photos').count())),
+    // One photo's full image, checked against its photo, or null.
+    photoImage: id => run(['photos', 'photoImages'], 'readonly', async tx => {
+      const [photo, image] = await Promise.all([ask(tx.objectStore('photos').get(id)), ask(tx.objectStore('photoImages').get(id))]);
+      return photo && image && D.checkPhotoImage(image, photo) ? image : null;
+    }),
+    // Several full images, read in one transaction (the export reads them a few at a time). Gives [image | null].
+    photoImages: ids => run(['photoImages'], 'readonly', tx => Promise.all(ids.map(id => ask(tx.objectStore('photoImages').get(id)))))
+      .then(list => list.map(image => (image && D.checkPhotoImage(image) ? image : null))),
+    // Saves a photo and its image together, in one transaction. Gives { first }: true when there was no photo before
+    // (the moment to ask the browser to keep its storage, D18). A record this version would not read is never written.
+    addPhoto: (photo, image) => run(['photos', 'photoImages'], 'readwrite', async tx => {
+      if (!D.checkPhoto(photo) || !D.checkPhotoImage(image, photo)) throw new Error('The photo was not valid, so it was not saved.');
+      const before = await ask(tx.objectStore('photos').count());
+      tx.objectStore('photos').put(photo);
+      tx.objectStore('photoImages').put(image);
+      return { first: before === 0 };
+    }),
+    // An imported photo (D112): added only when this phone has no photo with its id and no tombstone for it, checked
+    // again inside the transaction. Gives { result: 'added' | 'here' | 'deleted' | 'mended' | 'revived', first } (first as
+    // addPhoto). revive: you asked to bring back a photo you deleted: its tombstone goes and it is added, in the same
+    // transaction (review 2026-12-05). A photo here whose full image is missing gets the file's image ('mended'); its
+    // fields and thumbnail are kept, and the image is put only when it is that photo's size.
+    importPhoto: (photo, image, { revive = false } = {}) => run(['photos', 'photoImages', 'deleted'], 'readwrite', async tx => {
+      if (!D.checkPhoto(photo) || !D.checkPhotoImage(image, photo)) throw new Error('The photo was not valid, so it was not saved.');
+      const [here, hasImage, stone, before] = await Promise.all([ask(tx.objectStore('photos').get(photo.id)), ask(tx.objectStore('photoImages').getKey(photo.id)),
+        ask(tx.objectStore('deleted').get(['photos', photo.id])), ask(tx.objectStore('photos').count())]);
+      if (here) {
+        if (hasImage !== undefined || !D.checkPhoto(here)) return { result: 'here', first: false };
+        // The kept fields say the image's size: when the file's copy differs (made again), the photo takes the file's fields.
+        if (here.bytes !== image.image.byteLength) tx.objectStore('photos').put({ ...photo, exported: true, createdAt: here.createdAt });
+        tx.objectStore('photoImages').put(image);
+        return { result: 'mended', first: false };
+      }
+      if (stone && !revive) return { result: 'deleted', first: false };
+      if (stone) tx.objectStore('deleted').delete(['photos', photo.id]);
+      tx.objectStore('photos').put(photo);
+      tx.objectStore('photoImages').put(image);
+      return { result: stone ? 'revived' : 'added', first: before === 0 };
+    }),
+    // Delete: the photo, its image and a tombstone, in one transaction (D9). Gives { photo, image } for Undo, or null.
+    // stone: false for the Undo of an add a moment ago: that id was never anywhere else, so it needs no tombstone.
+    deletePhoto: (id, { stone = true } = {}) => run(['photos', 'photoImages', 'deleted'], 'readwrite', async tx => {
+      const [photo, image] = await Promise.all([ask(tx.objectStore('photos').get(id)), ask(tx.objectStore('photoImages').get(id))]);
+      if (!photo) return null;
+      tx.objectStore('photos').delete(id);
+      tx.objectStore('photoImages').delete(id);
+      if (stone) {
+        tx.objectStore('deleted').put({ store: 'photos', id, at: new Date().toISOString() });
+        await pruneTombstones(tx);
+      }
+      return { photo, image: image ?? null };
+    }),
+    // Undo: both back and the tombstone gone, in one transaction.
+    restorePhoto: ({ photo, image }) => run(['photos', 'photoImages', 'deleted'], 'readwrite', tx => {
+      tx.objectStore('photos').put(photo);
+      if (image) tx.objectStore('photoImages').put(image);
+      tx.objectStore('deleted').delete(['photos', photo.id]);
+      return photo;
+    }),
+    // What an import checks against: the photo ids here, the ids of deleted photos, and the photos here with no image.
+    photoIdsHere: () => run(['photos', 'photoImages', 'deleted'], 'readonly', async tx => {
+      const [ids, imageIds, stones] = await Promise.all([ask(tx.objectStore('photos').getAllKeys()), ask(tx.objectStore('photoImages').getAllKeys()),
+        ask(tx.objectStore('deleted').getAll())]);
+      const images = new Set(imageIds.map(String));
+      return { ids: ids.map(String), deleted: stones.filter(stone => stone?.store === 'photos').map(stone => stone.id),
+        missing: ids.map(String).filter(id => !images.has(id)) };
+    }),
+    // After an export: those photos marked exported, and lastPhotoExport set, in one transaction. A photo deleted
+    // meanwhile is skipped. Gives how many were marked.
+    markPhotosExported: (ids, at) => run(['photos', 'settings'], 'readwrite', async tx => {
+      const store = tx.objectStore('photos');
+      let marked = 0;
+      for (const id of ids) {
+        const photo = await ask(store.get(id));
+        if (!photo || !D.checkPhoto(photo)) continue;
+        if (photo.exported !== true) store.put({ ...photo, exported: true });
+        marked++;
+      }
+      tx.objectStore('settings').put({ key: 'lastPhotoExport', value: at });
+      return marked;
+    }),
 
     readSetting: key => run(['settings'], 'readonly', async tx => (await ask(tx.objectStore('settings').get(key)))?.value ?? null),
     saveSetting: (key, value) => run(['settings'], 'readwrite', tx => { tx.objectStore('settings').put({ key, value }); return value; }),

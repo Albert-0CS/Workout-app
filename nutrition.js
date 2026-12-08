@@ -74,8 +74,9 @@
   const undoButton = $('[data-undo]');
   let undoAction = null;
   let toastTimer = 0;
+  // Any other open dialog too (the photo view, 2d): a failed delete there is said where it can be seen (review 2026-12-05).
   function placeToast() {
-    const open = [sheet, menu].find(dialog => dialog.open);
+    const open = [sheet, menu, ...document.querySelectorAll('dialog')].find(dialog => dialog.open);
     const home = open || document.body;
     if (toastBox.parentElement !== home) home.append(toastBox);
   }
@@ -412,7 +413,8 @@
           // The circle and numbers open the Water sheet, as Home's row does, so the card keeps one row of buttons and its
           // height (D91, changed 2026-12-05 with the Undo button; before: an Edit button beside the quick add).
           h('button', { class: 'extra-open', type: 'button', 'aria-label': `${water.label}. Edit water`, 'data-water-edit': true, onclick: () => { extraOpener = 'data-water-edit'; begin(); showWater(); } },
-            h('span', { class: 'extra-top', role: 'img', 'aria-label': water.label, 'data-water-total': water.ml }, ring(water, 'water'), words('Water', water.text, ` / ${water.goalText} ${water.unit}`, true))),
+            // No role or name of its own: its words are in the button's name (review 2026-12-05).
+            h('span', { class: 'extra-top', 'data-water-total': water.ml }, ring(water, 'water'), words('Water', water.text, ` / ${water.goalText} ${water.unit}`, true))),
           h('div', { class: 'extra-actions' },
             h('button', { class: 'button extra-quick', type: 'button', text: quick.text, 'aria-label': `${quick.text} of water`, 'data-water-quick': true, onclick: quickWater }),
             // Undo (D100, 2026-12-05, your direction): takes back the day's most recent add; again, the one before. Always
@@ -2019,7 +2021,7 @@
   views.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { if (button.dataset.view !== state.view) showView(button.dataset.view); }));
   // Only what nutrition-progress.js uses; never the day screen's state (review 2026-12-03, optional 11).
   window.foodTab = Object.freeze({
-    h, put, nowIso, toast, saveFailed, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
+    h, put, nowIso, toast, saveFailed, placeToast, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
     closeSheet: () => sheet.close(), refreshDay: () => load(),
   });
 

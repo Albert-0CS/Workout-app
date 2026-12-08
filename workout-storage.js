@@ -367,7 +367,8 @@ window.workoutStorage = (() => {
   // None of this is in a backup, and every save here fails quietly: it must never stand between you and a workout.
   const DAY = 24 * 60 * 60 * 1000;
   const REMIND_AFTER_DAYS = 14;
-  const MARKS_VERSION = 1;   // see backupMarks
+  // See backupMarks. 2 since 2026-12-05 (review of the photos step): the nutrition fingerprint covers the body-fat goal too.
+  const MARKS_VERSION = 2;
   const readTime = text => {
     if (typeof text !== 'string') return null;
     const time = Date.parse(text);
@@ -384,12 +385,40 @@ window.workoutStorage = (() => {
   };
   // marks: backupMarks of what the file held, kept beside the time so the reminder can tell what changed since.
   // Without marks (an older caller) any marks kept before are dropped, so they are never read against a later backup.
+  // Since 2026-12-05 (D108) the marks also keep `food`: the time of the latest backup that held the food part. A file made
+  // without it (nutrition: null) carries the time from the marks before, so the food log is never counted as backed up by
+  // a file that left it out.
   const markExported = (now = new Date(), marks = null) => quietly(() => {
+    const before = { lastExport: readLastExport(), marks: readExportMarks() };
+    const food = marks?.nutrition ? now.toISOString() : marks ? lastFoodExport(before) : null;
+    // foodSettings: the nutrition fingerprint of that same backup, so the settings after a backup without the food part
+    // are compared with the last file that held them.
+    const foodSettings = typeof marks?.nutrition === 'string' ? marks.nutrition : marks ? lastFoodSettings(before) : null;
     localStorage.setItem(keys.lastExport, JSON.stringify(now.toISOString()));
-    if (marks) localStorage.setItem(keys.exportMarks, JSON.stringify({ v: MARKS_VERSION, at: now.toISOString(), weighIns: marks.weighIns ?? null, nutrition: marks.nutrition ?? null }));
+    if (marks) localStorage.setItem(keys.exportMarks, JSON.stringify({ v: MARKS_VERSION, at: now.toISOString(), weighIns: marks.weighIns ?? null, nutrition: marks.nutrition ?? null, food, foodSettings }));
     else localStorage.removeItem(keys.exportMarks);
   });
-  // { v, at, weighIns, nutrition } as markExported kept them, or null.
+  // The time of the latest backup that held the food part (D108), as an ISO string, or null when none is on record. Pure.
+  // marks: readExportMarks(). Marks kept with that backup decide: a food part in it (nutrition set) means that backup;
+  // none means the `food` time they carry (null when they carry none: marks from before 2026-12-05 cannot tell). With no
+  // marks for that backup (one made before marks were kept) it cannot be told, and the backup's own time is used, as before.
+  function lastFoodExport({ lastExport = null, marks = null } = {}) {
+    const exported = readTime(lastExport);
+    if (exported === null) return null;
+    // The food time means the same in marks of version 1 and 2.
+    const kept = marks && typeof marks === 'object' && (marks.v === 1 || marks.v === MARKS_VERSION) && readTime(marks.at) === exported ? marks : null;
+    if (!kept || typeof kept.nutrition === 'string') return new Date(exported).toISOString();
+    const food = readTime(kept.food);
+    return food !== null && food <= exported ? new Date(food).toISOString() : null;
+  }
+  // The nutrition fingerprint of the latest backup that held the food part, from marks of this version, or null.
+  function lastFoodSettings({ lastExport = null, marks = null } = {}) {
+    const exported = readTime(lastExport);
+    const kept = exported !== null && marks && typeof marks === 'object' && marks.v === MARKS_VERSION && readTime(marks.at) === exported ? marks : null;
+    if (!kept) return null;
+    return typeof kept.nutrition === 'string' ? kept.nutrition : typeof kept.foodSettings === 'string' ? kept.foodSettings : null;
+  }
+  // { v, at, weighIns, nutrition, food, foodSettings } as markExported kept them, or null.
   const readExportMarks = () => {
     try {
       const marks = JSON.parse(localStorage.getItem(keys.exportMarks));
@@ -428,9 +457,11 @@ window.workoutStorage = (() => {
       .map(record => ({ record, key: `${record.from ?? ''}|${record.createdAt ?? ''}|${canonical(record)}` }))
       .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ record }) => record);
     const settings = part.settings && typeof part.settings === 'object' ? part.settings : {};
-    return { targets, profile: settings.profile ?? null, goal: settings.goal ?? null, waterGoal: settings.waterGoal ?? null, stepGoal: settings.stepGoal ?? null };
+    // fatGoal since marks version 2 (the body-fat goal, D94).
+    return { targets, profile: settings.profile ?? null, goal: settings.goal ?? null, waterGoal: settings.waterGoal ?? null, stepGoal: settings.stepGoal ?? null,
+      fatGoal: settings.fatGoal ?? null };
   }
-  const hasSettings = set => Boolean(set && (set.targets.length || set.profile || set.goal || set.waterGoal || set.stepGoal));
+  const hasSettings = set => Boolean(set && (set.targets.length || set.profile || set.goal || set.waterGoal || set.stepGoal || set.fatGoal));
   // What markExported keeps for a backup file: { v, weighIns, nutrition } fingerprints. nutrition is null when the file
   // had no food part (it was still being read, or could not be read). v is what the fingerprints cover: a later change
   // to that (a new nutrition setting, say) raises it, and marks of another version are not used (the dates decide),
@@ -465,14 +496,18 @@ window.workoutStorage = (() => {
     const settings = nutritionSettings(nutrition);
     const exported = readTime(lastExport);
     if (exported === null) return list.some(isWorkout) || weights.length || hasSettings(settings) ? { reason: 'never' } : null;
+    const kept = marks && marks.v === MARKS_VERSION && readTime(marks.at) === exported ? marks : null;
+    // The last backup had no food part (review 2026-12-05): the nutrition settings are compared at once with the last
+    // backup that held it (foodSettings), or count when there is none, as foodBackupDue's 'no-food' does for the food log.
+    if (kept && kept.nutrition === null && settings &&
+      (typeof kept.foodSettings === 'string' ? fingerprint(settings) !== kept.foodSettings : hasSettings(settings))) return { reason: 'no-food' };
     const age = now.getTime() - exported;
     if (age <= REMIND_AFTER_DAYS * DAY) return null;
-    const kept = marks && marks.v === MARKS_VERSION && readTime(marks.at) === exported ? marks : null;
     const trained = list.some(workout => (savedTime(workout) ?? -Infinity) > exported);
     const weighed = typeof kept?.weighIns === 'string' ? fingerprint(weights) !== kept.weighIns
       : weights.some(entry => endOfDay(entry.date) > exported);
     const changed = !settings ? false : typeof kept?.nutrition === 'string' ? fingerprint(settings) !== kept.nutrition
-      : kept && kept.nutrition === null ? hasSettings(settings)
+      : kept && kept.nutrition === null ? (typeof kept.foodSettings === 'string' ? fingerprint(settings) !== kept.foodSettings : hasSettings(settings))
       : settings.targets.some(record => (readTime(record.createdAt) ?? -Infinity) > exported) ||
         (typeof settings.goal?.setOn === 'string' && endOfDay(settings.goal.setOn) > exported);
     if (!trained && !weighed && !changed) return null;
@@ -757,6 +792,6 @@ window.workoutStorage = (() => {
     hasDraft: () => localStorage.getItem(keys.draft) !== null,
     readBodyweight, saveBodyweight, removeBodyweight,
     exportAll, backupName, readBackup, restoreBackup,
-    readLastExport, markExported, readExportMarks, backupMarks, fingerprint, nutritionSettings, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
+    readLastExport, markExported, readExportMarks, lastFoodExport, lastFoodSettings, backupMarks, fingerprint, nutritionSettings, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
   };
 })();

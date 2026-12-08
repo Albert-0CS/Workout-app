@@ -530,7 +530,8 @@ const test = async (name, run) => { await run(); passed.push(name); };
     const b = browser();
     const marks = b.storage.backupMarks({ weighIns: [W('2026-11-01', 80)], nutrition: part() });
     assert.equal(b.storage.markExported(new Date('2026-12-01T09:30:00Z'), marks), true);
-    assert.deepEqual(p(b.storage.readExportMarks()), { v: 1, at: '2026-12-01T09:30:00.000Z', weighIns: marks.weighIns, nutrition: marks.nutrition });
+    assert.deepEqual(p(b.storage.readExportMarks()), { v: 2, at: '2026-12-01T09:30:00.000Z', weighIns: marks.weighIns, nutrition: marks.nutrition,
+      food: '2026-12-01T09:30:00.000Z', foodSettings: marks.nutrition }, 'with the food part, this backup is the last one that held it (D108)');
     assert.ok(!JSON.stringify(b.storage.exportAll()).includes(marks.weighIns), 'device state, not backup content');
     b.storage.markExported(new Date('2026-12-02T09:30:00Z'));
     assert.equal(b.storage.readExportMarks(), null, 'a backup marked without marks leaves none to be read against it');
@@ -596,16 +597,27 @@ const test = async (name, run) => { await run(); passed.push(name); };
     assert.equal(noFood.nutrition, null);
     const remind = more => p(storage.backupReminder({ lastExport: at, workouts: [], weighIns: weighed, now, ...more }));
     // Targets made on 2026-11-01, before the backup: the dates alone would say nothing new, but the file had no food part.
-    assert.deepEqual(remind({ nutrition: part(), marks: noFood }), { reason: 'old', days: 22 }, 'settings saved, the backup had no food part: remind');
+    // Since the photos review (2026-12-05): at once, not after 14 days, as the food log's own 'no-food'.
+    assert.deepEqual(remind({ nutrition: part(), marks: noFood }), { reason: 'no-food' }, 'settings saved, the backup had no food part and none on record did: remind');
+    const day = p(storage.backupReminder({ lastExport: at, workouts: [], weighIns: weighed, now: new Date('2026-11-11T12:00:00Z'), nutrition: part(), marks: noFood }));
+    assert.deepEqual(day, { reason: 'no-food' }, 'a day later, not 14');
+    assert.deepEqual(remind({ nutrition: part(), marks: { ...noFood, foodSettings: storage.backupMarks({ nutrition: part() }).nutrition } }), null,
+      'the settings as the last backup with the food part held them: nothing new');
+    assert.deepEqual(remind({ nutrition: part({ goal: { weight: 70, unit: 'kg', setOn: '2026-11-05', goal: 'lose' } }), marks: { ...noFood, foodSettings: storage.backupMarks({ nutrition: part() }).nutrition } }),
+      { reason: 'no-food' }, 'a goal set since that backup: at once');
     assert.equal(remind({ nutrition: part({}, []), marks: noFood }), null, 'no setting saved: nothing to cover');
     assert.equal(remind({ nutrition: null, marks: noFood }), null, 'the food part cannot be read now: nothing from the settings');
     // Marks of another version: the dates decide (the targets, made before the backup, do not count).
     const food = part();
-    const other = { ...storage.backupMarks({ weighIns: weighed, nutrition: food }), at, v: 2 };
-    assert.equal(remind({ nutrition: part({ waterGoal: { ml: 3000 } }), marks: other }), null, 'v 2 marks ignored: a water goal cannot be told by date');
-    assert.deepEqual(remind({ nutrition: part({ waterGoal: { ml: 3000 } }), marks: { ...other, v: 1 } }), { reason: 'old', days: 22 }, 'the same marks at v 1 are used');
+    const other = { ...storage.backupMarks({ weighIns: weighed, nutrition: food }), at, v: 1 };
+    assert.equal(remind({ nutrition: part({ waterGoal: { ml: 3000 } }), marks: other }), null, 'v 1 marks ignored: a water goal cannot be told by date');
+    assert.deepEqual(remind({ nutrition: part({ waterGoal: { ml: 3000 } }), marks: { ...other, v: 2 } }), { reason: 'old', days: 22 }, 'the same marks at v 2 are used');
     assert.equal(remind({ nutrition: food, marks: { ...other, v: undefined } }), null, 'marks with no version are not used either');
-    assert.equal(storage.backupMarks({}).v, 1);
+    assert.equal(storage.backupMarks({}).v, 2, 'version 2: the body-fat goal is in the fingerprint');
+    assert.notEqual(storage.backupMarks({ nutrition: part({ fatGoal: { percent: 15, setOn: '2026-11-01', startPercent: 20, method: 'scale', goal: 'lose' } }) }).nutrition,
+      storage.backupMarks({ nutrition: part() }).nutrition, 'a body-fat goal changes the fingerprint');
+    assert.deepEqual(remind({ nutrition: part({ fatGoal: { percent: 15, setOn: '2026-11-01', startPercent: 20, method: 'scale', goal: 'lose' } }), marks: { ...other, v: 2 } }),
+      { reason: 'old', days: 22 }, 'a body-fat goal set since the backup counts');
   });
 
   await test('without marks, a goal weight set on the backup\'s own day counts (the end of that day), the day before does not', () => {

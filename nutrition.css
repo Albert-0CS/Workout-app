@@ -320,3 +320,30 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
   .extra .goal-ring { --ring-size: 44px; --ring-width: 5px; }
   .extra-nums small { display: block; }
 }
+
+/* ---------- progress photos (2d, second commit) ---------- */
+.photo-add { display: grid; gap: var(--space-2); }
+.photo-add .choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.photo-add .choice-row .button { min-height: 44px; }
+.photo-section { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.photo-section h3 { font-size: .9375rem; font-weight: 600; }
+.photo-panel { display: grid; gap: var(--space-3); min-width: 0; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.photo-grid:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--radius-md); }
+.photo-ask { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
+.photo-thumb { display: grid; gap: var(--space-1); width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted); font: inherit; font-size: .75rem; text-align: left; cursor: pointer; }
+.photo-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-md); background: var(--surface-raised); }
+.photo-thumb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.photo-caption { overflow-wrap: anywhere; }
+.photo-compare-pickers, .photo-compare-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.photo-compare .field select { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-2); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
+.photo-half { display: grid; gap: var(--space-1); min-width: 0; margin: 0; }
+.photo-half img { aspect-ratio: auto; object-fit: contain; }
+.photo-half figcaption { display: grid; font-size: .8125rem; }
+.photo-half-date { color: var(--text); font-weight: 600; }
+.photo-half-weight { color: var(--muted); font-variant-numeric: tabular-nums; }
+.photo-export .button-primary { justify-self: start; }
+dialog.photo-viewer { width: min(720px, 100%); max-width: 100%; max-height: 100%; margin: auto; padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+dialog.photo-viewer::backdrop { background: #000d; }
+.photo-viewer-inner { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+.photo-viewer-frame img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; border-radius: var(--radius-md); background: #000; }
