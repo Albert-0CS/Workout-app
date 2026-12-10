@@ -147,6 +147,7 @@ require('./test-backup.cjs'); // backup, restore and the body-weight log in work
 require('./test-logger-extras.cjs'); // the rest timer, exercise notes, free-workout jumps and nickname search; prints its own PASS line, and sets a failing exit code itself
 require('./test-logger-order.cjs'); // the logger's Done / Now / Up next groups, Finish exercise, swap and move, pop-up set edits (2026-12-08); prints its own PASS line, and sets a failing exit code itself
 require('./test-history.cjs'); // personal bests (records.js) and weekly sets per muscle (weekly-sets.js); prints its own PASS line, and sets a failing exit code itself
+require('./test-muscle-stimulus.cjs'); // the muscle stimulus figure (muscle-stimulus.js, 2026-12-09): weights, scale, ramp, contrast; prints its own PASS line, and sets a failing exit code itself
 require('./test-nutrition-history.cjs'); // the Nutrition view of History (nutrition-history.js) and its read (nutritionStorage.readHistoryLog in nutrition-storage.js); prints its own PASS line, and sets a failing exit code itself
 require('./test-photos.cjs'); // progress photos (nutrition-data.js), the ZIP file (nutrition-zip.js), the schema and the backup reminder's food-part mark (2026-12-05); prints its own PASS line, and sets a failing exit code itself
 require('./test-food-search.cjs'); // the Open Food Facts search (nutrition-online.js) and fibre and net carbs (2e); prints its own PASS line, and sets a failing exit code itself
