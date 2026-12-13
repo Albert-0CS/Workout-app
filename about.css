@@ -1,0 +1,68 @@
+/* About this app (2026-12-09, track D3). Cards on the shared surfaces, one column, text at the app's reading size. */
+.about { display: grid; gap: var(--space-4); max-width: 720px; padding-block-start: clamp(24px, 4vw, 44px); }
+.about h1 { margin-bottom: var(--space-1); }
+.about-lead { max-width: 60ch; color: var(--text); font-size: 1rem; line-height: 1.55; }
+.about-card { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); line-height: 1.55; }
+.about-card h2 { font-size: 1.125rem; font-weight: var(--weight-title); }
+.about-card p, .about-card li, .about-card dd { color: var(--text); }
+.about-note { color: var(--muted) !important; }
+.about-card ul { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: 1.2em; }
+.about-card a:not(.button) { color: var(--primary); text-underline-offset: .2em; }
+.about-card a:not(.button):hover { color: var(--primary-hover); }
+.about-card strong { font-weight: var(--weight-title); }
+
+/* The privacy promise: three lines, each led by its point. */
+.about-promise { list-style: none; padding-inline-start: 0 !important; }
+.about-promise li { padding-inline-start: var(--space-3); border-inline-start: 3px solid var(--primary-border); }
+
+/* The two explanations open on a tap (secondary detail behind a disclosure, DESIGN_SYSTEM.md). */
+.about-more { border-top: 1px solid var(--border); }
+.about-more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  font-weight: var(--weight-control);
+  cursor: pointer;
+  list-style: none;
+}
+.about-more summary::-webkit-details-marker { display: none; }
+.about-more summary:hover { color: var(--primary); }
+.about-chevron { flex: none; width: 9px; height: 9px; margin-inline-end: var(--space-1); border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.about-more[open] .about-chevron { transform: translateY(2px) rotate(-135deg); }
+.about-more-body { display: grid; gap: var(--space-3); padding-block-end: var(--space-4); }
+
+.about-link-button { justify-self: start; }
+.about-link-button:active { transform: scale(.97); }
+
+.about-credits { display: grid; gap: var(--space-3); margin: 0; }
+.about-credits div { display: grid; gap: 2px; }
+.about-credits dt { color: var(--muted); font-size: .75rem; }
+/* The licence texts themselves (Apache 2.0 asks that a copy reach the user), readable on a phone and offline. */
+.about-licence summary { font-size: var(--font-label); }
+.about-licence pre {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: .75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.about-version p { color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.55em; }
+
+@media (max-width: 700px) {
+  .about-card { padding-inline: var(--space-3); }
+}
+
+/* Motion (P8): the chevron turns and the opened text rises in; none of it under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .about-chevron { transition: transform 200ms var(--ease); }
+  .about-more[open] .about-more-body { animation: about-rise 200ms var(--ease) both; }
+  .about-link-button { transition: transform 120ms var(--ease); }
+}
+@keyframes about-rise { from { opacity: 0; transform: translateY(-6px); } }

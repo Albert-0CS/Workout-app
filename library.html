@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121314">
   <title>Exercise library · Workout Optimizer</title>
   <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -13,6 +15,7 @@
   <script src="equipment.js" defer></script>
   <script src="exercise-search.js" defer></script>
   <script src="library.js" defer></script>
+  <script src="library-offline.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
 <body>
@@ -33,6 +36,37 @@
     <header class="library-heading">
       <h1>Exercise library</h1>
     </header>
+
+    <section id="offline-guides" class="offline-guides" data-offline-guides data-state="ready">
+      <div class="offline-guides-row">
+        <div class="offline-guides-text">
+          <h2 id="offline-guides-title">Guides offline</h2>
+          <p class="offline-guides-meta" data-guides-meta tabindex="-1">Checking…</p>
+        </div>
+        <div class="offline-guides-actions">
+          <button class="button" type="button" data-guides-start hidden>Download</button>
+          <button class="button" type="button" data-guides-cancel hidden>Cancel</button>
+          <button class="button button-quiet" type="button" data-guides-manage aria-expanded="false" aria-controls="offline-guides-panel" hidden>Manage</button>
+        </div>
+      </div>
+      <div class="offline-guides-progress" data-guides-progress hidden>
+        <div class="offline-guides-bar" role="progressbar" aria-labelledby="offline-guides-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+      </div>
+      <p class="offline-guides-message" data-guides-message hidden></p>
+      <div id="offline-guides-panel" class="offline-guides-panel" data-guides-panel hidden>
+        <p>The saved guides and their pictures are on this phone and open with no signal.</p>
+        <p class="offline-guides-note" data-guides-note hidden>Safari can clear saved guides when the phone is low on space or this site goes unused for a week. The Home Screen app keeps its own copy: open it from your Home Screen and download the guides there.</p>
+        <button class="button" type="button" data-guides-remove>Remove saved guides</button>
+        <div class="offline-guides-confirm" data-guides-confirm hidden>
+          <p>Remove the saved guides? You will need a signal to download them again.</p>
+          <div class="offline-guides-confirm-actions">
+            <button class="button" type="button" data-guides-confirm-remove>Remove</button>
+            <button class="button" type="button" data-guides-keep>Keep</button>
+          </div>
+        </div>
+      </div>
+      <p class="offline-guides-live" role="status" data-guides-live></p>
+    </section>
 
     <div class="library-controls" hidden>
       <form class="library-discovery" role="search" aria-label="Exercise library">
@@ -73,7 +107,11 @@
       </aside>
 
       <section class="library-results" aria-label="Matching exercises" tabindex="-1">
-        <p class="library-empty" hidden>No exercises match these filters. Remove a filter or choose an earlier step above.</p>
+        <div class="library-empty" hidden>
+          <span class="library-empty-mark" aria-hidden="true"><span class="app-icon" data-icon="books"></span></span>
+          <p class="library-empty-text">No exercises match these filters. Remove a filter or choose an earlier step above.</p>
+          <button class="button library-empty-reset" type="button">Show all exercises</button>
+        </div>
         <ul class="exercise-results">
           <li class="exercise-result">
             <img src="thumbs/stiff-legged-deadlift-movement-model.webp" alt="" width="1068" height="1472">
@@ -2585,6 +2623,7 @@
         </ul>
       </section>
     </div>
+    <p class="library-about"><a href="about.html">About this app</a> <span>How it works, your privacy and credits.</span></p>
   </main>
 </body>
 </html>

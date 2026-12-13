@@ -153,6 +153,7 @@ require('./test-food-search.cjs'); // the Open Food Facts search (nutrition-onli
 require('./test-food-units.cjs'); // units (conversions, the display note, the older app meeting them) and the food database (USDA list, local search, brand results as you type, the build script); prints its own PASS line, and sets a failing exit code itself
 require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barcode through the backup and main's frozen code, and the reader's own offline cache (2f); prints its own PASS line, and sets a failing exit code itself
 require('./test-start-flow.cjs'); // the one way to start a workout (start-flow.js) and the tab list (app-navigation.js), 2026-12-08; prints its own PASS line
+require('./test-offline.cjs'); // the offline worker, offline-guides.json and Download all guides (library-offline.js), 2026-12-09; prints its own PASS line, and sets a failing exit code itself
 // The app's font (2026-12-08): the WOFF2 the pages load holds the TTF master's tables byte for byte. After changing the
 // TTF, run node tools/make-woff2.cjs.
 {
