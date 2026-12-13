@@ -85,6 +85,7 @@ test('the tab each page marks: History marks Progress, the logger none, a profil
   assert.equal(nav.currentTab('index.html'), 'index.html');
   assert.equal(nav.currentTab('nutrition.html'), 'nutrition.html');
   assert.equal(nav.currentTab('workout.html'), null);
+  assert.equal(nav.currentTab('about.html'), null);   // About marks no tab (2026-12-13, the lead's ruling)
   assert.equal(nav.currentTab('flat-bench-press.html'), 'library.html');
 });
 

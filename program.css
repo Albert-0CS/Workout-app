@@ -10,6 +10,16 @@
 .program-step-count { display: inline-block; margin-bottom: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--surface-raised); color: var(--muted); font-size: .75rem; }
 
 /* Frequency and muscle filters share the tonal selection treatment. */
+/* Not picked: muted words on a neutral fill, as the Day | Body switch does, so the picked teal chip is the stronger
+   state (review item 12, 2026-12-09). */
+.program-setup .button[aria-pressed="false"] { background: var(--surface-raised); color: var(--muted); }
+/* Hover only where a pointer really hovers: on a touch screen :hover sticks to the last chip tapped (review D1-1 C4). */
+@media (hover: hover) {
+  .program-setup .button[aria-pressed="false"]:hover { border-color: var(--border-strong); color: var(--text); }
+}
+@media (hover: none) {
+  .program-setup .button[aria-pressed="false"]:hover { border-color: transparent; background: var(--surface-raised); }
+}
 .program-setup .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
 .program-chips, .program-day-muscles, .program-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .program-frequency { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); margin-block: var(--space-4); padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface); }
@@ -30,7 +40,14 @@
   background: var(--surface-raised);
   cursor: pointer;
 }
-.program-split-option:hover { border-color: var(--border-strong); }
+@media (hover: hover) {
+  .program-split-option:hover { border-color: var(--border-strong); }
+}
+/* A split row presses in like every button (P6; review D1-1 C3). */
+@media (prefers-reduced-motion: no-preference) {
+  .program-split-option { transition: border-color 140ms var(--ease), background-color 140ms var(--ease), scale var(--motion-press) var(--ease); }
+  .program-split-option:active { scale: .98; }
+}
 .program-split-option:has(input:checked) { border-color: var(--primary-border); background: var(--surface-tonal); }
 .program-split-option:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .program-split-option input { flex-shrink: 0; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); }

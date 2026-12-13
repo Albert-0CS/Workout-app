@@ -14,6 +14,38 @@ Use `--bg`, `--surface`, `--surface-raised` and `--surface-tonal` for the four l
 
 `app-navigation.js` adds **Home**, **Nutrition**, **Progress** (`history.html`, the page titled Progress since 2026-12-08; "History" now means only one exercise's past sets), **Program** and **Library** on every product page, and a round teal **+** on the right (`.app-start`: `--primary` fill, `--on-primary` plus, named "Start a workout") that starts a workout through `start-flow.js` (since 2026-12-08; before, the tabs were Home, Log, Nutrition, Program and Library). On phones, `.app-tabs` is a floating opaque bar with an inset active tab: five tabs with 11 px labels and 22 px icons, then "+" at 52 px. Below 360 px the tabs show icons only and keep each label, hidden from sight, as the tab's name. `--app-tabs-offset` (78 px plus the safe area; the bar is 62 px) also positions the workout footer and the Nutrition add dock above the tabs. On desktop, the same destinations and "+" (44 px) sit in the header, without icons below 900 px; on a profile, which keeps its History link in the header, the brand shows only its mark from 701 to 999 px. The logger marks no tab; History marks Progress; a profile marks Library. In the logger with a workout open, "+" is named **Add exercise** and opens the Add exercise picker.
 
+Since 2026-12-09 the tabs you are not on show line icons (one 16-unit stroke on Phosphor's 256 grid, the `--icon-*-line` tokens in `styles.css`) and the tab you are on shows the filled Phosphor icon as well as teal (P10). Each phone tab is a size container: when a tab is narrower than its longest label ("Progress", 4.32 em), the tabs show icons only, as below 360 px: at 110 % text on a 360 or 375 px phone, 115 % at 390 px, 150 % at 430 px. In forced colours the icons keep a system colour (`CanvasText`, `Highlight` for the tab you are on, which also gets a `Highlight` outline, as a picked chip does) and labels never come back cut. Taps on `.button`, `.app-tab`, `.app-start` and the calendar days use `touch-action: manipulation`, so a double tap never zooms. Every page's `theme-color` is `#121314` (`--bg`).
+
+### Motion
+
+Tokens (`:root` in `styles.css`), used only inside `@media (prefers-reduced-motion: no-preference)`; under reduce every element shows its final state at once:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--motion-press` | 100 ms | a control pressed (`scale: .97`) |
+| `--motion-quick` | 160 ms | a small state change |
+| `--motion-rise` | 200 ms | a sheet, menu, start sheet or toast coming in; the `.just-changed` pop |
+| `--motion-exit` | 140 ms | the same leaving (with `--ease-exit`) |
+| `--motion-slow` | 300 ms | content swapping in place (a section switch, a figure's colours) |
+| `--motion-fill` | 600 ms | a bar, ring or chart filling to its value |
+| `--ease` / `--ease-exit` | `cubic-bezier(.22, 1, .36, 1)` / `cubic-bezier(.4, 0, 1, 1)` | in / out |
+
+Built in, no work needed: `dialog.sheet` and `dialog.start-sheet` rise 24 px and fade in, `dialog.menu` drops 8 px, and they leave the same way where the browser supports `overlay` (Chrome, Edge; elsewhere they close at once); `.toast` rises when it gets its words; every `.button` (the primary keeps its own), `.app-tab` and tag has a pressed state; a `.goal-ring` glides from its last value when the same ring gets a new `--fill`; `WorkoutChart` charts draw in once per container, the first time a quarter of the chart is on screen (bars grow up from the axis, lines wipe in; `animate: false` skips it); program setup's steps slide in with `.swap-in` from the side they come from. Every animation uses fill mode `backwards`, so nothing it sets stays on an element afterwards. Calendar days and split rows press in too. On an iPhone `:active` only shows because `app-navigation.js` adds a passive `touchstart` listener. With reduced motion a press brightens the control instead of scaling it. Hover styles that would stick after a tap sit inside `@media (hover: hover)` (program setup so far). A sheet's fade is 100 ms, shorter than its 200 ms rise.
+
+Utility classes for every track (add the class when the thing appears or its numbers land):
+
+| Class | Does | Principle |
+| --- | --- | --- |
+| `.rise-in` | fades in and rises 12 px | P4 |
+| `.swap-in` | fades in from the side; set `--swap-from: 16px` or `-16px` for the direction | P8 |
+| `.fade-in` | fades in over 300 ms | P3 (the figure's colours) |
+| `.fill-on-land` | on a bar's fill element: grows from 0 to its width; on a `.goal-ring`: fills from 0 | P3, P12 |
+| `.just-changed` | a 200 ms pop on the number or row that changed | P1 |
+| `.confirm-pop` | a stronger pop with a teal glow, for big moments | P9 |
+| `.toast.is-leaving` | the toast's exit: add it, wait `--motion-exit`, then empty the toast | P4 |
+
+Remove `.just-changed` / `.confirm-pop` after `animationend` so they can play again.
+
 ### Type
 
 One family, Plus Jakarta Sans, from `assets/type/PlusJakartaSans.woff2` (preloaded on Home, Progress, Program, Library, the logger and Nutrition; the TTF stays in the offline set as the fallback for this release), until the owner picks a family from `planning/font-preview.html`. Weights (2026-12-08): `--weight-title` 700 for titles, headings and large display numbers, `--weight-text` 400 for everything else, `--weight-control` 600 only for buttons and tab labels. No other weight is used.
