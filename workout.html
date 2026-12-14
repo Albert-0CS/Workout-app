@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121314">
   <title>New workout · Workout Optimizer</title>
   <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -20,6 +22,9 @@
   <script src="logger-extras.js" defer></script>
   <script src="workout-edit.js" defer></script>
   <script src="records.js" defer></script>
+  <script src="workout-why.js" defer></script>
+  <script src="workout-sheets.js" defer></script>
+  <script src="workout-summary.js" defer></script>
   <script src="workout.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
@@ -73,6 +78,9 @@
         <div class="rest-timer-actions">
           <button class="button" type="button" data-rest-step="-15" aria-label="Rest 15 seconds less">−15</button>
           <button class="button" type="button" data-rest-step="15" aria-label="Rest 15 seconds more">+15</button>
+          <button id="rest-sound" class="button rest-sound" type="button" aria-pressed="true" aria-label="Sound when rest ends" hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="sound-wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="sound-slash" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
+          </button>
           <button id="rest-dismiss" class="button" type="button" aria-label="Dismiss the rest timer">✕</button>
         </div>
       </div>
@@ -212,7 +220,7 @@
         <div class="logger-footer-inner">
           <p class="footer-clock" hidden><span class="logger-sr">Workout time </span><time data-elapsed>0:00</time></p>
           <p id="session-totals"></p>
-          <button class="button footer-add" type="button" data-pick>+ Add exercise</button>
+          <button class="button footer-add" type="button" data-pick>+ Add<span class="footer-add-more"> exercise</span></button>
           <button id="finish-workout" class="button" type="button" disabled>Finish workout</button>
         </div>
       </footer>
@@ -226,8 +234,18 @@
         <h2 id="summary-title" tabindex="-1">Workout complete</h2>
         <p id="summary-totals"></p>
         <p id="summary-note" class="summary-note" hidden></p>
+        <div id="summary-bests" class="summary-bests" hidden></div>
+        <!-- In the hero, where it is wanted (review 1, S5); Edit and Delete stay at the foot. -->
+        <button id="share-workout" class="button summary-share" type="button" aria-haspopup="dialog" hidden>Share workout</button>
       </div>
       <ul id="summary-exercises" class="summary-checklist" aria-label="Completed exercises"></ul>
+      <!-- Next time (2026-12-09): what each exercise will ask for next time and why, from the progression rules. -->
+      <section id="next-time" class="next-time" aria-labelledby="next-time-title" hidden>
+        <h3 id="next-time-title">Next time</h3>
+        <p id="next-time-intro" class="next-time-intro"></p>
+        <ul id="next-time-list" class="next-time-list"></ul>
+        <p id="next-time-note" class="next-time-intro" hidden></p>
+      </section>
       <a class="button button-primary" href="index.html">Back to home</a>
       <a class="history-link summary-all-workouts" href="history.html" aria-label="All workouts">All workouts →</a>
       <div id="summary-actions" class="summary-actions">
@@ -260,6 +278,22 @@
   <!-- One exercise's pop-up: a Done exercise's sets (to see and change), an Up next exercise's targets, or the open
        exercise's ⋯ menu. Drawn by workout.js; Escape and the dimmed backdrop close it, and focus goes back. -->
   <dialog id="exercise-sheet" class="exercise-sheet" aria-labelledby="sheet-title" closedby="any"></dialog>
+
+  <!-- The share card (2026-12-09): the finished workout as a picture, to share or save. Drawn by workout-summary.js. -->
+  <dialog id="share-card" class="share-card" aria-labelledby="share-title" closedby="any">
+    <div class="sheet-body">
+      <header class="sheet-head">
+        <div class="ex-info"><h2 id="share-title" tabindex="-1">Share your workout</h2><p>A picture of this workout, to send or keep.</p></div>
+        <button id="share-close" class="button sheet-close" type="button" aria-label="Close"><span aria-hidden="true">✕</span></button>
+      </header>
+      <img id="share-preview" class="share-preview" alt="" width="1080" height="1350" hidden>
+      <p id="share-status" class="sheet-line" role="status"></p>
+      <div class="share-actions">
+        <button id="share-send" class="button button-primary" type="button" hidden>Share</button>
+        <a id="share-save" class="button" href="workout.html" download hidden>Save image</a>
+      </div>
+    </div>
+  </dialog>
 
   <!-- The logger's own yes-or-no question (no browser confirm), e.g. before moving on from an exercise in progress. -->
   <dialog id="logger-confirm" class="logger-confirm" role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">

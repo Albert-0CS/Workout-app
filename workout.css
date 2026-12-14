@@ -91,7 +91,7 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
 .set-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-4); }
 .field-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: 44px; font-size: var(--font-label); font-weight: var(--weight-text); }
 .field-heading select { min-height: 44px; padding-inline: var(--space-1); border: 0; background: transparent; color: var(--text-soft); }
-#exercise-search { min-width: 0; min-height: 52px; padding: var(--space-2); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit; }
+#exercise-search { min-width: 0; min-height: 52px; padding: var(--space-2); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; }
 .edit-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); }
 
 /* ---------- The session screen (logger redesign, 2026-12-08) ----------
@@ -384,11 +384,9 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
 .picker-item img { width: 44px; height: 44px; }
 .picker-item small { display: block; color: var(--muted); font-size: .8rem; font-weight: var(--weight-text); }
 .picker-empty { color: var(--muted); }
-/* iOS Safari zooms into form controls smaller than 16px. */
-@media (pointer: coarse) {
-  .field-heading select { font-size: 1rem; }
-  #set-unit { font-size: 1rem; }
-}
+/* iOS Safari zooms into form controls smaller than 16px: every field in the logger, its pop-ups, the picker and the
+   editor is 16 px (2026-12-09, the showcase review's item 2; before, only on a coarse pointer for two of them). */
+:is(#logger, #workout-edit, #workout-setup, .exercise-picker, .exercise-sheet) :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font-size: 1rem; }
 @media (min-width: 760px) {
   .workout-exercises .session-add { margin-top: var(--space-3); }
 }
@@ -521,3 +519,95 @@ html:has(#rest-timer:not([hidden])) { scroll-padding-top: 84px; }
 .summary-exercise .exercise-card-note { margin-top: var(--space-1); }
 /* All workouts (history.html), on its own line under Back to home. */
 .summary-all-workouts { display: flex; width: fit-content; margin: var(--space-2) auto 0; }
+
+/* ---------- The explaining coach, the tone, the share card (2026-12-09, run D2) ---------- */
+/* "Why this target?" on the open exercise: a quiet teal text button under the plan, 44 px tall. */
+.why-open { justify-self: start; min-height: 44px; margin-block: -8px -6px; padding: 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: var(--font-label); font-weight: var(--weight-control); text-align: start; cursor: pointer; touch-action: manipulation; }
+.why-open:hover { text-decoration: underline; text-underline-offset: .2em; }
+.why-target { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface); }
+.why-target span { color: var(--muted); font-size: .75rem; }
+.why-target strong { font-size: 1.125rem; font-weight: var(--weight-title); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.why-rule { font-size: 1rem; line-height: 1.4; }
+.why-lines { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: 1.1em; color: var(--text-soft); font-size: var(--font-label); }
+.why-sessions th[scope="row"] { white-space: nowrap; color: var(--muted); font-weight: var(--weight-text); }
+.why-sessions td { overflow-wrap: anywhere; }
+.why-built > * { background: color-mix(in srgb, var(--primary) 8%, transparent); }
+.sheet-sets small.why-built-note { color: var(--primary); }
+.why-sheet .sheet-actions .button { flex-grow: 1; }
+
+/* P16: a finished exercise's top set beside last time's, quietly under its sets. */
+.ex-change { color: var(--text-soft); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.summary-exercise .ex-change { margin-top: var(--space-1); }
+
+/* The speaker beside the rest timer: pressed while the tone is on; the slash shows while it is off. */
+.rest-sound svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rest-sound .sound-slash, .rest-sound.sound-off .sound-wave { display: none; }
+.rest-sound.sound-off .sound-slash { display: inline; }
+.rest-sound.sound-off { color: var(--muted); }
+.rest-timer.rest-done .rest-sound { background: var(--on-primary); color: var(--primary); }
+.rest-timer.rest-done .rest-sound.sound-off { color: var(--primary); opacity: .8; }
+
+/* The summary's new bests (P2: said plainly, with a small pop once, right after finishing). */
+.summary-bests { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: var(--space-1) var(--space-2); max-width: 46ch; color: var(--text); font-size: var(--font-label); overflow-wrap: anywhere; }
+.summary-bests { flex-direction: column; align-items: center; }
+.bests-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; text-align: center; }
+.bests-name { font-weight: var(--weight-title); }
+.bests-set { white-space: nowrap; }
+.bests-more { color: var(--muted); }
+.summary-share { min-height: 44px; margin-top: var(--space-2); }
+.summary-share[hidden] { display: none; }
+.sheet-stats-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bests-mark { padding: 1px 10px; border: 1px solid var(--chart-strength); border-radius: var(--radius-full); color: var(--chart-strength); font-weight: var(--weight-title); white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .celebrate .bests-pop { animation: rise-in 420ms 520ms ease-out both; }
+  .celebrate .bests-pop .bests-mark { animation: pop-in 460ms 640ms cubic-bezier(.34, 1.56, .64, 1) both; }
+}
+
+/* Next time: each exercise's next target and the rule behind it. */
+.next-time { display: grid; gap: var(--space-2); padding-block: var(--space-4); border-bottom: 1px solid var(--border); }
+.next-time h3 { font-size: 1.125rem; }
+.next-time-intro { color: var(--muted); font-size: var(--font-label); }
+.next-time-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.next-time-item { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
+.next-time-item h4 { margin: 0; font-size: 1rem; font-weight: var(--weight-title); }
+.next-time-target { font-variant-numeric: tabular-nums; font-weight: var(--weight-title); color: var(--text); }
+.next-time-why { color: var(--text-soft); font-size: var(--font-label); }
+.next-time-free, .next-time-left { background: transparent; }
+
+/* The share card: the same pop-up as an exercise's, with the picture in it. */
+.share-card { width: min(480px, 100%); max-width: 100%; max-height: min(92dvh, 860px); margin: auto auto 0; padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border-strong); border-bottom: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--surface-raised); color: var(--text); }
+.share-card::backdrop { background: rgba(0, 0, 0, .62); }
+html:has(.share-card[open]) { overflow: hidden; }
+@media (min-width: 560px) {
+  .share-card { margin: auto; border-bottom: 1px solid var(--border-strong); border-radius: var(--radius-xl); }
+}
+.share-preview { display: block; justify-self: center; width: auto; max-width: 100%; height: auto; max-height: 46dvh; aspect-ratio: 4 / 5; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.share-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.share-actions .button { flex: 1 1 140px; min-height: 48px; }
+.share-actions .button[hidden] { display: none; }
+#share-title:focus { outline: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .share-card[open] { animation: sheet-rise 220ms cubic-bezier(.22, 1, .36, 1); }
+  .share-card[open]::backdrop { animation: fade-in 180ms ease; }
+}
+.summary-actions .button[hidden] { display: none; }
+
+/* At 320 px the footer stays one row (2026-12-09, the showcase review's item 13): the clock, "+ Add" (its name is still
+   "+ Add exercise", the rest kept for screen readers) and Finish workout, with less padding, so it no longer takes two
+   rows above the tab bar. The rest timer's four buttons keep 44 px and leave its words on one line. */
+@media (max-width: 399px) {
+  .logger-footer { padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom)); }
+  .logger-footer-inner { flex-wrap: nowrap; }
+  .logger-footer-inner .footer-clock { flex: none; }
+  .logger-footer-inner .button { min-width: 0; padding-inline: 10px; white-space: nowrap; }
+  .logger-footer-inner .footer-add { flex: none; }
+  .logger-footer-inner #finish-workout { flex: 1 1 auto; }
+  .rest-timer { gap: var(--space-2); padding-inline-start: var(--space-2); }
+  .rest-timer-actions { gap: 2px; }
+  .rest-timer-actions .button { min-width: 44px; padding-inline: 4px; }
+}
+
+/* "+ Add" only below 360 px, where "+ Add exercise" no longer fits beside Finish workout (review 1, S9). */
+@media (max-width: 359px) {
+  .footer-add-more { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

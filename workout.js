@@ -1,6 +1,6 @@
 (() => {
   const { workoutStorage, workoutProgram: P, workoutProgression: G, workoutEquipment: E, workoutCoach: C,
-    restTimer: R, exerciseNotes: N, exerciseSearch: S, loggerOrder: O } = window;
+    restTimer: R, exerciseNotes: N, exerciseSearch: S, loggerOrder: O, workoutWhy: W, workoutSheets: SH, workoutSummary: SM, restSound: RS } = window;
   const $ = selector => document.querySelector(selector);
   const picker = $('#exercise-picker');
   const search = $('#exercise-search');
@@ -98,6 +98,15 @@
   let restTicker;
   // The rest was still running when last drawn, so the next draw that finds it over is the moment it ended.
   let restRunning = false;
+  // The tone at the end of a rest (2026-12-09): Web Audio, unlocked by the tap on a set's tick, switched off and on with
+  // the speaker beside the timer (remembered on this device, logger-extras.js restSound). No audio: no switch, no tone.
+  const chime = RS ? RS.chime(window) : null;
+  let soundOn = true;
+  try { soundOn = RS ? RS.readSoundOn(localStorage) : false; } catch { /* on, until switched off */ }
+  // A light buzz on a log action where the phone has one (P9: Android; an iPhone has no web vibration). Never in the way.
+  const buzz = () => {
+    try { if (typeof navigator.vibrate === 'function') navigator.vibrate(10); } catch { /* no buzz */ }
+  };
   // The exercise whose note box was opened with "+ Add a note", so it stays open while empty.
   let noteOpenFor = null;
 
@@ -122,7 +131,15 @@
   const hasProfile = id => names.has(id) || !catalog.length;
   const plural = (count, label) => count + ' ' + label + (count === 1 ? '' : 's');
   // No-break spaces keep "135 lb" and "× 8" together, so the only possible wrap is between them.
-  const setLabel = set => set.weight + ' ' + set.unit + ' × ' + set.reps;
+  // id: the exercise, so a set with no weight on a bodyweight exercise reads "Bodyweight × 12" everywhere it is shown or
+  // said (the lead's ruling, 2026-12-13); on any other exercise (an empty plate-loaded sled) it stays "0 lb".
+  const setLabel = (set, id = null) => (set.weight === 0 && isBodyweight(id) ? 'Bodyweight' : set.weight + ' ' + set.unit) + ' × ' + set.reps;
+  // A bodyweight exercise, by its equipment tag in the library (equipment.js).
+  function isBodyweight(id) {
+    try { return Boolean(id) && E?.of?.(exerciseName(id)) === 'bodyweight'; } catch { return false; }
+  }
+  // Assisted exercises log the help, so more weight is not progress: no change line on them (records.js, ruling A3).
+  const isAssisted = id => window.workoutRecords?.assisted?.(id) ?? /^assisted-/.test(id);
   const totals = workout => [
     plural(workout.exercises.length, 'exercise'),
     plural(workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0), 'set'),
@@ -694,6 +711,7 @@
     const exercises = draft.exercises.map(exercise => exercise.exerciseId !== asked.exerciseId ? exercise
       : { ...exercise, sets: exercise.sets.map((set, index) => index === asked.index ? { ...set, rir } : set) });
     if (!await save({ ...draft, exercises })) return;
+    buzz();
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     // The nudge belongs under the newest set only.
     nudge = rir >= 3 && current && asked.index === current.sets.length - 1 ? asked : null;
@@ -897,6 +915,8 @@
     if (shown.done && restRunning) {
       if (Date.now() - rest.timer.endsAt < 5000) {
         try { navigator.vibrate?.([200, 100, 200]); } catch { /* no buzz */ }
+        // And a short tone (2026-12-09), on an iPhone too, when the sound is on and a tap has unlocked the audio.
+        if (soundOn) chime?.play();
       }
       announce('Rest over.');
     }
@@ -927,6 +947,22 @@
       if (draft.active) focusEntry();
       else $('#next-title').focus({ preventScroll: true });
     }
+  }
+  // The speaker beside the timer: pressed while the tone is on. Hidden where the browser has no Web Audio.
+  function renderSoundToggle() {
+    const toggle = $('#rest-sound');
+    if (!toggle) return;
+    toggle.hidden = !chime?.available;
+    toggle.setAttribute('aria-pressed', String(soundOn));
+    toggle.classList.toggle('sound-off', !soundOn);
+  }
+  function toggleSound() {
+    soundOn = !soundOn;
+    try { RS.saveSoundOn(localStorage, soundOn); } catch { /* kept for this page only */ }
+    renderSoundToggle();
+    // Turning it on is a tap, so the audio is unlocked here and the tone plays once, to show what it sounds like.
+    if (soundOn && chime?.unlock()) chime.play();
+    announce(soundOn ? 'Sound on. A short tone plays when your rest is over.' : 'Sound off.');
   }
   // − and + move this rest and the length of the next ones (remembered on this device).
   function stepRest(delta) {
@@ -1118,12 +1154,12 @@
   // The summary's read-only set cards (the logger itself shows sets as a table since 2026-12-08).
   // range: the rep range the exercise was planned with, when it had one. A set under it says so.
   // best: the index of the set that is a new personal best, or -1.
-  function setCards(sets, range, best = -1) {
+  function setCards(sets, range, best = -1, id = null) {
     return sets.map((set, index) => {
       const under = Array.isArray(range) && isWorking(set) && set.reps < range[0] ? 'Under your ' + range[0] + '–' + range[1] + ' range' : '';
       const isBest = index === best;
       const card = element('div', { className: 'set-card' + (isBest ? ' set-card-best' : '') },
-        element('span', {}, setName(sets, index)), element('strong', {}, setLabel(set)), ...(setNote(set) ? [element('small', {}, setNote(set))] : []),
+        element('span', {}, setName(sets, index)), element('strong', {}, setLabel(set, id)), ...(setNote(set) ? [element('small', {}, setNote(set))] : []),
         ...(under ? [element('small', {}, under)] : []), ...(isBest ? [element('small', { className: 'set-best' }, 'New best')] : []));
       return element('li', {}, card);
     });
@@ -1164,13 +1200,15 @@
     return hasProfile(id) ? element('a', { className: 'ex-name', href: id + '.html' }, name) : element('span', { className: 'ex-name' }, name);
   }
   const inPounds = set => set.unit === 'kg' ? set.weight * KG_TO_LB : set.weight;
-  // "3 × 8, 8, 7 @ 185 lb": the working sets' reps, at the heaviest of them.
-  function doneSummary(item) {
-    const sets = item.sets.filter(isWorking);
-    if (!sets.length) return item.sets.length ? plural(item.sets.length, 'warm-up set') : 'No sets logged';
-    const top = sets.reduce((best, set) => inPounds(set) > inPounds(best) ? set : best);
-    return sets.length + ' × ' + sets.map(set => set.reps).join(', ') + ' @ ' + top.weight + ' ' + top.unit;
-  }
+  // "150 lb × 10 · 135 lb × 9, 8": the working sets in runs at one weight, the same words as the Done box's chips
+  // (2026-12-09; before, "3 × 10, 9, 8 @ 150 lb" put every set at the top weight). loggerOrder.workingSummary.
+  const doneSummary = item => O.workingSummary(item.sets, isBodyweight(item.exerciseId));
+  // Today's top set against last time's (P16), or null. Last time: the newest earlier workout with this exercise.
+  const changeFromLast = item => {
+    if (isAssisted(item.exerciseId)) return null;
+    const last = lastSession(item.exerciseId);
+    return last ? O.changeFromLast(item.sets, last.working) : null;
+  };
   function targetWeightText(item, target) {
     if (!target || target.weight === null) return '';
     return item.plan?.step === null && target.weight === 0 ? 'bodyweight' : target.weight + ' ' + target.unit;
@@ -1179,7 +1217,7 @@
   function planSummary(item) {
     if (!item.plannedSets) {
       const last = lastSession(item.exerciseId);
-      return last?.working.length ? 'Last time ' + doneSummary({ sets: last.working }) : 'Added by you';
+      return last?.working.length ? 'Last time ' + doneSummary({ exerciseId: item.exerciseId, sets: last.working }) : 'Added by you';
     }
     const logged = workingCount(item);
     const weight = targetWeightText(item, item.targets?.[logged] ?? item.targets?.[0]);
@@ -1224,9 +1262,9 @@
     const chips = O.setRuns(item.sets).map(run => {
       const hasBest = run.indexes.includes(best);
       const seen = hidden(element('span', {}, ...(run.warmup ? [element('b', {}, 'W')] : []),
-        run.weight + ' ' + run.unit + ' × ' + run.reps.join(', '), ...(hasBest ? [element('small', {}, 'best')] : [])));
+        O.runText(run, isBodyweight(item.exerciseId)), ...(hasBest ? [element('small', {}, 'best')] : [])));
       const said = run.indexes.map(index => element('span', { className: 'logger-sr' }, (run.warmup ? 'Warm-up, ' : 'Set ' + (workingBefore(item.sets, index) + 1) + ', ') +
-        setLabel(item.sets[index]) + (index === best ? ', a new personal best' : '') + '. '));
+        setLabel(item.sets[index], item.exerciseId) + (index === best ? ', a new personal best' : '') + '. '));
       return element('li', { className: 'set-chip' + (run.warmup ? ' chip-warmup' : '') + (hasBest ? ' chip-best' : '') }, seen, ...said);
     });
     const list = element('ul', { className: 'set-chips' }, ...chips);
@@ -1241,10 +1279,13 @@
     open.setAttribute('aria-haspopup', 'dialog');
     open.addEventListener('click', event => openSheet(item.exerciseId, 'details', event));
     const badge = hidden(element('span', { className: 'ex-badge' }, ...(kind === 'done' ? [checkIcon()] : [])));
+    // P16 (2026-12-09): a Done box says how its top set compares with last time's.
+    const change = kind === 'done' && item.sets.length ? changeFromLast(item) : null;
     const box = element('li', { className: 'ex-box ex-' + kind + (kind === 'done' && justFinished === item.exerciseId ? ' just-finished' : '') },
       element('div', { className: 'ex-row' }, badge,
         element('div', { className: 'ex-info' }, element('h3', {}, nameLink(item.exerciseId)),
-          kind === 'done' && item.sets.length ? setChips(item) : element('p', { className: 'ex-sub' }, kind === 'done' ? doneSummary(item) : planSummary(item))),
+          kind === 'done' && item.sets.length ? setChips(item) : element('p', { className: 'ex-sub' }, kind === 'done' ? doneSummary(item) : planSummary(item)),
+          ...(change ? [element('p', { className: 'ex-change ex-change-' + change.change }, change.text)] : [])),
         open));
     box.dataset.exerciseId = item.exerciseId;
     // A tap anywhere on the box but its name (or a question's answer) opens its pop-up: the owner's direction, 2026-12-08.
@@ -1278,7 +1319,7 @@
       ...(under ? [element('small', {}, 'Under range')] : []));
     const popped = justLogged?.exerciseId === current.exerciseId && justLogged.index === index;
     const tick = element('button', { className: 'tick tick-on' + (popped ? ' tick-pop' : ''), type: 'button' }, checkIcon());
-    tick.setAttribute('aria-label', 'Edit ' + setName(current.sets, index).toLowerCase() + ', ' + setLabel(set) + (setNote(set) ? ', ' + setNote(set) : '') +
+    tick.setAttribute('aria-label', 'Edit ' + setName(current.sets, index).toLowerCase() + ', ' + setLabel(set, current.exerciseId) + (setNote(set) ? ', ' + setNote(set) : '') +
       (under ? ', under your range' : '') + (isBest ? ', a new personal best' : ''));
     tick.addEventListener('click', event => editSet(index, event));
     const row = element('tr', { className: 'set-row row-logged' + (working ? '' : ' row-warmup') + (isBest ? ' row-best' : '') + (popped ? ' row-pop' : '') },
@@ -1372,9 +1413,16 @@
     const coached = C && item.coach?.changed && item.targetSource === 'coach' && !item.sets.some(isWorking);
     const plan = item.plannedSets ? [element('p', { className: 'now-plan' }, 'Today: ' + plural(item.plannedSets, 'set') + ' · ' + rangeText(item.repRange) +
       (coached ? ' · the coach\'s target' : ''))] : [];
+    // "Why this target" (2026-12-09, the explaining coach): the rule that set today's target and the last sessions.
+    const why = item.plannedSets && item.targets?.length && W ? [element('button', { className: 'why-open', type: 'button' }, 'Why this target?')] : [];
+    if (why.length) {
+      why[0].setAttribute('aria-haspopup', 'dialog');
+      why[0].setAttribute('aria-label', 'Why this target? ' + name);
+      why[0].addEventListener('click', event => openSheet(item.exerciseId, 'why', event));
+    }
     const box = element('section', { className: 'ex-box ex-now' },
       element('header', { className: 'now-head' },
-        element('div', { className: 'ex-info' }, element('h3', { id: 'now-title', tabIndex: -1 }, nameLink(item.exerciseId)), ...compactTags(item.exerciseId), ...plan, $('#set-target')), more));
+        element('div', { className: 'ex-info' }, element('h3', { id: 'now-title', tabIndex: -1 }, nameLink(item.exerciseId)), ...compactTags(item.exerciseId), ...plan, ...why, $('#set-target')), more));
     box.dataset.exerciseId = item.exerciseId;
     box.setAttribute('aria-labelledby', 'now-title');
     // One question at a time, above the table: the swap being made, else a question, else "Fix it now".
@@ -1559,141 +1607,54 @@
     guardTaps(event);
     $('#sheet-title')?.focus({ preventScroll: true });
   }
-  const sheetButton = (label, run, className = 'button') => {
-    const button = element('button', { className, type: 'button' }, label);
-    button.addEventListener('click', run);
-    return button;
-  };
-  const readOnlyRir = set => !isWorking(set) ? '–' : Number.isInteger(set.rir) ? (set.rir === 4 ? '4+' : String(set.rir)) : '–';
-  // Every set of a past or planned list, read-only: Set | Weight × reps | Reps left.
-  function readOnlyTable(sets, caption) {
-    return element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, caption),
-      element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps', 'Reps left'].map(text => element('th', { scope: 'col' }, text)))),
-      element('tbody', {}, ...sets.map((set, index) => element('tr', {},
-        element('th', { scope: 'row' }, isWorking(set) ? String(workingBefore(sets, index) + 1) : 'W'),
-        element('td', {}, setLabel(set), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')])), element('td', {}, readOnlyRir(set))))));
+  // The pop-ups are drawn by workout-sheets.js (moved there on 2026-12-09, run D2). This is the logger's side of that
+  // contract: what a pop-up shows and the actions it can take, all of which run here.
+  const shortDay = date => shortDate.format(new Date(date + 'T12:00:00'));
+  // "Why this target" (2026-12-09): the rules worked out again exactly as at the start of the workout (planFields, or
+  // replan after a wider range), so the words describe the same decision. Read-only: nothing is saved.
+  function whyFor(item) {
+    let answers = { setAside: [], confirmed: [], oldWarmups: {} };
+    try { answers = workoutStorage.readAnswers(); } catch { /* every workout counts */ }
+    let result = null;
+    try {
+      const history = item.rangeRaised ? widenHistory(item.exerciseId, item.rangeRaised.from, item.rangeRaised.to) : workouts;
+      result = G.nextTargets({ workouts: history, exerciseId: item.exerciseId, plan: item.plan, today: draft.date,
+        setAside: answers.setAside, confirmed: answers.confirmed, oldWarmups: answers.oldWarmups[item.exerciseId] });
+    } catch { result = null; }
+    const bodyweight = isBodyweight(item.exerciseId);
+    const explain = W.explainTarget(item, result, { bodyweight });
+    // A session is marked "built on" only when the words say the rules set today's target (review 2, S2).
+    let sessions = [];
+    try {
+      sessions = W.recentSessions(workouts, item.exerciseId, { setAside: answers.setAside, builtOn: W.builtOnId(explain, result),
+        summary: sets => O.workingSummary(sets, bodyweight) });
+    } catch { /* the pop-up opens without them */ }
+    return { explain, sessions, promise: W.PROMISE };
   }
-  const noteCard = (title, text) => element('div', { className: 'sheet-note' }, element('span', {}, title), text);
-  function lastTimeParts(item, withNotes) {
-    const last = lastSession(item.exerciseId);
-    if (!last) return [element('h3', {}, 'Last time'), element('p', { className: 'sheet-empty' }, 'No earlier sets for this exercise.')];
-    return [element('h3', {}, 'Last time · ' + shortDate.format(new Date(last.date + 'T12:00:00'))), readOnlyTable(last.sets, 'Last time\'s sets'),
-      ...(withNotes && last.note ? [noteCard('Your note', last.note)] : []), ...(withNotes && last.workoutNote ? [noteCard('Workout note', last.workoutNote)] : [])];
-  }
-  // Working sets, top weight and weight lifted (in your unit), for a Done exercise.
-  function setStats(item) {
-    const sets = item.sets.filter(isWorking);
-    if (!sets.length) return [];
-    const top = sets.reduce((best, set) => inPounds(set) > inPounds(best) ? set : best);
-    const lifted = sets.reduce((total, set) => total + convertedWeight(set.weight, set.unit, unit) * set.reps, 0);
-    const stat = (value, label) => element('div', { className: 'sheet-stat' }, element('strong', {}, value), element('span', {}, label));
-    return [element('div', { className: 'sheet-stats' }, stat(String(sets.length), sets.length === 1 ? 'working set' : 'working sets'),
-      stat(top.weight + ' ' + top.unit, 'top weight'), stat(Math.round(lifted).toLocaleString('en-US') + ' ' + unit, 'lifted'))];
-  }
-
-  // Today's sets of a Done or Up next exercise, each with Edit, and (on Done) + Add set. The set being changed shows
-  // its fields in place, with the same checks as the table: a working set needs its reps-left rating.
-  function sheetSetTable(item, canAdd) {
-    const name = exerciseName(item.exerciseId);
-    const best = bestIndex(liveBests, draft, item);
-    const rows = item.sets.flatMap((set, index) => {
-      const under = Array.isArray(item.repRange) && isWorking(set) && set.reps < item.repRange[0];
-      const edit = sheetButton('Edit', () => { sheetView.edit = index; drawSheet(); sheet.querySelector('.sheet-editor input')?.focus(); }, 'button sheet-edit');
-      edit.dataset.editIndex = String(index);
-      edit.setAttribute('aria-label', 'Edit ' + setName(item.sets, index).toLowerCase() + ', ' + name);
-      edit.disabled = sheetView.edit !== null;
-      const row = element('tr', { className: index === best ? 'row-best' : '' },
-        element('th', { scope: 'row' }, isWorking(set) ? String(workingBefore(item.sets, index) + 1) : 'W'),
-        element('td', {}, setLabel(set), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')]),
-          ...(index === best ? [element('small', { className: 'set-best' }, 'New best')] : []), ...(under ? [element('small', {}, 'Under range')] : [])),
-        element('td', {}, readOnlyRir(set)), element('td', { className: 'sheet-edit-cell' }, edit));
-      return sheetView.edit === index ? [row, sheetEditorRow(item, index)] : [row];
-    });
-    if (sheetView.edit === 'new') rows.push(sheetEditorRow(item, 'new'));
-    const table = element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, 'Sets today, ' + name),
-      element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps', 'Reps left'].map(text => element('th', { scope: 'col' }, text)),
-        element('th', { scope: 'col' }, element('span', { className: 'logger-sr' }, 'Change')))),
-      element('tbody', {}, ...rows));
-    const add = canAdd && sheetView.edit === null
-      ? [sheetButton('+ Add set', () => { sheetView.edit = 'new'; drawSheet(); sheet.querySelector('.sheet-editor input')?.focus(); }, 'button sheet-add')] : [];
-    add[0]?.setAttribute('aria-label', '+ Add set to ' + name);
-    return element('div', { className: 'sheet-sets-wrap' }, table, ...add);
-  }
-
-  // The fields for one set in a pop-up. index: the set's place, or 'new'.
-  function sheetEditorRow(item, index) {
-    const name = exerciseName(item.exerciseId);
-    const set = index === 'new' ? null : item.sets[index];
-    // A new set starts on the last working set's numbers.
-    const base = set ?? item.sets.filter(isWorking).at(-1) ?? item.sets.at(-1) ?? null;
-    const label = index === 'new' ? 'New set' : setName(item.sets, index);
-    const hiddenWords = ', ' + name + ' ' + label.toLowerCase();
-    const weight = element('input', { id: 'sheet-weight', type: 'text', inputMode: 'decimal', autocomplete: 'off', value: base ? String(base.weight) : '' });
-    const unitPick = element('select', { id: 'sheet-unit' }, element('option', { value: 'lb' }, 'lb'), element('option', { value: 'kg' }, 'kg'));
-    unitPick.value = base?.unit ?? unit;
-    const reps = element('input', { id: 'sheet-reps', type: 'number', inputMode: 'numeric', min: '1', step: '1', autocomplete: 'off', value: base ? String(base.reps) : '' });
-    // Each field's name starts with its visible word, then says which exercise and set (as the editor's do).
-    weight.setAttribute('aria-label', 'Weight' + hiddenWords);
-    unitPick.setAttribute('aria-label', 'Weight unit' + hiddenWords);
-    reps.setAttribute('aria-label', 'Reps' + hiddenWords);
-    let warm = set?.warmup === true;
-    let rir = set && Number.isInteger(set.rir) ? set.rir : null;
-    const warmButton = sheetButton('Warm-up', () => { warm = !warm; draw(); }, 'button sheet-warmup');
-    const chips = [0, 1, 2, 3, 4].map(value => {
-      const chip = sheetButton(value === 4 ? '4+' : String(value), () => { rir = rir === value ? null : value; error.hidden = true; draw(); });
-      chip.dataset.rir = String(value);
-      if (value === 4) chip.setAttribute('aria-label', '4 or more');
-      return chip;
-    });
-    const effort = element('fieldset', { className: 'set-effort' }, element('legend', {}, 'Reps left in the tank'), element('div', { className: 'effort-options' }, ...chips));
-    const error = element('p', { className: 'edit-error', id: 'sheet-error' });
-    error.hidden = true;
-    const draw = () => {
-      warmButton.setAttribute('aria-pressed', String(warm));
-      effort.hidden = warm;
-      chips.forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.dataset.rir) === rir)));
-    };
-    const back = () => {
-      sheetView.edit = null;
-      drawSheet();
-      (sheet.querySelector(index === 'new' ? '.sheet-add' : '[data-edit-index="' + index + '"]') ?? $('#sheet-title')).focus();
-    };
-    const actions = [element('button', { className: 'button button-primary', type: 'submit' }, index === 'new' ? 'Add set' : 'Save'), sheetButton('Cancel', back, 'button button-quiet')];
-    if (index !== 'new') {
-      actions.push(sheetButton('Delete set', async () => {
-        if (saving || !confirm('Delete this set?')) return;
-        await saveSheetSet(item.exerciseId, index, null);
-      }, 'button button-quiet'));
-    }
-    const editor = element('form', { className: 'sheet-editor', noValidate: true },
-      element('p', { className: 'editor-title' }, index === 'new' ? 'New set' : 'Change ' + label.toLowerCase()),
-      element('div', { className: 'editor-fields' },
-        element('label', { htmlFor: 'sheet-weight' }, 'Weight'), weight,
-        element('label', { htmlFor: 'sheet-unit', className: 'logger-sr' }, 'Weight unit'), unitPick,
-        element('label', { htmlFor: 'sheet-reps' }, 'Reps'), reps),
-      warmButton, effort, error, element('div', { className: 'edit-actions' }, ...actions));
-    [weight, reps].forEach(field => field.addEventListener('input', () => { field.removeAttribute('aria-invalid'); error.hidden = true; }));
-    editor.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (saving) return;
-      const read = O.readTypedSet({ weight: weight.value, reps: reps.valueAsNumber, unit: unitPick.value, warmup: warm, rir, needRating: true }, workoutStorage.validSet);
-      if (read.field) {
-        const field = read.field === 'reps' ? reps : read.field === 'rir' ? chips[0] : weight;
-        if (read.field !== 'rir') {
-          field.setAttribute('aria-invalid', 'true');
-          field.setAttribute('aria-describedby', 'sheet-error');
-        }
-        error.textContent = read.message;
-        error.hidden = false;
-        announce(read.message);
-        field.focus();
-        return;
-      }
-      await saveSheetSet(item.exerciseId, index === 'new' ? null : index, read.set);
-    });
-    draw();
-    return element('tr', { className: 'sheet-editor-row' }, element('td', { colSpan: 4 }, editor));
-  }
+  const sheets = SH?.create({
+    sheet, element, hidden, plural, rangeText, setLabel, setName, workingBefore, isWorking, names,
+    draft: () => draft, view: () => sheetView, saving: () => saving, unit: () => unit,
+    setEdit: index => { if (sheetView) sheetView.edit = index; },
+    findItem, groups: () => O.groups(draft.exercises, draft.active), moves: id => O.moves(draft.exercises, draft.active, id),
+    exerciseName, nameLink, hasProfile, exerciseTags, shortDate: shortDay, inPounds, convertedWeight, workingCount,
+    targetWeightText, workingSummary: (sets, id) => O.workingSummary(sets, isBodyweight(id)), isBodyweight, changeFromLast, lastSession, swappable,
+    bestIndex: item => bestIndex(liveBests, draft, item),
+    readTypedSet: typed => O.readTypedSet(typed, workoutStorage.validSet),
+    coachBlock: item => C && item.coach?.changed && ['coach', 'rule-chosen'].includes(item.targetSource) && !item.sets.some(isWorking) ? coachBlock(item) : null,
+    why: whyFor,
+    announce, reload: reloadFresh,
+    saveSet: (id, index, set) => saveSheetSet(id, index, set),
+    saveNote: (item, text) => saveSheetNote(item, text),
+    switchTo: (id, event) => switchCurrent(id, () => O.switchTo(draft.exercises, draft.active, id), event),
+    move: (id, direction, event) => moveExercise(id, direction, event),
+    remove: (id, event) => removeExercise(id, event),
+    startSwap: (id, event) => {
+      closeSheet();
+      startSwap(id, event);
+    },
+  });
+  const drawSheet = () => sheets.draw();
+  const sheetAlert = (message, reload) => sheets.alert(message, reload);
 
   // Saves a set changed in a pop-up (set null deletes it). The table of the open exercise keeps what is typed in it.
   async function saveSheetSet(id, index, set) {
@@ -1705,128 +1666,20 @@
     render({ keepTyped: true });
     drawSheet();
     const best = set && item && bestIndex(liveBests, draft, item) === at ? ' A new personal best.' : '';
-    announce((set ? (index === null ? 'Set added. ' : 'Set saved. ') + setLabel(set) + '.' : 'Set deleted.') + best);
+    announce((set ? (index === null ? 'Set added. ' : 'Set saved. ') + setLabel(set, id) + '.' : 'Set deleted.') + best);
     if (sheet.open) (sheet.querySelector(set ? '[data-edit-index="' + at + '"]' : '.sheet-add, .sheet-edit') ?? $('#sheet-title')).focus();
   }
 
-  function targetTable(item) {
-    const rows = [];
-    for (let number = workingCount(item) + 1; number <= item.plannedSets; number++) {
-      const target = item.targets[number - 1] ?? item.targets.at(-1);
-      rows.push(element('tr', {}, element('th', { scope: 'row' }, String(number)),
-        element('td', {}, targetWeightText(item, target) || 'You pick'), element('td', {}, target ? String(target.reps) : rangeText(item.repRange))));
-    }
-    return element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, 'Today\'s target'),
-      element('thead', {}, element('tr', {}, ...['Set', 'Weight', 'Reps'].map(text => element('th', { scope: 'col' }, text)))), element('tbody', {}, ...rows));
-  }
-
-  // The ⋯ menu of the open exercise: its picture and tags, the guide, the coach's target, Swap exercise.
-  function menuParts(item) {
-    const name = exerciseName(item.exerciseId);
-    const info = names.get(item.exerciseId);
-    const parts = [];
-    if (info) parts.push(element('div', { className: 'sheet-figure' }, element('img', { src: info.image, alt: '', width: 72, height: 72, loading: 'lazy' }), element('div', {}, ...exerciseTags(info, name))));
-    if (item.plannedSets) parts.push(element('p', { className: 'sheet-line' }, 'Today: ' + plural(item.plannedSets, 'set') + ' · ' + rangeText(item.repRange) + '.' + (item.targetNote ? ' ' + item.targetNote : '')));
-    if (hasProfile(item.exerciseId)) {
-      const guide = element('a', { className: 'button sheet-link', href: item.exerciseId + '.html' }, 'View exercise guide');
-      guide.setAttribute('aria-label', 'View exercise guide for ' + name);
-      parts.push(guide);
-    }
-    if (C && item.coach?.changed && ['coach', 'rule-chosen'].includes(item.targetSource) && !item.sets.some(isWorking)) parts.push(coachBlock(item));
-    if (swappable(item)) {
-      parts.push(sheetButton('Swap exercise', event => {
-        closeSheet();
-        startSwap(item.exerciseId, event);
-      }, 'button swap-exercise'));
-    }
-    return parts;
-  }
-
-  // Swap with current exercise (or Start this exercise), Move up, Move down, Remove from workout and Close.
-  function sheetActions(item, kind) {
-    const can = O.moves(draft.exercises, draft.active, item.exerciseId);
-    const list = [];
-    if (kind === 'next') {
-      list.push(sheetButton(draft.active ? 'Swap with current exercise' : 'Start this exercise',
-        event => switchCurrent(item.exerciseId, () => O.switchTo(draft.exercises, draft.active, item.exerciseId), event), 'button button-primary sheet-switch'));
-    }
-    // Only the moves this exercise can make. While one of its sets is open for changes they wait (a move would redraw
-    // the pop-up and lose what is typed), as Edit and + Add set do.
-    for (const [label, direction] of [['Move up', -1], ['Move down', 1]]) {
-      if (!can[direction < 0 ? 'up' : 'down']) continue;
-      const button = sheetButton(label, event => moveExercise(item.exerciseId, direction, event));
-      button.dataset.move = String(direction);
-      button.disabled = sheetView.edit !== null;
-      list.push(button);
-    }
-    list.push(sheetButton('Remove from workout', event => removeExercise(item.exerciseId, event), 'button button-quiet sheet-remove'));
-    return element('div', { className: 'sheet-actions' }, ...list);
-  }
-
-  function drawSheet() {
-    const item = sheetView && findItem(sheetView.id);
-    if (!item) {
-      if (sheet.open) sheet.close();
-      return;
-    }
-    const { done, now } = O.groups(draft.exercises, draft.active);
-    const kind = item === now ? 'menu' : done.includes(item) ? 'done' : 'next';
-    const close = sheetButton(hidden(element('span', {}, '✕')), () => sheet.close(), 'button sheet-close');
-    close.setAttribute('aria-label', 'Close');
-    const sub = kind === 'done' ? 'Done · ' + doneSummary(item)
-      : kind === 'next' ? 'Up next · ' + (item.plannedSets ? 'in today\'s program' : 'added by you')
-        : 'Now · ' + (item.sets.length ? plural(item.sets.length, 'set') + ' logged' : 'nothing logged yet');
-    const parts = [element('header', { className: 'sheet-head' },
-      element('div', { className: 'ex-info' }, element('h2', { id: 'sheet-title', tabIndex: -1 }, nameLink(item.exerciseId)), element('p', {}, sub)), close)];
-    if (kind === 'done') {
-      parts.push(...setStats(item), element('h3', {}, 'Sets today'), sheetSetTable(item, true), sheetNote(item), ...lastTimeParts(item, false));
-    } else if (kind === 'next') {
-      if (item.sets.length) parts.push(element('h3', {}, 'Sets today'), sheetSetTable(item, false));
-      // Today's target when it has one; otherwise last time's sets and note.
-      if (item.plannedSets && item.targets?.length && workingCount(item) < item.plannedSets) {
-        parts.push(element('h3', {}, 'Today\'s target'), targetTable(item), ...(item.targetNote ? [element('p', { className: 'sheet-line' }, item.targetNote)] : []));
-      } else parts.push(...lastTimeParts(item, true));
-    } else parts.push(...menuParts(item));
-    parts.push(sheetActions(item, kind));
-    sheet.replaceChildren(element('div', { className: 'sheet-body' }, ...parts));
-  }
-
-  // A Done exercise's note, changed in its pop-up (it can't come back to Now). Saved with its own button.
-  function sheetNote(item) {
-    const name = exerciseName(item.exerciseId);
-    const input = element('input', { id: 'sheet-note', type: 'text', maxLength: 140, autocomplete: 'off', enterKeyHint: 'done', value: typeof item.note === 'string' ? item.note : '',
-      placeholder: 'e.g. Seat on 4, wide grip' });
-    const saveNote = async () => {
-      if (saving) return;
-      const text = input.value;
-      if (workoutStorage.cleanNote(text) === workoutStorage.cleanNote(item.note)) return;
-      const exercises = draft.exercises.map(exercise => exercise.exerciseId === item.exerciseId ? workoutStorage.withExerciseNote(exercise, text) : exercise);
-      if (!await save({ ...draft, exercises })) return;
-      render({ keepTyped: true });
-      drawSheet();
-      announce('Note saved.');
-      $('#sheet-note')?.focus();
-    };
-    input.addEventListener('keydown', event => {
-      if (event.key !== 'Enter') return;
-      event.preventDefault();
-      saveNote();
-    });
-    const button = sheetButton('Save note', saveNote, 'button sheet-note-save');
-    button.setAttribute('aria-label', 'Save note on ' + name);
-    return element('div', { className: 'sheet-note-field' }, element('label', { htmlFor: 'sheet-note' }, 'Your note on this exercise ', element('span', {}, '(optional)')),
-      element('div', { className: 'sheet-note-row' }, input, button));
-  }
-
-  // A save that failed while a pop-up is open: the page's message is behind the pop-up, so it says it too, at its top.
-  function sheetAlert(message, reload) {
-    const body = sheet.querySelector('.sheet-body');
-    if (!body) return;
-    body.querySelector('.sheet-alert')?.remove();
-    const alert = element('div', { className: 'sheet-alert' }, element('p', { role: 'alert' }, message));
-    if (reload) alert.append(sheetButton('Reload page', reloadFresh));
-    body.prepend(alert);
-    alert.scrollIntoView({ block: 'nearest' });
+  // A Done exercise's note, saved from its pop-up with its own button (it can't come back to Now).
+  async function saveSheetNote(item, text) {
+    if (saving) return;
+    if (workoutStorage.cleanNote(text) === workoutStorage.cleanNote(item.note)) return;
+    const exercises = draft.exercises.map(exercise => exercise.exerciseId === item.exerciseId ? workoutStorage.withExerciseNote(exercise, text) : exercise);
+    if (!await save({ ...draft, exercises })) return;
+    render({ keepTyped: true });
+    drawSheet();
+    announce('Note saved.');
+    $('#sheet-note')?.focus();
   }
 
   // After another exercise opened (Finish exercise, or a swap or move that finished one): focus on it, and the screen
@@ -1948,45 +1801,35 @@
     guardTaps(event);
   }
 
-  function pickerGroup(title, exercises) {
-    const list = element('ul', {});
-    for (const exercise of exercises) {
-      const detail = element('span', {}, exercise.name, element('small', {}, exercise.muscles || ''));
-      const pick = element('button', { className: 'button picker-item', type: 'button' },
-        element('img', { src: exercise.image, alt: '', loading: 'lazy' }), detail, element('span', {}, '+'));
-      pick.lastElementChild.setAttribute('aria-hidden', 'true');
-      pick.addEventListener('click', async event => {
-        if (swap && !swap.toId) {
-          // The swap is made on the card, where it asks: just this workout, or the whole split.
-          swap = { ...swap, toId: exercise.id };
-          picker.close();
-          render();
-          $('.exercise-swap')?.scrollIntoView({ block: 'nearest' });
-          $('.exercise-swap button')?.focus({ preventScroll: true });
-          guardTaps(event);
-          return;
-        }
-        if (saving) return;
-        // With an exercise open, the new one waits in Up next and what is typed in the table stays.
-        const opens = !draft.active;
-        if (await save(withExercise(draft, exercise.id))) {
-          picker.close();
-          render({ keepTyped: !opens });
-          if (opens) focusForm();
-          else {
-            announce(exercise.name + ' added to Up next.');
-            boxFor(exercise.id)?.querySelector('.ex-open')?.focus({ preventScroll: true });
-            boxFor(exercise.id)?.scrollIntoView({ block: 'nearest' });
-          }
-          guardTaps(event); // A quick second tap would land on the new box under the finger.
-        } else {
-          picker.close();
-          $('#logger-error').scrollIntoView({ block: 'nearest' });
-        }
-      });
-      list.append(element('li', {}, pick));
+  // A tap on an exercise in Add exercise (its list is drawn by workout-sheets.js).
+  async function pickExercise(exercise, event) {
+    if (swap && !swap.toId) {
+      // The swap is made on the card, where it asks: just this workout, or the whole split.
+      swap = { ...swap, toId: exercise.id };
+      picker.close();
+      render();
+      $('.exercise-swap')?.scrollIntoView({ block: 'nearest' });
+      $('.exercise-swap button')?.focus({ preventScroll: true });
+      guardTaps(event);
+      return;
     }
-    return [element('h3', {}, title), list];
+    if (saving) return;
+    // With an exercise open, the new one waits in Up next and what is typed in the table stays.
+    const opens = !draft.active;
+    if (await save(withExercise(draft, exercise.id))) {
+      picker.close();
+      render({ keepTyped: !opens });
+      if (opens) focusForm();
+      else {
+        announce(exercise.name + ' added to Up next.');
+        boxFor(exercise.id)?.querySelector('.ex-open')?.focus({ preventScroll: true });
+        boxFor(exercise.id)?.scrollIntoView({ block: 'nearest' });
+      }
+      guardTaps(event); // A quick second tap would land on the new box under the finger.
+    } else {
+      picker.close();
+      $('#logger-error').scrollIntoView({ block: 'nearest' });
+    }
   }
 
   // The library's own search (exercise-search.js): the name, file name, equipment and every tag (primary, secondary,
@@ -2004,45 +1847,11 @@
     : query.toLowerCase().split(/\s+/).every(word => (exercise.name + ' ' + (exercise.tags?.map(tag => tag.label).join(' ') ?? '')).toLowerCase().includes(word));
 
   function renderPicker() {
-    const results = $('#picker-results');
-    const query = search.value.trim().toLowerCase();
-    const inWorkout = new Set(draft.exercises.map(exercise => exercise.exerciseId));
-    const available = catalog.filter(exercise => !inWorkout.has(exercise.id) && found(exercise, query));
-    if (swap && !swap.toId) {
-      const isMain = tag => tag.key.startsWith('muscle-group:') && tag.muscleRole !== 'secondary';
-      const mains = new Set((names.get(swap.fromId)?.tags ?? []).filter(isMain).map(tag => tag.key));
-      const fits = exercise => (exercise.tags ?? []).some(tag => isMain(tag) && mains.has(tag.key));
-      const same = available.filter(fits);
-      // A stall suggests another exercise for the same main muscle (decided 2026-11-25), so only those are listed
-      // when the library has any. The Swap exercise button lists everything.
-      const onlySame = swap.stall && catalog.some(exercise => !inWorkout.has(exercise.id) && fits(exercise));
-      const others = onlySame ? [] : available.filter(exercise => !same.includes(exercise));
-      results.replaceChildren(...(same.length ? pickerGroup('Same main muscle', same) : []),
-        ...(others.length ? pickerGroup(same.length ? 'Other exercises' : 'Exercise library', others) : []));
-      if (!same.length && !others.length) results.append(element('p', { className: 'picker-empty' }, 'No exercises match your search.'));
-      results.scrollTop = 0;
-      return;
-    }
-    const recent = new Set();
-    if (!query) {
-      for (const workout of [...workouts].reverse()) {
-        for (const exercise of workout.exercises) recent.add(exercise.exerciseId);
-        if ([...recent].filter(id => !inWorkout.has(id)).length >= 4) break;
-      }
-    }
-    const recentMatches = [...recent].map(id => available.find(exercise => exercise.id === id)).filter(Boolean).slice(0, 4);
-    const recentIds = new Set(recentMatches.map(exercise => exercise.id));
-    const otherMatches = available.filter(exercise => !recentIds.has(exercise.id));
-    results.replaceChildren(
-      ...(recentMatches.length ? pickerGroup('Recent exercises', recentMatches) : []),
-      ...(otherMatches.length ? pickerGroup(query ? 'Search results' : 'Exercise library', otherMatches) : []),
-    );
-    if (!available.length) {
-      results.append(element('p', { className: 'picker-empty' }, query ? 'No exercises match your search.' : 'All library exercises are in this workout.'));
-    }
-    results.scrollTop = 0;
+    const swapping = swap && !swap.toId ? swap : null;
+    const lists = SH.pickerLists({ catalog, query: search.value.trim().toLowerCase(), inWorkout: new Set(draft.exercises.map(exercise => exercise.exerciseId)),
+      workouts, swap: swapping, fromTags: swapping ? names.get(swapping.fromId)?.tags ?? [] : [], found });
+    sheets.drawPicker($('#picker-results'), lists, pickExercise);
   }
-
   // Opens the picker: to add an exercise, or (while a swap waits for its exercise) to choose the one to swap in.
   // event: the tap that opened it.
   function openPicker(event) {
@@ -2224,14 +2033,61 @@
       const check = element('span', { className: 'summary-check' });
       check.setAttribute('aria-hidden', 'true');
       const note = typeof exercise.note === 'string' && exercise.note ? [element('p', { className: 'exercise-card-note' }, 'Note: ' + exercise.note)] : [];
+      // P16 (2026-12-09): the top set against the time before this workout.
+      const before = earlierSession(workout, exercise.exerciseId);
+      const change = before && !isAssisted(exercise.exerciseId) ? O.changeFromLast(exercise.sets, before) : null;
       const item = element('li', { className: 'summary-exercise' }, check,
         element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title, ...note,
-          element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, exercise.repRange, bestIndex(bests, workout, exercise)))));
+          ...(change ? [element('p', { className: 'ex-change ex-change-' + change.change }, change.text)] : []),
+          element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, exercise.repRange, bestIndex(bests, workout, exercise), exercise.exerciseId))));
       item.style.setProperty('--i', Math.min(index, 8)); // Animation order, capped so long lists don't drag.
       return item;
     }));
     $('#edit-workout').onclick = () => openEdit(workout);
     $('#delete-workout').onclick = () => deleteFinished(workout);
+    // The new bests, Next time and the share card (workout-summary.js). Quiet: the summary stands without them.
+    try { summaryExtras.draw(summaryData(workout, bests, celebrate, duration)); } catch { /* the checklist is the summary */ }
+  }
+
+  // The working sets of an exercise in the newest workout before this one (a workout called a typo is passed over).
+  function earlierSession(workout, exerciseId) {
+    let setAside = [];
+    try { setAside = workoutStorage.readAnswers().setAside; } catch { /* every workout counts */ }
+    const others = workouts.filter(other => other.id !== workout.id && !setAside.includes(other.id) &&
+      (other.date < workout.date || (other.date === workout.date && String(other.finishedAt ?? '') < String(workout.finishedAt ?? ''))));
+    for (let index = others.length - 1; index >= 0; index--) {
+      const sets = others[index].exercises.find(exercise => exercise.exerciseId === exerciseId)?.sets.filter(isWorking);
+      if (sets?.length) return sets;
+    }
+    return null;
+  }
+
+  const summaryExtras = SM?.create({ element, exerciseName });
+  // What the summary's extras show for a finished workout: read from saved data only (workouts, program, answers, coach).
+  function summaryData(workout, bests, celebrate, duration) {
+    let all = workouts;
+    let answers = {};
+    let saved = program;
+    let coach = { on: false, declined: {} };
+    try { all = workoutStorage.readWorkouts().sort((a, b) => a.date.localeCompare(b.date)); } catch { /* as this page has them */ }
+    try { answers = workoutStorage.readAnswers(); } catch { /* none */ }
+    try { saved = workoutStorage.readProgram(); } catch { /* as this page has it */ }
+    try { coach = workoutStorage.readCoach(); } catch { /* off */ }
+    // Next time is about the newest workout only (by the rules' order, finish time): after a later one, this one's
+    // "next time" has already been. It is worked out on today's date, so a break counts as the logger will count it.
+    const withThis = all.some(other => other.id === workout.id) ? all : [...all, workout];
+    const nextTime = !W.isNewest(workout, withThis) ? [] : W.nextTime({ workout, workouts: withThis, program: saved, answers, G,
+      C: coach.on && C ? C : null, coachDeclined: coach.declined ?? {}, today: localDate(), bodyweight: isBodyweight });
+    const bestList = workout.exercises.flatMap((exercise, index) => {
+      const best = bests.get(exercise.exerciseId);
+      const set = best?.exerciseIndex === index ? exercise.sets[best.setIndex] : null;
+      return set ? [{ name: exerciseName(exercise.exerciseId), text: setLabel(set, exercise.exerciseId) }] : [];
+    });
+    const timed = duration >= 0 && duration <= MAX_CLOCK_MS ? formatElapsed(duration) : '';
+    const dateText = shortDate.format(new Date(workout.date + 'T12:00:00'));
+    const card = W.shareCard(workout, { name: exerciseName, bests, summary: (sets, id) => O.workingSummary(sets, isBodyweight(id)), duration: timed, dateText,
+      unit, bodyweight: isBodyweight });
+    return { workout, celebrate, bests: bestList, nextTime: W.nextTimeCard(nextTime), promise: W.PROMISE, card, fileName: 'workout-' + workout.date };
   }
 
   // ---------- editing and deleting a finished workout (added 2026-11-28) ----------
@@ -2366,7 +2222,7 @@
       const handled = sheetHandsFocus;
       sheetHandsFocus = false;
       const back = sheetOpener?.isConnected && !sheetOpener.closest('[hidden]') ? sheetOpener
-        : view && boxFor(view.id)?.querySelector(view.kind === 'menu' ? '.now-more' : '.ex-open');
+        : view && boxFor(view.id)?.querySelector(view.kind === 'menu' ? '.now-more' : view.kind === 'why' ? '.why-open' : '.ex-open');
       sheetOpener = null;
       if (!handled) (back ?? $('#now-title') ?? heading).focus({ preventScroll: true });
     });
@@ -2458,6 +2314,8 @@
     });
     // The rest timer: one tap dismisses it, − and + change this rest and the next ones.
     $('#rest-dismiss').addEventListener('click', dismissRest);
+    $('#rest-sound').addEventListener('click', toggleSound);
+    renderSoundToggle();
     restBox.querySelectorAll('[data-rest-step]').forEach(button => button.addEventListener('click', () => stepRest(Number(button.dataset.restStep))));
     // A phone that was locked or in another app shows the right time as soon as you're back.
     document.addEventListener('visibilitychange', () => { if (!document.hidden) renderRest(); });
@@ -2526,7 +2384,12 @@
       render({ keepTyped: true });
     });
     // The tap on a tick, kept for guardTaps once its set is saved (a submit event has no place of its own).
-    form.addEventListener('click', event => { if (event.target.closest('.tick-log, .log-set')) lastTickClick = event; });
+    // The same tap unlocks the audio for the tone at the end of the rest it starts (Safari allows sound only after a tap).
+    form.addEventListener('click', event => {
+      if (!event.target.closest('.tick-log, .log-set')) return;
+      lastTickClick = event;
+      if (soundOn) chime?.unlock();
+    });
     // Holding Enter repeats it about every 33 ms; only the first press may log a set.
     form.addEventListener('keydown', event => {
       if (event.key === 'Enter' && event.repeat) event.preventDefault();
@@ -2539,6 +2402,7 @@
       // Save on a logged set, whose button stays where it was.
       const repeat = editing !== null && event.timeStamp - lastSubmit < 600 && !hasUnsavedSet();
       if (saving || repeat) return;
+      if (soundOn) chime?.unlock();
       // Only a row with the fields in it can be logged (none while every planned set is in).
       if ($('#set-parts').contains(weightInput)) return;
       // A new set waits for the rating owed on the last one. What is typed stays in the row.
@@ -2567,23 +2431,26 @@
           justLogged = { exerciseId, index: sets.length - 1 };
           extraRowFor = null;
         } else sets[editing] = set;
-      }, (editing === null ? 'Set logged. ' : 'Set updated. ') + setLabel(set))) {
+      }, (editing === null ? 'Set logged. ' : 'Set updated. ') + setLabel(set, exerciseId))) {
         lastSubmit = event.timeStamp;
         // The logged row's green tick now sits where this tick was: a second tap must not open it for changes.
         guardTaps(lastTickClick);
         lastTickClick = null;
         // A new set starts the rest timer, from the full length again if one was running. An edit doesn't.
-        if (adding) startRest(set.warmup === true);
+        if (adding) {
+          startRest(set.warmup === true);
+          buzz();
+        }
         // A new personal best is said quietly with the rest of the message; the card shows "New best".
         const best = liveBests.get(exerciseId);
         const newBest = loggedIndex !== null && best && draft.exercises[best.exerciseIndex]?.exerciseId === exerciseId && best.setIndex === loggedIndex
           ? ' A new personal best.' : '';
         if (askEffort) {
-          announce('Set logged. ' + setLabel(set) + '.' + newBest + ' How many more reps could you have done?');
+          announce('Set logged. ' + setLabel(set, exerciseId) + '.' + newBest + ' How many more reps could you have done?');
           $('#effort-ask button')?.focus();
         } else {
-          if (nudge) announce('Set logged. ' + setLabel(set) + '.' + newBest + ' We recommend stopping 0 to 2 reps short.');
-          else if (newBest) announce('Set logged. ' + setLabel(set) + '.' + newBest);
+          if (nudge) announce('Set logged. ' + setLabel(set, exerciseId) + '.' + newBest + ' We recommend stopping 0 to 2 reps short.');
+          else if (newBest) announce('Set logged. ' + setLabel(set, exerciseId) + '.' + newBest);
           focusEntry();
         }
       } else askEffort = nudge = justLogged = null;
@@ -2607,6 +2474,7 @@
       if (!current?.sets.length || effortOwed() || !confirmDiscardSet()) return;
       const result = O.finish(draft.exercises, draft.active);
       if (await save({ ...draft, exercises: result.exercises, active: result.active })) {
+        buzz();
         askEffort = null;
         nudge = null;
         extraRowFor = null;
@@ -2718,8 +2586,11 @@
         '#next-exercise', '.summary-badge', '#rest-timer', '#exercise-note-input', '#last-exercise-note', '#done-list', '#now-slot', '#next-list', '#set-rows',
         '#set-parts', '#set-steps', '#set-target', '#add-set', '#warmup-hint', '#now-actions', '#finish-banner', '#exercise-sheet', '#logger-confirm', 'button#set-warmup'].find(selector => !$(selector));
       if (missing) return `page ${missing}`;
-      // An older cached logger-extras.js has no loggerOrder.
-      if (!O) return 'logger-extras';
+      // An older cached logger-extras.js has no loggerOrder (or, before 2026-12-09, no workingSummary).
+      if (!O || typeof O.workingSummary !== 'function') return 'logger-extras';
+      // The pop-ups and the summary's extras are drawn by their own files since 2026-12-09.
+      if (!SH || !W || !SM) return 'logger-files';
+      if (!$('#next-time') || !$('#share-card') || !$('#rest-sound')) return 'page #next-time';
       // An older cached styles.css lacks the completion green, which would hide the checks.
       if (!getComputedStyle(document.documentElement).getPropertyValue('--green')) return 'styles';
       if (typeof window.loadExerciseCatalog === 'function' && typeof window.exerciseTagSection !== 'function') return 'catalog';
