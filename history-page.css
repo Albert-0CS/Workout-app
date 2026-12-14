@@ -1,8 +1,9 @@
 /* History page (history.html, history-page.js). Shared tokens, header, buttons and type come from styles.css. */
 .workout-history h1 { margin-bottom: var(--space-2); }
 .history-page-lead { max-width: 60ch; color: var(--muted); overflow-wrap: anywhere; }
-.history-page-lead a { color: var(--primary); }
-.history-page-lead a:hover { color: var(--primary-hover); }
+.history-page-lead a:not(.button) { color: var(--primary); }
+@media (hover: hover) { .history-page-lead a:not(.button):hover { color: var(--primary-hover); } }
+.history-list-hint { margin: calc(var(--space-2) * -1) 0 var(--space-3); color: var(--muted); font-size: var(--font-label); }
 .history-page-section { margin-top: 40px; }
 .history-page-section > h2 { margin-bottom: var(--space-3); }
 .history-page-section h3 { margin: 0; font-size: 1rem; font-weight: var(--weight-title); }
@@ -48,35 +49,47 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .workout-row-arrow { flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
 .workout-row-best { justify-self: start; padding: 1px var(--space-2); border: 1px solid var(--chart-strength); border-radius: var(--radius-full); color: var(--chart-strength); font-size: .75rem; font-weight: var(--weight-text); }
 
-/* Sets per muscle, one week at a time. Amber: a main muscle this week; cyan: only a helper (as on the figure). */
+/* Muscles trained (2026-12-09): a time frame, its steps, the figure coloured by stimulus (muscle-stimulus.js) and the
+   sets per muscle in a small box (the top 3, then all of them). */
 .week-nav { display: flex; align-items: center; gap: var(--space-2); }
 .week-step { flex-shrink: 0; width: 48px; min-height: 48px; padding: 0; font-size: 1.375rem; line-height: 1; }
 .week-step:disabled { opacity: .4; cursor: default; }
 .week-range { flex: 1; min-width: 0; font-weight: var(--weight-text); text-align: center; overflow-wrap: anywhere; }
 .week-summary { margin-top: var(--space-2); color: var(--muted); font-size: var(--font-label); text-align: center; overflow-wrap: anywhere; }
 .week-body { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+.week-box { display: grid; gap: var(--space-2); align-content: start; min-width: 0; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface); }
+.week-line { font-weight: var(--weight-text); overflow-wrap: anywhere; }
+.week-line:empty { display: none; }
+.week-empty { display: grid; justify-items: start; gap: var(--space-2); color: var(--muted); }
 .week-muscles { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .week-muscles li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  column-gap: var(--space-2);
+  gap: 4px var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-raised);
 }
-.week-muscle-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); }
-.week-muscles li[data-role="primary"] .week-muscle-dot { background: var(--amber); }
 .week-muscle-name { font-weight: var(--weight-text); overflow-wrap: anywhere; }
 .week-muscle-sets { font-variant-numeric: tabular-nums; font-weight: var(--weight-text); }
-.week-muscle-detail { grid-column: 2 / -1; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
-.week-note { margin-top: var(--space-3); color: var(--muted); font-size: .8125rem; }
-/* The week's figure: about 300 px tall on a phone, beside the list from 640 px. */
+/* Each muscle's bar against the most-trained one (P16). */
+.week-muscle-bar { grid-column: 1 / -1; height: 4px; overflow: hidden; border-radius: var(--radius-full); background: var(--border); }
+.week-muscle-bar i { display: block; width: calc(var(--share, 0) * 100%); height: 100%; border-radius: inherit; background: var(--chart-sets); }
+/* The rest of the list opens by height (grid rows 0fr to 1fr). */
+.week-rest { display: grid; grid-template-rows: 0fr; }
+.week-rest.is-open { grid-template-rows: 1fr; }
+.week-rest-inner { min-height: 0; overflow: hidden; }
+.week-rest.is-open .week-rest-inner { padding-top: var(--space-1); }
+.week-more { justify-self: start; gap: var(--space-2); border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
+@media (hover: hover) { .week-more:hover { border-color: var(--primary-border); } }
+.week-more-chevron { display: inline-block; font-size: 1.25rem; line-height: 1; transform: rotate(90deg); }
+.week-more[aria-expanded="true"] .week-more-chevron { transform: rotate(-90deg); }
+.week-note { color: var(--muted); font-size: .8125rem; }
+/* The figure: about 300 px tall on a phone, beside the box from 640 px. */
 .week-figure { display: grid; justify-items: center; gap: var(--space-2); }
 .week-figure .rotation-stage { width: min(150px, 42vw); }
 .week-legend { max-width: 32ch; color: var(--muted); font-size: .8125rem; text-align: center; }
-.week-legend-main { color: var(--amber); font-weight: var(--weight-text); }
-.week-legend-helper { color: var(--cyan); font-weight: var(--weight-text); }
 @media (min-width: 640px) {
   .week-body { grid-template-columns: 200px minmax(0, 1fr); align-items: start; }
   .week-figure .rotation-stage { width: 170px; }
@@ -84,7 +97,8 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 /* Stats for one split: "Show" picks all workouts or one program; its numbers lead the page. */
 .history-scope { margin-top: var(--space-5); }
 .history-scope-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
-.history-scope-pick select { max-width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+/* 16 px, so an iPhone never zooms on a tap (showcase review item 2). */
+.history-scope-pick select { max-width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; }
 .scope-stats { margin-top: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .scope-line { color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
 .scope-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
@@ -92,12 +106,17 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .scope-stat dd { font-size: 1.375rem; font-weight: var(--weight-title); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .scope-stat dd small { color: var(--muted); font-size: .8125rem; font-weight: var(--weight-text); }
 
-/* Workouts | Nutrition (2026-12-04): a two-way switch under the title, as the Food tab's Day | Progress. */
-.history-views, .nh-frames, .nh-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface); }
-.history-views { max-width: 360px; margin: var(--space-3) 0 var(--space-4); }
-.history-views .button, .nh-frames .button, .nh-pick .button { min-width: 0; min-height: 44px; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); }
-.history-views .button[aria-pressed="true"], .nh-frames .button[aria-pressed="true"], .nh-pick .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
-.history-views .button:hover, .nh-frames .button:hover, .nh-pick .button:hover { border-color: var(--primary-border); }
+/* Body | Workout | Nutrition (2026-12-09; two-way Workouts | Nutrition from 2026-12-04): a switch under the title. */
+.history-views, .nh-frames, .nh-pick, .history-periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface); }
+.history-views { max-width: 420px; margin: var(--space-3) 0 var(--space-4); }
+.history-views .button, .nh-frames .button, .nh-pick .button, .history-periods .button { min-width: 0; min-height: 44px; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); }
+.history-views .button[aria-pressed="true"], .nh-frames .button[aria-pressed="true"], .nh-pick .button[aria-pressed="true"], .history-periods .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+@media (hover: hover) { .history-views .button:hover, .nh-frames .button:hover, .nh-pick .button:hover, .history-periods .button:hover { border-color: var(--primary-border); } }
+/* One tray for both time-frame pickers and the graph's measure (review 1, S7); --count is its number of buttons. */
+.history-periods { grid-template-columns: repeat(var(--count, 3), minmax(0, 1fr)); max-width: 420px; margin-bottom: var(--space-3); background: var(--surface-raised); }
+/* "Weight lifted" wraps to two lines at 320 px rather than running past its button. */
+.history-periods .button { line-height: 1.2; }
+.chart-toolbar .history-periods { flex: 1 1 100%; max-width: none; margin: 0; }
 
 /* The Nutrition view: Calories with the weight trend, Protein, carbs and fat, Statistics. Charts are chart.js. */
 .nh-card { display: grid; gap: var(--space-3); min-width: 0; margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
@@ -119,10 +138,90 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 .nh-values th, .nh-values td { padding: var(--space-1) var(--space-1); border-bottom: 1px solid var(--border); text-align: right; overflow-wrap: normal; word-break: normal; hyphens: none; }
 .nh-values th:first-child { text-align: left; }
 .nh-values thead th { color: var(--muted); font-weight: var(--weight-text); }
-.nh-values tbody th { font-weight: var(--weight-text); }
+.nh-values tbody th { font-weight: var(--weight-text); white-space: nowrap; }
+.nh-values td.nw-none { color: var(--muted); text-align: center; }
 .nh-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: var(--space-3); }
 .nh-stat { min-width: 0; }
 .nh-stat dt { color: var(--muted); font-size: .8125rem; }
 .nh-stat dd { font-size: 1.25rem; font-weight: var(--weight-title); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .nh-stat dd small { display: block; color: var(--muted); font-size: .8125rem; font-weight: var(--weight-text); }
 .nh-retry { margin-top: var(--space-2); }
+
+/* ---------- 2026-12-09: the three sections, the stats from Home, the Nutrition week ---------- */
+.progress-panel { min-width: 0; }
+/* Empty states (P7): a friendly line and the button that does the next thing. */
+.history-page-lead.history-empty { display: grid; justify-items: start; gap: var(--space-3); max-width: none; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+.history-start { min-height: 48px; text-decoration: none; }
+
+/* Stats (moved from Home's Recent stats; the rules home.css gave them). */
+.progress-stats { display: grid; gap: var(--space-3); }
+.segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--weight-control); }
+.segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.stats-period { color: var(--muted); font-size: var(--font-label); }
+.stat-groups { display: grid; gap: var(--space-3); }
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.stat { display: grid; align-content: space-between; gap: var(--space-2); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
+.stat dt { color: var(--muted); font-size: var(--font-label); }
+.stat dd { margin: 0; font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat dd small { margin-inline-start: 2px; color: var(--muted); font-size: .875rem; font-weight: var(--weight-text); }
+.stat dd .stat-before { display: block; margin: var(--space-1) 0 0; font-size: .8125rem; line-height: 1.3; }
+@media (max-width: 559px) {
+  .stat-grid .stat { align-content: start; gap: var(--space-1); padding: var(--space-3); }
+  .stat-grid .stat dt { font-size: .75rem; }
+  .stat-grid .stat dd { font-size: 1.25rem; }
+  .stat-grid .stat dd small { display: block; margin: 0; font-size: .75rem; }
+}
+.stat-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: var(--space-3) 0; border-radius: var(--radius-lg); background: var(--surface); }
+.stat-strip .stat { align-content: start; gap: var(--space-1); padding: var(--space-1) var(--space-4); border-radius: 0; background: none; }
+.stat-strip .stat + .stat { border-inline-start: 1px solid var(--border); }
+.stat-strip dt { font-size: .75rem; }
+.stat-strip dd { font-size: 1.125rem; }
+.stats-chart { margin: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.chart-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.chart-toolbar h3 { margin: 0; }
+.stats-sessions { margin-top: var(--space-2); }
+.stats-session-status { color: var(--muted); font-size: var(--font-label); }
+.stats-sessions .exercise-list:empty { display: none; }
+.exercise-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.exercise-list a, .exercise-list .exercise-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 48px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); text-decoration: none; }
+@media (hover: hover) { .exercise-list a:hover .exercise-name { color: var(--primary-hover); } }
+.exercise-name { font-weight: var(--weight-text); overflow-wrap: anywhere; }
+.exercise-detail { color: var(--muted); font-size: var(--font-label); text-align: right; overflow-wrap: anywhere; }
+.pb-title { margin-top: var(--space-2); }
+.pb-list { margin: 0; padding-left: 20px; color: var(--muted); font-size: var(--font-label); }
+.pb-list li + li { margin-top: var(--space-1); }
+
+/* Nutrition, a week at a time: the steps, the graphs with their target line, the statistics dropdown. */
+.nw { display: grid; gap: 0; }
+.nw > .week-nav { margin-top: var(--space-2); }
+.nw-target-line { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .75; pointer-events: none; }
+.nw-stats { gap: 0; }
+.nw-stats-heading { margin: 0; font-size: 1.125rem; }
+.nw-stats-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: var(--weight-title); text-align: left; cursor: pointer; }
+@media (hover: hover) { .nw-stats-toggle:hover { color: var(--primary-hover); } }
+.scope-toggle { margin-top: var(--space-2); font-size: 1rem; }
+.nw-chevron { color: var(--primary); font-size: 1.375rem; line-height: 1; transform: rotate(90deg); }
+.nw-stats-toggle[aria-expanded="true"] .nw-chevron { transform: rotate(-90deg); }
+.nw-stats-body { display: grid; grid-template-rows: 0fr; }
+.nw-stats-body.is-open { grid-template-rows: 1fr; }
+.nw-stats-inner { display: grid; gap: var(--space-3); min-height: 0; overflow: hidden; }
+.nw-stats-body.is-open .nw-stats-inner { padding-top: var(--space-3); }
+
+/* Motion (P3, P6, P8): inside no-preference only, so reduced motion shows every final state at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .progress-panel.is-entering-forward { animation: progress-in-forward 220ms var(--ease); }
+  .progress-panel.is-entering-back { animation: progress-in-back 220ms var(--ease); }
+  .week-rest, .nw-stats-body { transition: grid-template-rows 240ms var(--ease); }
+  .week-more-chevron, .nw-chevron { transition: transform 220ms var(--ease); }
+  .progress-draw-in .wo-chart-bar { transform-box: fill-box; transform-origin: bottom; animation: progress-bar-grow 420ms var(--ease) both; }
+  .progress-draw-in .wo-chart-bar:nth-of-type(2n) { animation-delay: 30ms; }
+  .progress-draw-in .wo-chart-bar:nth-of-type(3n) { animation-delay: 60ms; }
+  .week-muscle-bar i { transform-origin: left; transform: scaleX(0); transition: transform 420ms var(--ease); }
+  [data-week].is-filled .week-muscle-bar i { transform: none; }
+  .history-page .button:active:not(:disabled), .nw-stats-toggle:active, .history-page .row:active { transform: scale(.97); }
+  .history-page .button, .history-page .row { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease); }
+}
+@keyframes progress-in-forward { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes progress-in-back { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes progress-bar-grow { from { transform: scaleY(0); } to { transform: none; } }

@@ -507,11 +507,15 @@ test('History never writes the food log, and loads its files offline', () => {
   const reader = Sraw.readHistoryLog.toString();
   assert.ok(/'readonly'/.test(reader) && !/readwrite|\.put\(|\.add\(|\.delete\(|\.clear\(|deleteDatabase|createObjectStore|\bopen\(\)|\brun\(/.test(reader), 'readHistoryLog: one read-only transaction of its own, no write, never open() or run()');
   assert.ok(/idb\.open\(name\)/.test(reader), 'opened with no version');
-  const page = fs.readFileSync(path.join(root, 'history-page.js'), 'utf8');
-  assert.deepEqual([...new Set(page.match(/nutritionStorage\??\.\w+/g).map(call => call.replace('?', '')))], ['nutritionStorage.readHistoryLog'], 'history-page.js calls only the read');
-  assert.ok(!/saveBodyweight|removeBodyweight|localStorage\.setItem/.test(page), 'history-page.js writes nothing');
+  // Since 2026-12-09 the Nutrition section is progress-nutrition.js (history-page.js is the Workout section's list). The
+  // Body section on the same page writes weigh-ins, measurements and its settings, as it did on the Nutrition tab; the
+  // Nutrition section still only reads.
+  const page = fs.readFileSync(path.join(root, 'progress-nutrition.js'), 'utf8');
+  assert.deepEqual([...new Set(page.match(/nutritionStorage\??\.\w+/g).map(call => call.replace('?', '')))], ['nutritionStorage.readHistoryLog'], 'progress-nutrition.js calls only the read');
+  assert.ok(!/saveBodyweight|removeBodyweight|localStorage\.setItem/.test(page), 'progress-nutrition.js writes nothing');
+  assert.ok(!/nutritionStorage|saveBodyweight|removeBodyweight|localStorage\.setItem/.test(fs.readFileSync(path.join(root, 'history-page.js'), 'utf8')), 'history-page.js writes nothing');
   const html = fs.readFileSync(path.join(root, 'history.html'), 'utf8');
-  const order = ['chart.js', 'nutrition-data.js', 'nutrition-storage.js', 'nutrition-history.js', 'history-page.js'].map(file => html.indexOf(`src="${file}"`));
+  const order = ['chart.js', 'nutrition-data.js', 'nutrition-storage.js', 'nutrition-history.js', 'history-page.js', 'progress-nutrition.js'].map(file => html.indexOf(`src="${file}"`));
   assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), 'scripts in order: ' + order);
   const shell = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
   for (const file of ['nutrition-history.js', 'nutrition-data.js', 'nutrition-storage.js', 'chart.js']) assert.ok(shell.includes(`'${file}'`), file + ' is saved for offline');

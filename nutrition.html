@@ -27,12 +27,8 @@
   <script src="nutrition-local.js" defer></script>
   <script src="nutrition.js" defer></script>
   <script src="nutrition-scan.js" defer></script>
-  <!-- 2d: the Progress view (weight trend, goal, body fat, measurements) and its line chart. -->
-  <script src="chart.js" defer></script>
-  <!-- 2d, second commit: progress photos and their store-only ZIP export, before Progress, which places their card. -->
-  <script src="nutrition-zip.js" defer></script>
-  <script src="nutrition-photos.js" defer></script>
-  <script src="nutrition-progress.js" defer></script>
+  <!-- The Body view (2d: weight, goal, body fat, measurements, photos) is on the Progress tab since 2026-12-09
+       (history.html?view=body); nutrition.html?view=progress goes there. -->
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
 <body class="nutrition-page">
@@ -55,11 +51,6 @@
       <button class="button food-menu-button" type="button" aria-label="More" aria-haspopup="dialog" data-open-menu hidden>
         <span aria-hidden="true">⋯</span>
       </button>
-    </div>
-
-    <div class="view-switch" role="group" aria-label="View" data-views hidden>
-      <button class="button" type="button" data-view="day" aria-pressed="true">Day</button>
-      <button class="button" type="button" data-view="progress" aria-pressed="false">Body</button>
     </div>
 
     <p class="food-message" data-message role="status" hidden></p>
@@ -88,8 +79,6 @@
       <div class="slots" data-slots></div>
       <p class="note skipped-note" data-skipped hidden></p>
     </div>
-
-    <div class="progress" data-progress hidden></div>
   </main>
 
   <div class="add-dock" data-dock hidden>

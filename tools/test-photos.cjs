@@ -439,9 +439,11 @@ const codeOf = async run => { try { await run(); return 'no error'; } catch (err
     assert.ok(!/document\.|window\.|indexedDB|fetch\(/.test(read('nutrition-zip.js')), 'the ZIP code is pure');
     const worker = read('service-worker.js');
     for (const file of ['nutrition-photos.js', 'nutrition-zip.js']) assert.ok(worker.includes(`'${file}'`), `${file} is saved for offline`);
-    const html = read('nutrition.html');
+    // Since 2026-12-09 the photos are in the Progress tab's Body section (history.html), after the helpers that
+    // progress-body-ui.js gives them in place of nutrition.js.
+    const html = read('history.html');
     const at = name => html.indexOf(`src="${name}"`);
-    assert.ok(at('nutrition.js') < at('nutrition-zip.js') && at('nutrition-zip.js') < at('nutrition-photos.js') && at('nutrition-photos.js') < at('nutrition-progress.js'), 'script order');
+    assert.ok(at('progress-body-ui.js') > 0 && at('progress-body-ui.js') < at('nutrition-zip.js') && at('nutrition-zip.js') < at('nutrition-photos.js') && at('nutrition-photos.js') < at('nutrition-progress.js'), 'script order');
     const home = read('home-data.js');
     assert.ok(home.includes('Progress photos are not in the backup file.') && home.includes('photoCount > 0'), 'Home\'s note only with a photo (D106)');
     assert.ok(!/photos/.test(home.match(/data\.nutrition = [^;]+;/)[0]), 'the backup file holds only the food part');
