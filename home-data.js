@@ -1,6 +1,6 @@
-// Home: your body weight, and backing up or restoring your data (added 2026-11-28).
-// Both work on your own data only, so they are hidden in the sample preview. A change made here tells home.js
-// to draw the page again with the "workout-data-changed" event.
+// Home: backing up or restoring your data (added 2026-11-28). It works on your own data only, so it is hidden in the
+// sample preview. A restore tells home.js to draw the page again with the "workout-data-changed" event.
+// Body weight left Home on 2026-12-09 (Progress, Body has the weigh-ins); the backup still holds and counts them.
 (() => {
   const storage = window.workoutStorage;
   if (new URLSearchParams(location.search).get('preview') === 'sample') return;
@@ -17,101 +17,9 @@
     node.append(...children.filter(child => child !== null && child !== undefined && child !== false));
     return node;
   };
-  const pad = number => String(number).padStart(2, '0');
-  const todayIso = () => { const now = new Date(); return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`; };
   const dateWord = (iso, year = false) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const changed = () => window.dispatchEvent(new Event('workout-data-changed'));
-
-  // ---------- body weight ----------
-  const weightSection = $('[data-bodyweight]');
-  const weightPanel = $('[data-bodyweight-panel]');
-  const weighInText = entry => `${entry.weight} ${entry.unit}`;
-  // A save or a delete waiting on the lock. It belongs to the panel, not one drawing of the form, so a form drawn
-  // again meanwhile (another tab's weigh-in) can't send a second one.
-  let busy = false;
-
-  // typed: { weight, unit, date } to put back in the form, when it is drawn again over something being typed.
-  function renderBodyweight(message = '', typed = null) {
-    const entries = storage.readBodyweight();
-    const latest = entries[entries.length - 1];
-    const before = entries.length > 1 ? entries[entries.length - 2] : null;
-    const children = [];
-    if (latest) {
-      const difference = before && before.unit === latest.unit ? Math.round((latest.weight - before.weight) * 10) / 10 : null;
-      children.push(el('p', { class: 'bodyweight-latest' }, el('span', { class: 'bodyweight-value' }, weighInText(latest)),
-        el('span', { class: 'bodyweight-date' }, ` on ${dateWord(latest.date, true)}`)));
-      if (difference !== null) {
-        children.push(el('p', { class: 'home-data-note' }, difference === 0 ? `The same as on ${dateWord(before.date)}.`
-          : `${difference > 0 ? 'Up' : 'Down'} ${Math.abs(difference)} ${latest.unit} since ${dateWord(before.date)}.`));
-      }
-    } else {
-      children.push(el('p', { class: 'home-empty' }, 'Log what you weigh to keep track of it over time.'));
-    }
-
-    const unit = typed?.unit ?? latest?.unit ?? storage.readUnit();
-    const weightInput = el('input', { id: 'bodyweight-weight', type: 'number', inputmode: 'decimal', min: '0.1', step: '0.1', required: true,
-      placeholder: latest ? String(latest.weight) : '', 'aria-describedby': 'bodyweight-status' });
-    weightInput.value = typed?.weight ?? '';
-    const unitSelect = el('select', { id: 'bodyweight-unit', 'aria-label': 'Unit' },
-      ...['lb', 'kg'].map(option => el('option', { value: option, selected: option === unit }, option)));
-    const dateInput = el('input', { id: 'bodyweight-date', type: 'date', max: todayIso(), required: true });
-    dateInput.value = typed?.date ?? todayIso();
-    const form = el('form', { class: 'home-data-form', novalidate: true, onsubmit: async event => {
-      event.preventDefault();
-      if (busy) return;
-      const date = dateInput.value;
-      if (!date || date > todayIso()) return renderBodyweight('Pick a date up to today.');
-      const existing = storage.readBodyweight().find(entry => entry.date === date);
-      busy = true;
-      const sent = weightInput.value;
-      // What the form on screen holds now. It may be a new drawing of the form, with something else typed in it.
-      const onScreen = () => ({ weight: $('#bodyweight-weight')?.value ?? '', unit: $('#bodyweight-unit')?.value, date: $('#bodyweight-date')?.value });
-      try {
-        const saved = await storage.saveBodyweight({ date, weight: Number(sent), unit: unitSelect.value });
-        const now = onScreen();
-        renderBodyweight(`${existing ? 'Changed' : 'Saved'}: ${weighInText(saved)} on ${dateWord(saved.date)}.`, now.weight && now.weight !== sent ? now : null);
-        changed();
-        updateReminder();
-      } catch (error) {
-        // A refused weight keeps what was typed, so it can be corrected.
-        renderBodyweight(error instanceof RangeError ? error.message : 'It could not be saved in this browser.', onScreen());
-      }
-      busy = false;
-      $('#bodyweight-weight')?.focus();
-    } },
-    el('label', { class: 'home-data-field', for: 'bodyweight-weight' }, el('span', {}, 'Weight'),
-      el('span', { class: 'home-data-inline' }, weightInput, unitSelect)),
-    el('label', { class: 'home-data-field', for: 'bodyweight-date' }, el('span', {}, 'Date'), dateInput),
-    el('button', { class: 'button button-primary', type: 'submit', 'data-focus': 'save' }, 'Save weight'));
-    children.push(form, el('p', { id: 'bodyweight-status', class: 'home-data-status', role: 'status' }, message));
-
-    if (entries.length) {
-      const recent = entries.slice(-10).reverse();
-      children.push(el('details', { class: 'home-data-history' },
-        el('summary', { 'data-focus': 'history' }, entries.length > 10 ? `Last 10 of ${entries.length} weigh-ins` : entries.length === 1 ? 'Your weigh-in' : `All ${entries.length} weigh-ins`),
-        el('ul', { class: 'home-data-list' }, ...recent.map(entry => el('li', {},
-          el('span', {}, dateWord(entry.date, true)), el('span', { class: 'home-data-amount' }, weighInText(entry)),
-          el('button', { class: 'button button-quiet', type: 'button', 'aria-label': `Delete ${weighInText(entry)} on ${dateWord(entry.date, true)}`,
-            'data-focus': `delete-${entry.date}`,
-            onclick: async () => {
-              if (busy) return;
-              busy = true;
-              try {
-                await storage.removeBodyweight(entry.date);
-                renderBodyweight(`Deleted the weigh-in on ${dateWord(entry.date)}.`);
-                changed();
-                updateReminder();
-              } catch {
-                renderBodyweight('It could not be deleted in this browser.');
-              }
-              busy = false;
-              weightPanel.querySelector('details')?.setAttribute('open', '');
-              weightPanel.querySelector('summary')?.focus();
-            } }, 'Delete'))))));
-    }
-    weightPanel.replaceChildren(...children);
-  }
 
   // ---------- backup ----------
   const dataPanel = $('[data-backup-panel]');
@@ -146,7 +54,7 @@
       if (ticket === foodReads) S.close();
     }
   }
-  const photoWords = 'Progress photos are not in the backup file. Export them on their own from Nutrition, Progress.';
+  const photoWords = 'Progress photos are not in the backup file. Export them on their own from Progress, Body.';
   const photoNote = () => el('div', { 'data-backup-photos-slot': '' }, photoCount > 0 ? el('p', { class: 'home-data-note', 'data-backup-photos': '' }, photoWords) : null);
   function updatePhotoNote() {
     const slot = dataPanel.querySelector('[data-backup-photos-slot]');
@@ -258,7 +166,6 @@
         : parts.length ? `Restored ${joinWords(parts)}. Nothing in this browser was deleted.` : 'Nothing new to add. Everything in the file is already here.';
       renderBackup(lead + skipped + deletions + (foodFailed ? '' : (foodDone?.blocked ? blockedWords(foodDone.blocked) : '') + unread));
       changed();
-      renderBodyweight();
       readFood();
     } catch (error) {
       renderBackup(error?.message === 'unfinished-workout'
@@ -292,7 +199,7 @@
     } else if (pending.backup.nutrition === null) lines.push('It has no nutrition data.');
     lines.push('Restoring adds what this browser doesn\'t have yet. Nothing here is deleted.');
     // Always, even with no photo here (D107): a new phone is where photos are missed, and they are never in this file.
-    lines.push('Progress photos are never in a backup file. Bring them back with Import photos in Nutrition, Progress.');
+    lines.push('Progress photos are never in a backup file. Bring them back with Import photos in Progress, Body.');
     let programChoice = null;
     if (summary.program) {
       let hasProgram = false;
@@ -382,12 +289,12 @@
         el('button', { class: 'button', type: 'button', 'data-backup-restore': '', disabled: Boolean(pending), onclick: () => input.click() }, 'Restore from file'),
         input),
       ...(pending ? [confirmBlock()] : []),
-      el('p', { class: 'home-data-status', role: 'status' }, message));
+      el('p', { class: 'home-data-status', role: 'status' }, message),
+      // The About page (about.html, 2026-12-09): what the app is for, privacy, how the numbers are worked out.
+      el('a', { class: 'home-data-about', href: 'about.html', 'data-about-link': '' }, 'About this app', el('span', { 'aria-hidden': 'true' }, '›')));
   }
 
-  weightSection.hidden = false;
   $('[data-backup]').hidden = false;
-  renderBodyweight();
   renderBackup();
   // Back to Home from the back/forward cache (home.js redraws the dashboard the same way): a workout finished or a
   // backup made meanwhile changes the data safety lines. A restore waiting for Restore or Cancel is left as it is.
@@ -397,7 +304,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') readFood(); });
   // A click into this window (from another one where food was logged) reads before the click lands.
   window.addEventListener('focus', readFood);
-  // Water added on Home's Nutrition today card (home-nutrition.js, 2026-12-04): the part read before is stale.
+  // Water added on Home's Nutrition card (home-nutrition.js, 2026-12-04): the part read before is stale.
   window.addEventListener('nutrition-data-changed', readFood);
   window.addEventListener('pageshow', event => {
     if (event.persisted) readFood();
@@ -408,19 +315,8 @@
 
   window.addEventListener('storage', event => {
     if (storage.isWorkoutChange(event)) {
-      // Only a change to the weigh-ins redraws them, and what is being typed (and where the focus was) is kept.
-      if (event.key === null || event.key === 'workout-optimizer:bodyweight') {
-        // Every control has an id or a data-focus name, so the focus finds its way back. A Delete for a weigh-in the
-        // other tab removed has nothing to go back to, and the focus goes to the list's summary instead.
-        const active = weightPanel.contains(document.activeElement) ? document.activeElement : null;
-        const focusKey = active ? (active.id ? `#${active.id}` : active.dataset.focus ? `[data-focus="${active.dataset.focus}"]` : null) : null;
-        const typed = { weight: $('#bodyweight-weight')?.value ?? '', unit: $('#bodyweight-unit')?.value, date: $('#bodyweight-date')?.value };
-        const open = weightPanel.querySelector('details')?.open;
-        renderBodyweight($('#bodyweight-status')?.textContent ?? '', typed);
-        if (open) weightPanel.querySelector('details')?.setAttribute('open', '');
-        if (focusKey) (weightPanel.querySelector(focusKey) ?? weightPanel.querySelector('[data-focus="history"]') ?? $('#bodyweight-weight'))?.focus();
-        updateReminder();
-      }
+      // A workout finished or a weigh-in added or deleted in another tab counts for the backup reminder (review 2, C4).
+      updateReminder();
       // A backup read before another tab changed the data is read again, so its counts stay right.
       if (pending) {
         pending = null;

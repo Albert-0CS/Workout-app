@@ -158,6 +158,7 @@ require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barc
 require('./test-start-flow.cjs'); // the one way to start a workout (start-flow.js) and the tab list (app-navigation.js), 2026-12-08; prints its own PASS line
 require('./test-app-shell.cjs'); // "+" after an update, the install icons, theme-color and the Content Security Policy (2026-12-09); prints its own PASS line
 require('./test-offline.cjs'); // the offline worker, offline-guides.json and Download all guides (library-offline.js), 2026-12-09; prints its own PASS line, and sets a failing exit code itself
+require('./test-home-previews.cjs'); // Home's Last workout preview (top lift, "vs last time") and first-open welcome (home.js), 2026-12-09; prints its own PASS line
 // The app's font (2026-12-08): the WOFF2 the pages load holds the TTF master's tables byte for byte. After changing the
 // TTF, run node tools/make-woff2.cjs.
 {

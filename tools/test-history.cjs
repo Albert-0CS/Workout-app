@@ -120,7 +120,9 @@ test('sets the app cannot read are left out', () => {
 
 test('records.js and Home use one definition (home.js reads records.js)', () => {
   const home = require('node:fs').readFileSync(path.join(root, 'home.js'), 'utf8');
-  assert.ok(/workoutRecords\??\.personalBests\(/.test(home), 'home.js reads records.js personalBests');
+  // Since 2026-12-09 Home has no stats (they moved to Progress); its Last workout preview judges a new best with
+  // records.js bestsIn and the top lift with strongest.
+  assert.ok(/records\.bestsIn\(/.test(home), 'home.js reads records.js bestsIn');
   assert.ok(/workoutRecords\??\.strongest\(/.test(home), 'home.js reads records.js strongest');
   assert.ok(!/pounds\(set\) > pounds\(best\)/.test(home), 'no second rule in home.js');
 });
@@ -219,7 +221,9 @@ test('stats for one split: programs named as on Home, totals without warm-ups', 
   const sum = W.totals(ws.slice(0, 2));
   assert.deepEqual({ ...sum, volume: Math.round(sum.volume) }, { workouts: 2, sets: 2, reps: 13, volume: Math.round(135 * 8 + 50 * 2.20462 * 5), weeks: 1 });
   assert.equal(W.totals(ws.slice(0, 3)).weeks, 2);
-  assert.ok(/weeklySets\??\.programsIn\(/.test(fs.readFileSync(path.join(root, 'home.js'), 'utf8')), 'home.js names programs through weekly-sets.js');
+  // Home's "Stats for", the one user of it in home.js, moved to Progress on 2026-12-09 (history-page.js already names
+  // programs with W.programsIn).
+  assert.ok(/\bW\.programsIn\(/.test(fs.readFileSync(path.join(root, 'history-page.js'), 'utf8')), 'history-page.js names programs through weekly-sets.js');
 });
 
 test('a best is judged against your best ever, not your last workout (a dip, then a partial recovery)', () => {
@@ -280,7 +284,7 @@ test('a program\'s bests are the ones that happened in its workouts, judged agai
   const inProgram = new Set([p1.id, p2.id]);
   assert.deepEqual(R.personalBests([p1, free, p2]).filter(r => inProgram.has(r.workoutId)), []);
   // The pages do it this way: worked out once from every workout, then filtered to the list shown.
-  for (const file of ['history-page.js', 'home.js']) {
+  for (const file of ['history-page.js']) {   // home.js left the list on 2026-12-09: Home has no stats now
     assert.ok(/bestsShown\(/.test(fs.readFileSync(path.join(root, file), 'utf8')), file);
   }
 });

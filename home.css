@@ -11,11 +11,16 @@
 .home h3 { margin: 0 0 var(--space-3); font-size: 1rem; font-weight: var(--weight-title); }
 .home-empty { margin-bottom: var(--space-4); color: var(--muted); }
 .home-empty:last-child { margin-bottom: 0; }
+/* Any field on Home is 16 px or more, so an iPhone never zooms the page when it is tapped (showcase review, item 2). */
+.home :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font-size: max(1rem, 16px); }
+/* Words for a screen reader only. */
+.home-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Text links and row chevrons use the interface accent. */
 .home p a, .home .history-link { color: var(--primary); }
 .home p a:hover { color: var(--primary-hover); }
-.home .exercise-list :is(a, .exercise-row)::after { content: '›'; flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
+/* The › is drawn, not read: it is left out of the row's name (review 1, C3). */
+.home .exercise-list :is(a, .exercise-row)::after { content: '›'; content: '›' / ''; flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
 /* Rows that open nothing keep the › slot (so details line up) but don't show it. */
 .home .exercise-list .exercise-row::after { visibility: hidden; }
 .home .exercise-list a { justify-content: flex-start; }
@@ -32,6 +37,19 @@
   font-size: var(--font-label);
 }
 
+/* First open (2026-12-09): the welcome and how to install. Shown before the first paint, so it never pushes Home down.
+   At most 270 px at 375 (review 1, S2): Start a new workout stays above the tab bar on the first screen. */
+.home-welcome { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4) var(--space-4); border: 1px solid var(--primary-border); border-radius: var(--radius-lg); background: var(--surface-tonal); font-size: var(--font-label); line-height: 1.4; }
+.home-welcome[hidden], .home-welcome [hidden] { display: none; }
+.home-welcome > * { margin: 0; }
+.home-welcome .home-card-title { font-size: 1.125rem; }
+.home-welcome p { max-width: 60ch; color: var(--text-soft); }
+.home-welcome .home-welcome-how { color: var(--text); }
+.home-welcome-share { display: inline-block; vertical-align: -3px; color: var(--primary); }
+/* Got it sits beside the title, so the card stays short. */
+.home-welcome-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.home-welcome-done { flex: none; min-width: 88px; }
+
 /* A single feature card keeps the main action ahead of the day's details. */
 /* The same padding and corners as the Nutrition card, its equal (2026-12-08); the teal edge keeps the start action first. */
 .workout-feature {
@@ -47,15 +65,51 @@
 .start-workout-button { gap: var(--space-2); min-height: 48px; margin-top: var(--space-4); padding-inline: var(--space-4); text-align: center; }
 [data-storage-error] { margin-top: var(--space-3); }
 
-/* Last workout + exercise history */
-.workout-grid { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
-.workout-grid article { min-width: 0; padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.workout-grid h2 { margin-bottom: var(--space-2); font-size: 1.125rem; }
+/* The two previews (2026-12-09): Nutrition and Last workout, stacked on phones and side by side from 768 px. Each card
+   is opened by its title link, whose ::after covers the card; a control inside (Add food) sits above that cover. */
+.home-previews { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
 @media (min-width: 768px) {
-  .workout-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .home-last { align-content: start; }
 }
-.last-workout-name { color: var(--text); font-size: 1.125rem; font-weight: var(--weight-title); overflow-wrap: anywhere; }
-.workout-summary { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
+.home-preview { position: relative; display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4) var(--space-5) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.home-preview > * { margin: 0; }
+.home-preview-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; }
+.home-preview-link { color: var(--text); text-decoration: none; }
+.home-preview-link::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+/* The focus ring is drawn round the whole card; a browser without :has() keeps the link's own ring (review 1, C2). */
+@supports selector(:has(a)) {
+  .home-preview-link:focus-visible { outline: none; }
+  .home-preview:has(.home-preview-link:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+.home-preview:has(.home-preview-link:hover) { border-color: var(--primary-border); }
+.home-preview:has(.home-preview-link:hover) .home-card-title { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+.home-preview-go { color: var(--primary); font-size: 1.5rem; line-height: 1; }
+/* A press: the card darkens a step, and with motion allowed it also presses in a little (P6, P8, P9). */
+.home-preview:has(.home-preview-link:active) { background: var(--surface-raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .home-preview { transition: transform 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease); }
+  .home-preview:has(.home-preview-link:active) { transform: scale(.98); }
+}
+
+/* Last workout preview. Every line keeps one height (a long name ends in "..."), so nothing moves when exercise names
+   arrive from the library. */
+.home-last-body { display: grid; gap: var(--space-1); min-width: 0; }
+.home-last-body > * { margin: 0; }
+.home-last-name, .home-last-meta, .home-last-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-last-name { color: var(--text); font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.5rem; }
+.home-last-meta { color: var(--muted); font-size: var(--font-label); }
+.home-last-body > .home-last-top { margin-top: var(--space-2); color: var(--text); }
+.home-last-label { color: var(--muted); font-size: var(--font-label); }
+/* "New best" takes the label's place in the strength colour when that is why the lift was picked (review 1, S3). */
+.home-last-label.home-last-best { color: var(--chart-strength); }
+.home-last-weight { font-size: 1.5rem; font-weight: var(--weight-title); line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* Always its own line, even empty, so the card keeps one height (C6). */
+.home-last-change { min-height: 1.45em; color: var(--text-soft); font-size: var(--font-label); }
+
+/* Exercise history */
+.home-history { padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.home-history .exercise-list { margin-top: 0; }
 .exercise-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 .exercise-list a, .exercise-list .exercise-row {
   display: flex;
@@ -71,67 +125,16 @@
 .exercise-name { font-weight: var(--weight-text); overflow-wrap: anywhere; }
 .exercise-detail { color: var(--muted); font-size: var(--font-label); text-align: right; overflow-wrap: anywhere; }
 
-/* Recent stats */
-.stats-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
-.stats-heading h2 { margin-bottom: 0; }
-.segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--weight-control); }
-.segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
-.stats-period { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--font-label); }
-/* Three lead figures, then one strip of supporting counts. Numbers only, no glyphs. */
-.stat-groups { display: grid; gap: var(--space-3); }
-.stat-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; }
-@media (min-width: 560px) { .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.stat { display: grid; align-content: space-between; gap: var(--space-2); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
-.stat dt { color: var(--muted); font-size: var(--font-label); }
-.stat dd { margin: 0; font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.stat dd small { margin-inline-start: 2px; color: var(--muted); font-size: .875rem; font-weight: var(--weight-text); }
-@media (max-width: 559px) {
-  .stat-grid .stat { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; padding-block: var(--space-4); }
-  .stat-grid .stat dd { font-size: 1.5rem; text-align: end; }
-}
-.stat-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: var(--space-3) 0; border-radius: var(--radius-lg); background: var(--surface); }
-.stat-strip .stat { align-content: start; gap: var(--space-1); padding: var(--space-1) var(--space-5); border-radius: 0; background: none; }
-.stat-strip .stat + .stat { border-inline-start: 1px solid var(--border); }
-.stat-strip dt { font-size: .75rem; }
-.stat-strip dd { font-size: 1.125rem; }
-
-.stats-chart { margin-top: var(--space-4); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
-.chart-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
-.chart-toolbar h3 { margin: 0; }
-.stats-sessions { margin-top: var(--space-2); }
-.stats-session-status { color: var(--muted); font-size: var(--font-label); }
-.stats-sessions .exercise-list:empty { display: none; }
-.home .pb-title { margin: var(--space-4) 0 0; }
-.pb-list { margin: var(--space-2) 0 0; padding-left: 20px; color: var(--muted); font-size: var(--font-label); }
-.pb-list li + li { margin-top: var(--space-1); }
-
-/* Body weight and Your data (home-data.js, 2026-11-28): one card each, plain labeled controls. */
+/* Your data (home-data.js, 2026-11-28): one card, plain labeled controls. */
 .home-data-card { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
 .home-data-card > * { margin: 0; }
 /* The photos note's slot (2d): no box of its own, so with no photo the card is laid out exactly as before. */
 [data-backup-photos-slot] { display: contents; }
-.bodyweight-latest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.bodyweight-value { font-size: 1.75rem; font-weight: var(--weight-title); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.bodyweight-date, .home-data-note { color: var(--muted); font-size: var(--font-label); }
-.home-data-note { max-width: 60ch; }
-.home-data-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
-.home-data-field { display: grid; gap: var(--space-1); color: var(--text-soft); font-size: var(--font-label); }
-.home-data-inline { display: flex; gap: var(--space-2); }
-.home-data-card :is(input:not([type="checkbox"]), select) {
-  min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm);
-  background: var(--surface-raised); color: var(--text); font: inherit; font-variant-numeric: tabular-nums;
-}
-.home-data-card input[type="number"] { width: 7.5em; }
+.home-data-note { max-width: 60ch; color: var(--muted); font-size: var(--font-label); }
 .home-data-card .button-primary { min-height: 44px; padding-block: 8px; }
 .home-data-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .home-data-status { color: var(--text-soft); font-size: var(--font-label); }
 .home-data-status:empty { display: none; }
-.home-data-history summary { min-height: 44px; display: flex; align-items: center; color: var(--primary); font-size: var(--font-label); cursor: pointer; }
-.home-data-list { margin: 0; padding: 0; list-style: none; }
-.home-data-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); min-height: 44px; border-top: 1px solid var(--border); font-size: var(--font-label); }
-.home-data-amount { margin-inline-end: auto; color: var(--text); font-variant-numeric: tabular-nums; }
-.home-data-list .button-quiet { padding-inline: var(--space-2); color: var(--primary); font-weight: var(--weight-text); }
 .home-data-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); }
 .home-data-confirm > * { margin: 0; }
 .home-data-confirm .home-data-actions { margin-top: var(--space-1); }
@@ -140,10 +143,9 @@
 .home-data-check:has(input:disabled) { color: var(--muted); }
 /* Data safety (2026-12-02): the backup reminder reads a step brighter than the notes around it, with no box or color. */
 .home-data-reminder { color: var(--text-soft); }
-
-/* Stats for one split: a plain labeled select above the numbers. */
-.stats-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); color: var(--text-soft); font-size: var(--font-label); }
-.stats-scope select { max-width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; }
+/* About this app (2026-12-09): a plain teal link, 44 px tall. */
+.home-data-about { display: inline-flex; align-items: center; gap: var(--space-1); justify-self: start; min-height: 44px; color: var(--primary); font-size: var(--font-label); text-decoration: none; }
+.home-data-about:hover { color: var(--primary-hover); text-decoration: underline; }
 
 /* Calendar strip: the current month, at the very top. Added with the program work on 2026-11-27. The strip's days
    are drawn by calendar-strip.js and styled in styles.css, shared with the Nutrition day screen (2026-12-04). */
@@ -166,16 +168,10 @@
 .workout-feature-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin-top: var(--space-2); }
 .workout-feature-links .button-quiet { padding-inline: 0; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
 
-/* Food today (home-nutrition.js, 2026-12-03). Every row is always there (bars kept invisible with no target, and
-   the row under the calories reserved for "left / over" or the card's note), so the card is the same height before
-   and after the read and nothing below it moves. Only the failure message may wrap to a second line below 360 px.
-   Over a target is shown in the muted colour with a striped bar, never red (D25). */
-.home-food { display: grid; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.home-food > * { margin: 0; }
-.home-food-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--text); text-decoration: none; }
-.home-food-head h2 { margin: 0; }
-.home-food-go { color: var(--primary); font-size: 1.5rem; line-height: 1; }
-.home-food-head:hover h2 { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+/* Nutrition preview (home-nutrition.js; Food today 2026-12-03, compact since 2026-12-09). Every row is always there
+   (bars kept invisible with no target, and the row under the calories reserved for "left / over" or the card's note),
+   so the card is the same height before and after the read and nothing below it moves. Only the failure message may
+   wrap to a second line below 360 px. Over a target is shown in the muted colour with a striped bar, never red (D25). */
 .home-food-kcal { display: grid; gap: var(--space-1); }
 .home-food-kcal p { margin: 0; }
 .home-food-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
@@ -190,6 +186,10 @@
 .home-food-bar i { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); border-radius: inherit; background: var(--food-bar, var(--primary)); }
 .home-food-bar.is-over i { background: repeating-linear-gradient(135deg, var(--food-bar, var(--primary)) 0 6px, color-mix(in srgb, var(--food-bar, var(--primary)) 55%, var(--surface-raised)) 6px 12px); }
 .home-food-bar.is-empty { visibility: hidden; }
+/* P3: a bar fills from where it was to the new value when the numbers land (from empty on the first read). */
+@media (prefers-reduced-motion: no-preference) {
+  .home-food-bar i { transition: width 450ms var(--ease); }
+}
 .home-food-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .home-food-macro { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
 .home-food-macro p { margin: 0; }
@@ -203,42 +203,44 @@
 [data-food-macro="protein"] { --food-bar: var(--protein); }
 [data-food-macro="carbs"] { --food-bar: var(--carbs); }
 [data-food-macro="fat"] { --food-bar: var(--fat); }
-.home-food-add { justify-self: start; min-width: 160px; }
-/* Water and steps at the foot of the card (2026-12-04): one row each, a goal circle, the words, and a quick way in.
-   Each row has a fixed height and its numbers stay on one line (smaller text from home-nutrition.js when long), so the
-   card keeps one height before and after the read. The status line only speaks (it takes no space). */
-.home-food-extras { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.home-food-extra { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); height: 52px; }
-.home-food-extra-main { display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 44px; color: var(--text); text-decoration: none; }
-a.home-food-extra-main:hover .home-food-extra-name { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
-.home-food-extra .goal-ring { --ring-size: 44px; --ring-width: 5px; }
-.home-food-extra-words { display: grid; flex: 1 1 auto; min-width: 0; }
-.home-food-extra-name { display: flex; align-items: center; gap: var(--space-1); font-size: .75rem; font-weight: var(--weight-text); line-height: 1.1rem; }
-.home-food-extra-name .home-food-go { font-size: 1.125rem; }
-.home-food-extra-nums { overflow: hidden; font-size: .9375rem; font-weight: var(--weight-text); line-height: 1.359375rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-food-extra-nums small { color: var(--muted); font-size: .8em; font-weight: var(--weight-text); }
-/* A refused or failed quick add, for a few seconds (M3): up to two lines in the same fixed row, so nothing moves. */
-.home-food-extra-nums.is-notice { color: var(--amber); font-size: .8125rem; font-weight: var(--weight-text); line-height: 1rem; white-space: normal; }
-.home-food-extra-go { min-width: 108px; padding-inline: var(--space-3); white-space: nowrap; }
-/* Water's Undo (D100, 2026-12-05): always there beside the quick add, off when there is nothing to take back, so the
-   row never changes width. */
+/* Add food is its own control, above the card's cover link. */
+.home-food-add { position: relative; z-index: 2; justify-self: start; min-width: 160px; }
+/* Water and steps (2026-12-04; one compact row since 2026-12-09, review 1): two cells built like the macros (a dot, the
+   name, the numbers with the goal, a 6 px bar), then +16 oz and Undo. The row is one block above the card's cover
+   link, so a near miss beside a button does nothing. Its height is fixed, dashes until read. */
+.home-food-extras { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) auto; align-items: center; gap: var(--space-2); min-height: 54px; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.home-food-extra { align-self: stretch; align-content: center; color: var(--text); text-decoration: none; }
+.home-food-extra:hover .home-food-macro-name { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+.home-food-extra-go { color: var(--primary); font-size: .9375rem; line-height: 1; }
+/* At every width the number and its goal take two lines ("20,000" then "/ 2,500 ml"): "20,000 / 2,500 ml" does not fit
+   a cell beside the buttons even at 390 px. A fixed height, so a dash and the numbers are the same height. */
+.home-food-extra .home-food-macro-nums { height: calc(1.359375rem + 1.0875rem); }
+.home-food-extra .home-food-macro-nums small { display: block; line-height: 1.0875rem; }
+[data-food-extra="water"] { --food-bar: var(--water); }
+[data-food-extra="steps"] { --food-bar: var(--steps); }
 .home-food-extra-buttons { display: flex; align-items: center; gap: var(--space-2); }
+.home-food-extra-quick { padding-inline: var(--space-3); white-space: nowrap; }
 .home-food-extra-undo { min-width: 44px; padding-inline: var(--space-2); white-space: nowrap; }
 /* Off (nothing to take back): drawn faint, so it never looks live (review 2026-12-05, M1). */
 .home-food-extra-undo:disabled { opacity: .4; cursor: default; }
-[data-food-extra="water"] .home-food-extra-go { min-width: 0; }
-.home-food-status { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.home-food-extras { position: relative; }
+/* A refused or failed add, for 4 seconds: one line across both cells, in the row's own height. */
+.home-food-extra-notice { grid-row: 1; grid-column: 1 / 3; align-self: stretch; display: flex; align-items: center; margin: 0; background: var(--surface); color: var(--amber); font-size: .8125rem; line-height: 1.2; }
+.home-food-extra-notice[hidden] { display: none; }
+/* Every item has its own place, so the notice laid over the cells never pushes them to a second row. */
+[data-food-extra="water"] { grid-row: 1; grid-column: 1; }
+[data-food-extra="steps"] { grid-row: 1; grid-column: 2; }
+.home-food-extra-buttons { grid-row: 1; grid-column: 3; }
+/* P1: the water number gives a short bump when an add lands. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-food-extra .is-bumped { animation: home-bump 200ms var(--ease); transform-origin: left center; }
+  @keyframes home-bump { 50% { transform: scale(1.06); } }
+}
 /* Below 360 px "139.6 / 274 g" no longer fits a third of the card, so each macro is laid out on two lines in every
-   state (the number, then its unit or "/ target g"): the card stays one height before and after the read. */
+   state (the number, then its unit or "/ target g"): the card stays one height before and after the read. Water and
+   steps take the same two-line form. */
 @media (max-width: 359px) {
   .home-food-macro-nums small { display: block; line-height: 1.0875rem; }
-  /* Water and steps: the goal on its own line, in every state, so the row keeps one (taller) height. */
-  .home-food-extra { height: 60px; gap: var(--space-2); }
-  .home-food-extra-main { gap: var(--space-2); }
-  .home-food-extra .goal-ring { --ring-size: 40px; }
-  .home-food-extra-nums small { display: block; line-height: 1.0875rem; }
-  .home-food-extra-go { min-width: 0; padding-inline: var(--space-2); }
+  /* The two cells share the row; +16 oz and Undo take a row of their own under them, in every state. */
+  .home-food-extras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-food-extra-buttons { grid-row: 2; grid-column: 1 / -1; justify-content: flex-end; }
 }
-/* History (history.html): its own line under the summary link. */
-.home .last-workout-all { display: flex; width: fit-content; }

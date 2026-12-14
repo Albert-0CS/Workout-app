@@ -1,14 +1,19 @@
-// Home's Nutrition today card (2026-12-03, the owner's direction; named Food today until 2026-12-04): today's calories, protein, carbs and fat, and an
-// Add food button that opens the Food tab's add sheet. It reads through nutritionStorage and words the numbers
-// with nutritionData.daySummary, as the Food tab does, then closes the database so Home stays light.
-// The card's markup is in index.html with a fixed structure, so nothing below it moves when the numbers land.
+// Home's Nutrition preview (2026-12-03, the owner's direction; named Food today until 2026-12-04; a compact preview
+// since 2026-12-09): today's calories against the target, and protein, carbs and fat. The whole card opens the Nutrition
+// tab (its title link covers the card, home.css); Add food opens the tab's add sheet; water and steps are one compact
+// row at the foot. It reads through nutritionStorage and words the numbers with nutritionData.daySummary, as the
+// Nutrition tab does, then closes the database so Home stays light.
+// The card's markup is in index.html with a fixed structure, so nothing below it moves when the numbers land: dashes
+// first, then the numbers, never a flash of 0. Bars fill from where they were (home.css, only with motion allowed).
 // Hidden in the sample preview: it shows your own data only.
 (() => {
   'use strict';
 
   if (new URLSearchParams(location.search).get('preview') === 'sample') return;
   const card = document.querySelector('[data-food]');
-  if (!card) return;
+  // An older index.html with this script (the moment an update lands; review 2, S1): its card has no compact water row,
+  // so nothing is drawn here; home.js reloads the page once to get the matching markup.
+  if (!card || !card.querySelector('[data-food-extra-notice]')) return;
   const D = window.nutritionData;
   const S = window.nutritionStorage;
   const $ = selector => card.querySelector(selector);
@@ -91,14 +96,16 @@
     card.dataset.state = 'failed';
   }
 
-  // ---------- water and steps (2026-12-04) ----------
-  // Today's water and steps, each with its goal circle, at the foot of the card. Water has its quick-add button here
-  // (+500 ml, or +16 oz with lb); its row opens the Nutrition day screen's water sheet, and Enter steps the steps sheet.
+  // ---------- water and steps (2026-12-04; one compact row since 2026-12-09) ----------
+  // Today's water and steps, each built like a macro (a dot, the name, "32 / 64 oz", a thin bar), under Add food. Water
+  // has its quick add here (+500 ml, or +16 oz with lb) and Undo; the Water cell opens the Nutrition day screen's water
+  // sheet, and the Steps cell its steps sheet. The logic is main's, unchanged.
   const unitNow = () => { try { return window.workoutStorage?.readUnit() === 'kg' ? 'kg' : 'lb'; } catch { return 'lb'; } };
   const extra = key => card.querySelector(`[data-food-extra="${key}"]`);
   const quickButton = card.querySelector('[data-food-water-quick]');
   // Undo (D100, 2026-12-05, your direction): takes back today's most recent add; a second tap, the add before.
   const undoButton = card.querySelector('[data-food-water-undo]');
+  const noticeLine = card.querySelector('[data-food-extra-notice]');
   let lastAdd = null;   // the add Undo would take back, in ml, from the last read
   const status = card.querySelector('[data-food-extra-status]');
   let adding = false;   // a quick add is being saved
@@ -109,25 +116,31 @@
     quickButton.textContent = quick.text;
     quickButton.setAttribute('aria-label', `${quick.text} of water`);
   }
-  function setRing(row, progress) {
-    const ring = row.querySelector('[data-food-ring]');
-    ring.style.setProperty('--fill', String(progress ? progress.fill : 0));
-    const text = ring.querySelector('[data-food-ring-text]');
-    text.textContent = progress ? D.ringText(progress.percent) : '–';
-    text.classList.toggle('is-long', text.textContent.length > 4);
-  }
-  function setNums(row, text, rest) {
-    const nums = row.querySelector('[data-food-extra-nums]');
+  function setNums(cell, text, rest) {
+    const nums = cell.querySelector('[data-food-extra-nums]');
     const small = document.createElement('small');
     small.textContent = rest;
-    nums.replaceChildren(text, rest ? small : '');
+    nums.replaceChildren(text, ...(rest ? [' ', small] : []));
     fit(nums);
   }
   function setUndo() {
-    if (!undoButton) return;   // an older index.html without the button (O5)
     const shownIn = D.waterUnit(unitNow());
     undoButton.disabled = adding || lastAdd === null;
     undoButton.setAttribute('aria-label', lastAdd === null ? 'Undo the last water add: nothing to undo' : `Undo the last water add, ${D.waterSpoken(lastAdd, shownIn)}`);
+  }
+  // A refused or failed add: one line across both cells for a few seconds, in the row's own height (M3, 2026-12-04).
+  let notice = null;
+  let noticeTimer = 0;
+  const noticeMs = 4000;
+  function show(text) {
+    notice = { text, until: Date.now() + noticeMs };
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { notice = null; refresh(); }, noticeMs);
+  }
+  function drawNotice() {
+    const on = Boolean(notice && notice.until > Date.now());
+    noticeLine.hidden = !on;
+    noticeLine.textContent = on ? notice.text : '';
   }
   // target: today's targets, for the default step goal (D101).
   function drawExtras(extras, waterGoal, stepGoal, target) {
@@ -135,50 +148,42 @@
     const water = D.waterSummary(extras.water, waterGoal, unit);
     const steps = D.stepsSummary(extras.steps, stepGoal, target);
     lastAdd = D.lastWaterAdd(extras.water);
-    const waterRow = extra('water');
-    const stepsRow = extra('steps');
-    setRing(waterRow, water);
-    // A refused or failed add shows on the numbers line for a few seconds (M3, review 2026-12-04): seen as well as
-    // spoken, in the row's own fixed-height line, so the card never changes height.
-    if (notice && notice.until > Date.now()) {
-      setNums(waterRow, notice.text, '');
-      waterRow.querySelector('[data-food-extra-nums]').classList.add('is-notice');
-    } else {
-      waterRow.querySelector('[data-food-extra-nums]').classList.remove('is-notice');
-      setNums(waterRow, water.text, ` / ${water.goalText} ${water.unit}`);
-    }
-    waterRow.querySelector('[data-food-extra-label]').setAttribute('aria-label', `${water.label}. Add or change water`);
-    setRing(stepsRow, steps);
-    setNums(stepsRow, steps.text, ` / ${steps.goalText}`);
-    stepsRow.querySelector('[data-food-extra-label]').setAttribute('aria-label', steps.label);
+    const waterCell = extra('water');
+    const stepsCell = extra('steps');
+    setBar(waterCell.querySelector('[data-food-bar]'), water);
+    setNums(waterCell, water.text, `/ ${water.goalText} ${water.unit}`);
+    waterCell.setAttribute('aria-label', `${water.label}. Add or change water`);
+    setBar(stepsCell.querySelector('[data-food-bar]'), steps);
+    setNums(stepsCell, steps.text, `/ ${steps.goalText}`);
+    stepsCell.setAttribute('aria-label', `${steps.label}. Enter steps`);
+    drawNotice();
     setQuick();
     quickButton.disabled = adding;
     setUndo();
   }
   function failExtras() {
     lastAdd = null;
-    if (undoButton) undoButton.disabled = true;
+    undoButton.disabled = true;
     for (const [key, name] of [['water', 'Water'], ['steps', 'Steps']]) {
-      const row = extra(key);
-      setRing(row, null);
-      setNums(row, '–', '');
-      row.querySelector('[data-food-extra-label]').setAttribute('aria-label', `${name}, not read yet`);
+      const cell = extra(key);
+      setBar(cell.querySelector('[data-food-bar]'), null);
+      setNums(cell, '–', '');
+      cell.setAttribute('aria-label', `${name}, not read yet`);
     }
+    drawNotice();
     quickButton.disabled = true;
   }
-  // A short line for the numbers row, while the full words are spoken.
-  let notice = null;
-  let noticeTimer = 0;
-  function show(text) {
-    notice = { text, until: Date.now() + noticeMs };
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { notice = null; refresh(); }, noticeMs);
-  }
-  const noticeMs = 4000;
   function say(text) {
     // Spoken once: cleared first, so the same words twice are said twice.
     status.textContent = '';
     setTimeout(() => { status.textContent = text; }, 50);
+  }
+  // P1: the water number gives a short bump when an add lands (home.css, only with motion allowed).
+  function bump() {
+    const nums = extra('water').querySelector('[data-food-extra-nums]');
+    nums.classList.remove('is-bumped');
+    void nums.offsetWidth;
+    nums.classList.add('is-bumped');
   }
   // A button pressed with focus on it is turned off while it saves, and focus would fall to the page: after the read,
   // focus goes back to it, or to the other one when it is off (review 2026-12-05, S6), so a second press starts there.
@@ -193,17 +198,20 @@
     adding = true;
     const focused = document.activeElement === quickButton;
     quickButton.disabled = true;
-    if (undoButton) undoButton.disabled = true;
+    undoButton.disabled = true;
     const unit = unitNow();
     const quick = D.waterQuick(unit);
     const day = D.dayKey();
+    let added = false;
     try {
       const done = await S.addWater(day, quick.ml, new Date().toISOString());
       if (done.error) {
         say(done.error);
         show(/20,000/.test(done.error) ? `Not added: over ${D.waterUnit(unit) === 'oz' ? '676.2 oz' : '20,000 ml'} today` : 'Not added: today\'s water can\'t be read');
+      } else {
+        added = true;
+        say(`Added ${quick.text.slice(1)} of water. ${D.waterText(done.record.value, D.waterUnit(unit))} today.`);
       }
-      else say(`Added ${quick.text.slice(1)} of water. ${D.waterText(done.record.value, D.waterUnit(unit))} today.`);
       // The backup's food part (home-data.js) is read again, so a Download straight after has this water in it.
       window.dispatchEvent(new Event('nutrition-data-changed'));
     } catch (error) {
@@ -213,13 +221,14 @@
     } finally {
       adding = false;
       await refresh();
+      if (added) bump();
       refocus(focused, quickButton, undoButton);
     }
   });
 
-  // Undo: today's most recent add taken back in one transaction, said aloud and on the numbers line. One at a time, and
-  // never at the same time as an add.
-  undoButton?.addEventListener('click', async () => {
+  // Undo: today's most recent add taken back in one transaction, said aloud and on the row. One at a time, and never at
+  // the same time as an add.
+  undoButton.addEventListener('click', async () => {
     if (adding || !S || lastAdd === null) return;
     const focused = document.activeElement === undoButton;
     adding = true;
@@ -279,7 +288,7 @@
   }
   setQuick();
   refresh();
-  // Back from the Food tab through the back/forward cache, back in the foreground, or a new day.
+  // Back from the Nutrition tab through the back/forward cache, back in the foreground, or a new day.
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   // A restore on Home (home-data.js) changes the data: read again.
