@@ -36,3 +36,24 @@
 .wo-chart-tip dt { color: var(--muted); }
 .wo-chart-tip dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
 @media (prefers-reduced-motion: reduce) { .wo-chart-bar { transition: none; } }
+
+/* The line chart's look (renderLine), moved here from inline style attributes on 2026-12-09 so the pages' Content
+   Security Policy (style-src 'self') allows it; the pixels are the same. */
+.wo-line-trend { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wo-line-gap { stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .45; }
+.wo-line-dot { fill: var(--muted); stroke: var(--surface); stroke-width: 1; }
+.wo-line-dot.is-active { fill: var(--primary); }
+
+/* Draw in once (P3, 2026-12-09): the first drawing of a chart in its place grows its bars up from the axis, a little
+   one after another, and wipes its line in from the left. chart.js adds .wo-chart-enter the first time a container's
+   chart comes into view (an IntersectionObserver; at once where there is none). Redrawing the same chart (a new range,
+   a new unit) does not animate again. Nothing moves under reduced motion. Fill mode backwards throughout: nothing the
+   animation sets (a transform, a clip) stays on an element after it ends (review D1-1 S5). */
+@keyframes wo-bar-in { from { transform: scaleY(0); } }
+@keyframes wo-line-in { from { clip-path: inset(-12px 100% -12px -12px); } to { clip-path: inset(-12px -12px -12px -12px); } }
+@keyframes wo-dot-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .wo-chart-enter .wo-chart-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: wo-bar-in var(--motion-fill, 600ms) var(--ease, ease-out) backwards; animation-delay: calc(min(var(--i, 0), 24) * 16ms); }
+  .wo-chart-enter .wo-line-paths { animation: wo-line-in var(--motion-fill, 600ms) var(--ease, ease-out) backwards; }
+  .wo-chart-enter .wo-line-dot { animation: wo-dot-in 300ms var(--ease, ease-out) 350ms backwards; }
+}

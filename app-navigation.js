@@ -10,11 +10,21 @@
     ['library.html', 'Library', 'books'],
   ];
   const startLabel = 'Start a workout';   // the name of "+"
-  // The tab a page marks: its own, none on the logger, and Library on an exercise profile (any page not listed).
-  const currentTab = page => destinations.some(([href]) => href === page) ? page : page === 'workout.html' ? null : 'library.html';
-  // Node (tools/test-start-flow.cjs) reads the list and the rule; a page builds the bar.
+  // The tab a page marks: its own, none on the logger or the About page (2026-12-13, the lead's ruling: About is reached
+  // from Home's Your data, not a tab), and Library on an exercise profile (any other page not listed).
+  const unmarked = ['workout.html', 'about.html'];
+  const currentTab = page => destinations.some(([href]) => href === page) ? page : unmarked.includes(page) ? null : 'library.html';
+  // What "+" does once the logger's own Add exercise has said no (2026-12-09, review item 10). A page that was open while
+  // a new version of the app took over (the offline worker changed: controllerchange) would fetch the new version's
+  // scripts for the start flow and run them beside its own older ones, so it opens the logger instead, which is the
+  // flow's own fallback (it resumes a workout in progress or opens an empty one). A page that already has the three
+  // scripts (Home) runs its own copies, which match it, so it keeps the flow. The logger loads program.js and
+  // workout-storage.js but not start-flow.js, so a stale logger takes the logger route; with a workout open there "+"
+  // is Add exercise before any of this runs (review D1-2 C3).
+  const plusRoute = ({ stale, loaded }) => (stale && !loaded ? 'logger' : 'flow');
+  // Node (tools/test-start-flow.cjs, tools/test-app-shell.cjs) reads the list and the rules; a page builds the bar.
   if (typeof module === 'object' && module.exports) {
-    module.exports = { destinations, currentTab, startLabel };
+    module.exports = { destinations, currentTab, startLabel, plusRoute };
     return;
   }
 
@@ -45,6 +55,16 @@
     touchIcon.href = 'assets/app-icon-192.png';
     document.head.append(manifest, touchIcon);
   }
+
+  // A page served by an earlier offline worker that a new one replaces while it is open is stale (see plusRoute).
+  // The first worker taking control of a page it did not serve is not a new version, so it does not count. Compared at
+  // the tap, so a page that missed controllerchange (restored from the back/forward cache) is caught too (review D1-2 C2).
+  const servedBy = 'serviceWorker' in navigator ? navigator.serviceWorker.controller : null;
+  const isStale = () => Boolean(servedBy) && navigator.serviceWorker.controller !== servedBy;
+
+  // Safari on the iPhone shows :active (the pressed state of every button, styles.css) only on a page with a touch
+  // listener; this one does nothing else (review D1-1 S2).
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   if (servedPage && window.isSecureContext && 'serviceWorker' in navigator) {
     const prepareOffline = () => {
@@ -104,6 +124,10 @@
   plus.addEventListener('click', async () => {
     if (busy) return;
     if (window.workoutLogger?.addExercise()) return;
+    if (plusRoute({ stale: isStale(), loaded: Boolean(window.workoutProgram && window.workoutStorage && window.startFlow) }) === 'logger') {
+      location.assign('workout.html');
+      return;
+    }
     busy = true;
     try {
       await load(() => window.workoutProgram, 'program.js');

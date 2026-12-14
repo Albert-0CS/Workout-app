@@ -120,12 +120,20 @@
     const usable = target?.disabled ? target.closest('.program-exercise-actions')?.querySelector('button:not(:disabled)') : target;
     if (usable) usable.focus();
   }
+  const stepOrder = ['split', 'schedule', 'questions', 'builder', 'confirm'];
   function go(step) {
     if (step !== 'split') setProgramDirty(true);
+    const forward = stepOrder.indexOf(step) >= stepOrder.indexOf(state.step);
     state.step = step;
     state.problems = [];
     state.picker = null;
     render('h1');
+    // A new step slides in from the side it comes from (P8; review D1-1 S7): from the right going on, from the left
+    // going back. Only a change of step moves, not a redraw inside one; styles.css runs it only without reduced motion.
+    for (const child of main.children) {
+      child.style.setProperty('--swap-from', forward ? '16px' : '-16px');
+      child.classList.add('swap-in');
+    }
     window.scrollTo(0, 0);
   }
   const heading = (text, count) => [count ? el('p', { class: 'program-step-count' }, `Step ${count} of 4`) : null, el('h1', { tabindex: '-1' }, text)];

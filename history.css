@@ -110,6 +110,8 @@
 .history-section :is(.history-period, .history-range) button[aria-pressed="true"] { border-color: var(--primary-border); }
 
 .history-section select {
+  /* 16 px, so an iPhone does not zoom the page when the unit or metric picker is tapped (review item 2). */
+  font-size: 1rem;
   max-width: 100%;
   padding: 4px 24px 4px 9px;
   border: 1px solid var(--field-border);

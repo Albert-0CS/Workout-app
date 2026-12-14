@@ -61,6 +61,17 @@
   --weight-text: 400;
   --weight-control: 600;
   --ease: cubic-bezier(.22, 1, .36, 1);
+  /* Motion (2026-12-09): one set of durations and curves for every screen, documented with the utility classes at the
+     foot of this file in planning/DESIGN_SYSTEM.md ("Motion"). Everything that moves does so only inside
+     @media (prefers-reduced-motion: no-preference); under reduce the final state shows at once. --ease is the way in
+     (fast start, soft landing), --ease-exit the way out. */
+  --motion-press: 100ms;   /* a control pressed */
+  --motion-quick: 160ms;   /* a small state change: a pop, a colour */
+  --motion-rise: 200ms;    /* a sheet, menu, start sheet or toast coming in */
+  --motion-exit: 140ms;    /* the same leaving */
+  --motion-slow: 300ms;    /* content swapping in place: a section switch, a figure's colours */
+  --motion-fill: 600ms;    /* a bar, ring or chart filling to its value */
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
 
   /* Muscle roles match the anatomy art. Interface controls use --primary. */
   --purple: #c4a8ff;
@@ -101,6 +112,9 @@ section[id] { scroll-margin-top: 18px; }
 .history-link:hover { color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
 .history-link span { color: inherit; }
 .history-link[aria-current="page"] { color: var(--text); }
+/* Inside a sentence (Progress's empty state) the link keeps a 44 px target without pushing the lines apart: its box
+   reaches above and below the line instead of making the line taller (2026-12-09, review item 13). */
+p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; margin-block: -12px; }
 
 .app-icon { display: inline-block; flex: none; width: var(--icon-size, 24px); height: var(--icon-size, 24px); background: currentColor; mask: var(--icon) center / contain no-repeat; }
 [data-icon="house"] { --icon: var(--icon-house); }
@@ -122,9 +136,28 @@ section[id] { scroll-margin-top: 18px; }
 [data-metric="reps"] { --metric-color: var(--chart-reps); }
 [data-metric="strength"] { --metric-color: var(--chart-strength); }
 
+/* The tab bar's icons (P10, 2026-12-09): one line style for the tabs you are not on, drawn on Phosphor's 256 grid with
+   one 16-unit stroke (1.4 px at 22 px), the same shapes as the filled Phosphor icons in assets/phosphor/fill.css; the
+   tab you are on shows the filled icon as well as teal. */
+:root {
+  --icon-house-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M40 120v96h64v-52a4 4 0 0 1 4-4h40a4 4 0 0 1 4 4v52h64v-96a8 8 0 0 0-2.34-5.66l-80-80a8 8 0 0 0-11.32 0l-80 80A8 8 0 0 0 40 120Z'/%3E%3C/svg%3E");
+  --icon-fork-knife-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M80 40v184M112 40l8 48a40 40 0 0 1-80 0l8-48M208 168h-56s0-104 56-128v184'/%3E%3C/svg%3E");
+  --icon-chart-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 208h192M48 208v-72h24v72M104 208V88h32v120M168 208V40h40v168'/%3E%3C/svg%3E");
+  --icon-calendar-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='40' y='40' width='176' height='176' rx='8'/%3E%3Cpath d='M176 24v32M80 24v32M40 88h176'/%3E%3C/svg%3E");
+  --icon-books-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='48' y='40' width='64' height='176' rx='8'/%3E%3Cpath d='M48 72h64M48 184h64'/%3E%3Cg transform='rotate(-12 174 126)'%3E%3Crect x='146' y='38' width='56' height='176' rx='8'/%3E%3Cpath d='M146 70h56M146 182h56'/%3E%3C/g%3E%3C/svg%3E");
+}
+.app-tab:not([aria-current]) [data-icon="house"] { --icon: var(--icon-house-line); }
+.app-tab:not([aria-current]) [data-icon="fork-knife"] { --icon: var(--icon-fork-knife-line); }
+.app-tab:not([aria-current]) [data-icon="chart"] { --icon: var(--icon-chart-line); }
+.app-tab:not([aria-current]) [data-icon="calendar"] { --icon: var(--icon-calendar-line); }
+.app-tab:not([aria-current]) [data-icon="books"] { --icon: var(--icon-books-line); }
+
 .app-tabs { display: flex; gap: var(--space-1); margin-inline-start: auto; view-transition-name: app-tabs; }
 .app-tab { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding-inline: var(--space-3); border-radius: var(--radius-md); color: var(--muted); font-weight: var(--weight-control); text-decoration: none; }
 .app-tab .app-icon { --icon-size: 20px; }
+/* A double tap on a tab, "+", a button or a calendar day never zooms the page on an iPhone (review item 7). Panning
+   and pinch zoom still work. */
+.button, .app-tab, .app-start, .home-calendar-day { touch-action: manipulation; }
 .app-tab:hover, .app-tab[aria-current] { background: var(--surface-raised); color: var(--primary); }
 /* "+" (2026-12-08): starts a workout through start-flow.js. A round teal button after the tabs, 44 px in the header
    and 52 px in the phone bar; its name, "Start a workout", is its aria-label. */
@@ -204,9 +237,23 @@ section[id] { scroll-margin-top: 18px; }
   .app-tab .app-icon { --icon-size: 24px; }
   .app-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* In forced colours the masked icons vanish, so the labels come back there, small (review 1, optional 8). */
-@media (forced-colors: active) and (max-width: 359px) {
-  .app-tab-label { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; font-size: .5625rem; }
+/* Larger text (2026-12-09, review item 6): the five tabs share the bar equally, so each tab is its own size container
+   and the labels go (icons only, as below 360 px) whenever a tab is narrower than its longest label, "Progress" (4.32 em), at
+   the size the reader has chosen. The query's em is the tab's own font size, so it follows browser text size. */
+@media (max-width: 700px) {
+  .app-tab { container-type: inline-size; }
+  @container (max-width: 4.35em) {
+    .app-tab .app-icon { --icon-size: 24px; }
+    .app-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+}
+/* Forced colours (review D1-1 S6, 2026-12-13): the masked icons would vanish (their background is forced), so they keep
+   a system colour of their own, and the labels stay hidden wherever they would not fit, never cut. The tab you are on
+   and a picked chip carry a Highlight outline, since the tinted fill that marks them is forced away. */
+@media (forced-colors: active) {
+  .app-icon { forced-color-adjust: none; background: CanvasText; }
+  .app-tab[aria-current] .app-icon { background: Highlight; }
+  .app-tab[aria-current], .button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 main { padding-block: var(--space-6) 48px; }
@@ -471,8 +518,8 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
   .exercise-tags :is(a, button) { min-height: 44px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .button, .exercise-tags :is(a, button) { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease); }
-  .button-primary { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 140ms var(--ease); }
+  .button, .exercise-tags :is(a, button) { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), scale var(--motion-press) var(--ease); }
+  .button-primary { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 140ms var(--ease), scale var(--motion-press) var(--ease); }
 }
 
 /* The calendar strip (calendar-strip.js), shared by Home and the Nutrition day screen (moved here from home.css on
@@ -516,8 +563,11 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
    ring fills to the share of the goal (--fill, 0 to 100) and the percent is written inside, so it never relies on
    colour alone; the words for a screen reader are on the element around it. */
 :root { --water: #38bdf8; --steps: var(--green); }
-.goal-ring { position: relative; display: grid; flex: none; width: var(--ring-size, 52px); height: var(--ring-size, 52px); place-items: center; border-radius: 50%;
-  background: conic-gradient(var(--ring-color, var(--primary)) calc(var(--fill, 0) * 1%), var(--surface-raised) 0); }
+/* --ring-fill follows --fill and is a registered number, so a change of --fill on the same ring can glide (the motion
+   block at the foot of this file); --fill itself stays unregistered, since bars use it as a percentage. */
+@property --ring-fill { syntax: '<number>'; inherits: false; initial-value: 0; }
+.goal-ring { --ring-fill: var(--fill, 0); position: relative; display: grid; flex: none; width: var(--ring-size, 52px); height: var(--ring-size, 52px); place-items: center; border-radius: 50%;
+  background: conic-gradient(var(--ring-color, var(--primary)) calc(var(--ring-fill) * 1%), var(--surface-raised) 0); }
 .goal-ring::before { content: ''; position: absolute; inset: var(--ring-width, 6px); border-radius: 50%; background: var(--ring-hole, var(--surface)); }
 .goal-ring-text { position: relative; color: var(--text); font-size: .6875rem; font-weight: var(--weight-text); font-variant-numeric: tabular-nums; line-height: 1; }
 .goal-ring-text.is-long { font-size: .5rem; letter-spacing: -.03em; }   /* "999%+" stays inside a 40 px ring */
@@ -548,4 +598,73 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
     border-width: 1px 0 0;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   }
+}
+
+/* ---------- Motion (2026-12-09, the showcase review's motion pass and design principles P1, P3, P4, P6, P8, P9) ----------
+   Tokens at the top of this file (--motion-*, --ease, --ease-exit); planning/DESIGN_SYSTEM.md "Motion" says which to
+   use where. Nothing here moves under prefers-reduced-motion: reduce: every rule that animates is inside a
+   no-preference block, and the keyframes only ever start from a state, so the final state is the resting one. */
+@keyframes motion-rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes motion-swap { from { opacity: 0; translate: var(--swap-from, 0) 0; } }
+@keyframes motion-fade { from { opacity: 0; } }
+@keyframes motion-fill-x { from { scale: 0 1; } }
+@keyframes motion-ring-fill { from { --ring-fill: 0; } }
+@keyframes motion-pop { 40% { scale: 1.06; } }
+@keyframes motion-pop-strong { 35% { scale: 1.1; box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 35%, transparent); } }
+/* A toast told to leave (add .is-leaving, then empty it after --motion-exit): it fades down instead of vanishing. */
+.toast.is-leaving { opacity: 0; translate: 0 8px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Sheets, the page menu and the start sheet rise in (a menu drops from its button) and leave the same way. */
+  /* The fade is shorter than the rise (review D1-1 C5), so the page does not show through the sheet for long. */
+  dialog:is(.sheet, .start-sheet, .menu) { transition: opacity 100ms var(--ease), translate var(--motion-rise) var(--ease); }
+  dialog:is(.sheet, .start-sheet, .menu)::backdrop { transition: opacity var(--motion-rise) var(--ease); }
+  @starting-style {
+    dialog:is(.sheet, .start-sheet)[open] { opacity: 0; translate: 0 24px; }
+    dialog.menu[open] { opacity: 0; translate: 0 -8px; }
+    dialog:is(.sheet, .start-sheet, .menu)[open]::backdrop { opacity: 0; }
+  }
+  /* The way out needs the browser to keep a closing dialog on top while it leaves (overlay: Chrome, Edge); elsewhere
+     it closes at once, as before. */
+  @supports (overlay: auto) {
+    dialog:is(.sheet, .start-sheet, .menu):not([open]) {
+      opacity: 0;
+      translate: 0 24px;
+      transition: opacity var(--motion-exit) var(--ease-exit), translate var(--motion-exit) var(--ease-exit),
+        overlay var(--motion-exit) allow-discrete, display var(--motion-exit) allow-discrete;
+    }
+    dialog.menu:not([open]) { translate: 0 -8px; }
+    dialog:is(.sheet, .start-sheet, .menu):not([open])::backdrop { opacity: 0; transition: opacity var(--motion-exit) var(--ease-exit), overlay var(--motion-exit) allow-discrete, display var(--motion-exit) allow-discrete; }
+  }
+  /* A toast rises in when it gets its words (and when it moves into an open sheet); see .is-leaving above for its exit. */
+  .toast[data-empty] { translate: 0 8px; }
+  .toast:not([data-empty]) { transition: opacity var(--motion-rise) var(--ease), translate var(--motion-rise) var(--ease); }
+  .toast.is-leaving { transition: opacity var(--motion-exit) var(--ease-exit), translate var(--motion-exit) var(--ease-exit); }
+  @starting-style { .toast:not([data-empty]) { opacity: 0; translate: 0 8px; } }
+
+  /* Pressed (P6, P9): a light press on every button, tab and tag; the primary button and "+" keep their own. */
+  .button:not(.button-primary):active:not(:disabled, [aria-disabled="true"]), .app-tab:active, .exercise-tags :is(a, button):active { scale: .97; }
+  .app-tab { transition: background-color 140ms var(--ease), color 140ms var(--ease), scale var(--motion-press) var(--ease); }
+  .app-start { transition: background-color 140ms var(--ease), transform var(--motion-press) var(--ease); }
+  /* A calendar day presses its circle (review D1-1 C3). */
+  .home-calendar-number { transition: background-color 140ms var(--ease), scale var(--motion-press) var(--ease); }
+  .home-calendar-day:not(.home-calendar-day--off):active .home-calendar-number { scale: .9; }
+
+  /* A goal circle glides from its last value to the new one when the same circle gets a new --fill. */
+  .goal-ring { transition: --ring-fill var(--motion-fill) var(--ease); }
+
+  /* Utilities for every track (planning/DESIGN_SYSTEM.md "Motion"). Add the class when the thing appears or lands. */
+  .rise-in { animation: motion-rise var(--motion-rise) var(--ease) backwards; }
+  .swap-in { animation: motion-swap var(--motion-slow) var(--ease) backwards; }   /* set --swap-from: 16px or -16px for direction */
+  .fade-in { animation: motion-fade var(--motion-slow) var(--ease) backwards; }
+  .fill-on-land { transform-origin: 0 50%; animation: motion-fill-x var(--motion-fill) var(--ease) backwards; }   /* on a bar's fill */
+  .goal-ring.fill-on-land { transform-origin: 50% 50%; animation-name: motion-ring-fill; }                     /* on a goal circle */
+  .just-changed { animation: motion-pop var(--motion-rise) var(--ease); }          /* P1: the number or row that changed */
+  .confirm-pop { animation: motion-pop-strong 320ms var(--ease); }                 /* P9: a big moment (saved, finished) */
+}
+/* Pressed feedback with reduced motion (review D1-1 C2): no scale, a brighter fill while pressed instead. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.button, .app-tab, .app-start, .exercise-tags :is(a, button), .program-split-option):active:not(:disabled, [aria-disabled="true"]),
+  .home-calendar-day:not(.home-calendar-day--off):active .home-calendar-number { filter: brightness(1.25); }
+  .button-primary:active, .app-start:active { transform: none; }
 }

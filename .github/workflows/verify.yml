@@ -1,0 +1,30 @@
+# Runs the project's checks on every push to main and every pull request (review item 15, 2026-12-09): the unit tests,
+# the offline fingerprint, the profiles and references, the font and the food list. The project has nothing to install.
+#
+# This is a report, not a gate (the lead's ruling, 2026-12-13). GitHub Pages publishes main on its own about a minute
+# after a push, whether or not this passes, so a red mark here means "do not trust this build on the phone", not that it
+# was stopped. Making it a real gate means switching Pages' source to "GitHub Actions" in the repository settings and
+# adding a deploy job that needs this one; that is the owner's call and its own change. Until then: run
+# node tools/verify-project.cjs before pushing.
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Pinned to the major the gate is run with on the owner's computer (v26), so the runner does not move on its own.
+          node-version: 26
+      - name: node tools/verify-project.cjs
+        run: node tools/verify-project.cjs

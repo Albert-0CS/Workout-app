@@ -11,6 +11,7 @@
 //   current: index | null,              // the bar for today's period: it keeps the color, others go neutral (optional)
 //   selected: index | null,             // highlighted bar (optional)
 //   onSelect: index => {},              // click / Enter on a bar (optional)
+//   animate: false,                     // skip the draw-in on the first drawing (optional; renderLine takes it too)
 // })
 (() => {
   const ns = 'http://www.w3.org/2000/svg';
@@ -32,6 +33,29 @@
     for (let t = 0; t < max + step * 0.001; t += step) ticks.push(Math.round(t * 1000) / 1000);
     if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);
     return ticks;
+  }
+
+  // Draw in once (P3, 2026-12-09): a container's chart gets .wo-chart-enter the first time it comes into view (a
+  // quarter of it on screen; review D1-1 S3, 2026-12-13), and chart.css animates it (bars grow up from the axis, the
+  // line wipes in) only with no reduced-motion preference. Without IntersectionObserver it happens at once. A redraw
+  // in the same container (a new range or unit) does not animate again; options.animate === false skips it.
+  const drawn = new WeakSet();
+  const waiting = new WeakMap();   // container -> the observer waiting for its chart to come into view
+  function enter(container, wrapper, options) {
+    if (drawn.has(container)) return;
+    waiting.get(container)?.disconnect();
+    waiting.delete(container);
+    if (options.animate === false) { drawn.add(container); return; }
+    const play = () => { drawn.add(container); wrapper.classList.add('wo-chart-enter'); };
+    if (typeof IntersectionObserver !== 'function') { play(); return; }
+    const watch = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      watch.disconnect();
+      waiting.delete(container);
+      if (container.contains(wrapper)) play();
+    }, { threshold: 0.25 });
+    waiting.set(container, watch);
+    watch.observe(wrapper);
   }
 
   function release(container) {
@@ -82,6 +106,7 @@
       const value = values[i];
       const h = value ? Math.max(3, plotHeight - (yOf(value) - padTop)) : 2;
       const rect = svgEl('rect', { class: (value ? 'wo-chart-bar' : 'wo-chart-bar is-empty') + (i === current ? ' is-current' : ''), x: xOf(i), y: padTop + plotHeight - h, width: Math.max(1, barWidth), height: h, rx: Math.min(4, barWidth / 3) });
+      rect.style.setProperty('--i', String(i));   // the draw-in's stagger (chart.css)
       svg.append(rect);
       if (i % labelEvery === 0) {
         svg.append(svgEl('text', { class: 'wo-chart-label', x: xOf(i) + barWidth / 2, y: height - 8, 'text-anchor': 'middle' }, bar.label));
@@ -182,6 +207,7 @@
 
     hits.forEach(hit => hit.setAttribute('aria-hidden', 'true'));
     highlight();
+    enter(container, wrapper, options);
     container.woChartShow = show;
     container.replaceChildren(wrapper);
     return index => { selected = index; highlight(); };
@@ -195,8 +221,9 @@
   //   unit: 'kg', ariaLabel, format: value => string, from, to (day keys, optional), height (200), emptyText,
   //   breakDays,                           // optional: the trend is dashed across a gap of more days than this
   // })
-  // Added for the Food tab's Progress view; render above is unchanged, so every bar chart stays as it was. The look is
-  // set inline here, so chart.css is unchanged too; the axis, gridlines and the tip reuse its classes.
+  // Added for the Food tab's Progress view; render above is unchanged, so every bar chart stays as it was. Its look is in
+  // chart.css (.wo-line-*, moved there from inline style attributes on 2026-12-09 for the Content Security Policy);
+  // the axis, gridlines and the tip reuse the bar chart's classes.
   const dayNum = key => { const [y, m, d] = key.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
   const dayOf = n => new Date(n * 864e5);
   function niceRange(low, high) {
@@ -256,17 +283,18 @@
     // The trend as solid runs; across a gap longer than breakDays (optional) it is drawn faint and dashed, as nothing was
     // measured there, and the text equivalent says so.
     let dashed = 0;
+    // The trend's runs and gaps share one group, so the draw-in wipes them in as one line.
+    const paths = svgEl('g', { class: 'wo-line-paths' });
+    svg.append(paths);
     if (trend.length > 1) {
       const at = p => `${xOf(p.day).toFixed(1)},${yOf(p.value).toFixed(1)}`;
-      const solid = 'stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round';
       let run = [trend[0]];
-      const flush = () => { if (run.length > 1) svg.append(svgEl('polyline', { class: 'wo-line-trend', fill: 'none', points: run.map(at).join(' '), style: solid })); };
+      const flush = () => { if (run.length > 1) paths.append(svgEl('polyline', { class: 'wo-line-trend', fill: 'none', points: run.map(at).join(' ') })); };
       for (let i = 1; i < trend.length; i++) {
         if (options.breakDays && dayNum(trend[i].day) - dayNum(trend[i - 1].day) > options.breakDays) {
           flush();
           dashed++;
-          svg.append(svgEl('line', { class: 'wo-line-gap', x1: xOf(trend[i - 1].day), y1: yOf(trend[i - 1].value), x2: xOf(trend[i].day), y2: yOf(trend[i].value),
-            style: 'stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .45' }));
+          paths.append(svgEl('line', { class: 'wo-line-gap', x1: xOf(trend[i - 1].day), y1: yOf(trend[i - 1].value), x2: xOf(trend[i].day), y2: yOf(trend[i].value) }));
           run = [trend[i]];
         } else run.push(trend[i]);
       }
@@ -274,7 +302,7 @@
     }
     if (dashed) svg.setAttribute('aria-label', `${svg.getAttribute('aria-label')} The line is dashed where readings are more than ${options.breakDays} days apart.`);
     const dots = points.map(p => {
-      const dot = svgEl('circle', { class: 'wo-line-dot', cx: xOf(p.day), cy: yOf(p.value), r: 3.5, style: 'fill: var(--muted); stroke: var(--surface); stroke-width: 1' });
+      const dot = svgEl('circle', { class: 'wo-line-dot', cx: xOf(p.day), cy: yOf(p.value), r: 3.5 });
       svg.append(dot);
       return dot;
     });
@@ -291,7 +319,7 @@
       active = index;
       dots.forEach((dot, i) => {
         dot.setAttribute('r', i === index ? 6 : 3.5);
-        dot.style.fill = i === index ? 'var(--primary)' : 'var(--muted)';
+        dot.classList.toggle('is-active', i === index);
       });
       const point = points[index];
       tip.replaceChildren();
@@ -313,7 +341,7 @@
     function hide() {
       active = null;
       tip.hidden = true;
-      dots.forEach(dot => { dot.setAttribute('r', 3.5); dot.style.fill = 'var(--muted)'; });
+      dots.forEach(dot => { dot.setAttribute('r', 3.5); dot.classList.remove('is-active'); });
     }
     const nearest = clientX => {
       if (!points.length) return null;
@@ -338,6 +366,7 @@
     release(container);
     container.woChartOutside = event => { if (!wrapper.contains(event.target)) hide(); };
     document.addEventListener('pointerdown', container.woChartOutside, { passive: true });
+    enter(container, wrapper, options);
     container.woChartShow = show;
     container.replaceChildren(wrapper);
     return { show, hide };

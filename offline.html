@@ -2,24 +2,34 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#121314">
   <title>Offline · Workout Optimizer</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
+  <!-- The tab bar (2026-12-09, review item 8): Home, Nutrition, Progress, Program, Library and "+" all work offline, so
+       this page draws the bar like every other page. It is shown at the address of a page that was never saved, so the
+       bar marks that page's tab (Library on an exercise profile). -->
+  <script src="app-navigation.js" defer blocking="render"></script>
 </head>
 <body>
   <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+    </div>
+  </header>
   <main class="shell" id="main-content" tabindex="-1">
     <h1>This page needs a connection</h1>
-    <p>You can still log a workout, check your program, or browse the exercise list.</p>
-    <p>Reconnect and reload this page to open it.</p>
-    <p><a class="button button-primary" href="workout.html">Go to workout log</a></p>
-    <nav aria-label="Offline pages">
-      <a class="button button-quiet" href="index.html">Home</a>
-      <a class="button button-quiet" href="program.html">Program</a>
-      <a class="button button-quiet" href="library.html">Library</a>
-    </nav>
+    <p class="intro">Home, Nutrition, Progress, Program and the Library work offline, and so does logging a workout.</p>
+    <p class="intro">Reconnect, then try again to open it.</p>
+    <!-- An empty href reloads this same address with no script, which an installed iPhone app has no button for. -->
+    <p class="intro"><a class="button" href="">Try again</a> <a class="button button-primary" href="workout.html">Open the workout log</a></p>
   </main>
 </body>
 </html>
