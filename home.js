@@ -1,9 +1,148 @@
-(() => {
-  const { workoutStorage, workoutProgram: P, workoutProgression: G } = window;
-  const { pounds } = workoutStorage;
+// Home's previews (2026-12-09): the pure parts, worked out here and tested under Node by tools/test-home-previews.cjs.
+// The Last workout preview's words and the first-open welcome's rule. The page code below them draws Home.
+(function (root) {
+  'use strict';
+  const KG_TO_LB = 2.20462;
+  const NB = ' ';   // a no-break space keeps "135 lb", "× 8" and "Dec 8" whole, as in the logger
+  const pounds = set => set.unit === 'kg' ? set.weight * KG_TO_LB : set.weight;
+  const plural = (n, word) => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+
+  // "185 lb × 8"; a set at 0 (pull-ups, dips) is "Bodyweight × 8".
+  function setText(set) {
+    if (!set) return '';
+    return set.weight === 0 ? `Bodyweight${NB}×${NB}${set.reps}` : `${Number(set.weight).toLocaleString('en-US', { maximumFractionDigits: 2 })}${NB}${set.unit === 'kg' ? 'kg' : 'lb'}${NB}×${NB}${set.reps}`;
+  }
+
+  // The top lift of a workout (the rule, 2026-12-09): a new personal best when the workout has one, else its heaviest
+  // working set. Among several bests, or among plain sets, the heaviest wins; at the same weight more reps; then the
+  // earlier one. Strength is records.js's (heaviest, then reps; warm-ups never count). Assisted exercises are left out:
+  // their weight is the help. bests: records.bestsIn(workout, ...), a Map exerciseId -> { set }.
+  function topLift(workout, records, bests = new Map()) {
+    let top = null;
+    (workout?.exercises ?? []).forEach(exercise => {
+      const id = exercise?.exerciseId;
+      if (typeof id !== 'string' || records.assisted(id)) return;
+      const found = records.strongest(exercise.sets);
+      if (!found) return;
+      const best = bests.has(id) && records.compare(found.set, bests.get(id).set) === 0;
+      const candidate = { exerciseId: id, set: found.set, best };
+      if (!top || (best && !top.best) || (best === top.best && records.compare(found.set, top.set) > 0)) top = candidate;
+    });
+    return top;
+  }
+
+  // The strongest set of an exercise in the latest workout before this one that has a working set of it, or null.
+  // Workouts set aside as a typo are skipped. workouts: any order; the workout itself may be in it.
+  function previousSet(workouts, workout, exerciseId, records, setAside = []) {
+    const skip = new Set(setAside);
+    const sorted = records.chronological(workouts);
+    let at = sorted.findIndex(saved => saved === workout || (typeof workout.id === 'string' && saved.id === workout.id));
+    if (at < 0) at = sorted.filter(saved => saved.date <= workout.date).length;
+    for (let i = at - 1; i >= 0; i--) {
+      const saved = sorted[i];
+      if (typeof saved?.id === 'string' && skip.has(saved.id)) continue;
+      const sets = (saved.exercises ?? []).filter(exercise => exercise?.exerciseId === exerciseId).flatMap(exercise => Array.isArray(exercise.sets) ? exercise.sets : []);
+      const found = records.strongest(sets);
+      if (found) return found.set;
+    }
+    return null;
+  }
+
+  // The anchor beside the top lift (P16): "+5 lb vs last time", "+2 reps vs last time", "Same as last time", or
+  // "First time logged". The weight change is in the top set's unit, to 0.01 with trailing zeros dropped, as the weight
+  // beside it is (review 2, S2: 41.25 kg after 40 kg is "+1.25 kg"); a change under 0.005 counts as the same weight.
+  function changeText(set, before) {
+    if (!set) return null;
+    if (!before) return 'First time logged';
+    const lb = pounds(set) - pounds(before);
+    const amount = set.unit === 'kg' ? lb / KG_TO_LB : lb;
+    const shown = Math.round(Math.abs(amount) * 100) / 100;
+    if (shown === 0) {
+      const reps = set.reps - before.reps;
+      return reps === 0 ? 'Same as last time' : `${reps > 0 ? '+' : '−'}${plural(Math.abs(reps), 'rep')} vs last time`;
+    }
+    return `${amount > 0 ? '+' : '−'}${shown.toLocaleString('en-US', { maximumFractionDigits: 2 })}${NB}${set.unit === 'kg' ? 'kg' : 'lb'} vs last time`;
+  }
+
+  const parse = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+  // "Today", "Yesterday", "Tue, Dec 8", with the year when it is not this year's.
+  function dayText(iso, today) {
+    const date = parse(iso);
+    const now = parse(today);
+    const days = Math.round((now - date) / 864e5);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+      .replace(/ (\d)/g, `${NB}$1`);
+  }
+
+  // Everything the Last workout preview says, or null with no workout. workouts: the saved list (any order); the last is
+  // the latest by date, then by the time it was finished (as Home sorts). name(id): an exercise's name.
+  function lastWorkout(workouts, { records, setAside = [], today, name = id => id }) {
+    if (!Array.isArray(workouts) || !workouts.length) return null;
+    const sorted = records.chronological(workouts);
+    const last = sorted[sorted.length - 1];
+    // Only sets records.js counts (no warm-ups, no 0-rep or broken sets; review 2, C2).
+    const counted = list => (Array.isArray(list) ? list : []).filter(set => records.counts(set));
+    const exercises = (last.exercises ?? []).filter(exercise => counted(exercise?.sets).length);
+    const sets = exercises.reduce((sum, exercise) => sum + counted(exercise.sets).length, 0);
+    const anySet = (last.exercises ?? []).some(exercise => Array.isArray(exercise?.sets) && exercise.sets.length > 0);
+    const kept = typeof last.id === 'string' && setAside.includes(last.id);
+    const bests = kept ? new Map() : records.bestsIn(last, workouts, { setAside });
+    const top = topLift(last, records, bests);
+    // A workout set aside as a typo is shown, but with nothing compared against it.
+    const change = top && !kept ? changeText(top.set, previousSet(workouts, last, top.exerciseId, records, setAside)) : null;
+    const lift = top ? { exercise: name(top.exerciseId), set: setText(top.set), best: top.best, change } : null;
+    const title = typeof last.name === 'string' && last.name.trim() ? last.name.trim() : 'Workout';
+    // A workout of warm-ups only has nothing to count: it says so (review 1, C7); one with no set at all says that (review 2, C3).
+    const meta = `${dayText(last.date, today)} · ${exercises.length ? `${plural(exercises.length, 'exercise')} · ${plural(sets, 'set')}` : anySet ? 'Warm-ups only' : 'No sets logged'}`;
+    // The label says why the lift was picked (review 1, S3): "New best" when it is one, else "Top lift".
+    const label = lift?.best ? 'New best' : 'Top lift';
+    const spoken = [`${title}, ${meta.replace(/ · /g, ', ')}`,
+      lift ? `${label}: ${lift.exercise}, ${lift.set.replace(/ × /, ' for ').replace(/ /g, ' ')} reps${change ? `, ${change.replace(/^−/, 'minus ').replace(/ /g, ' ')}` : ''}` : null]
+      .filter(Boolean).join('. ') + '.';
+    return { id: typeof last.id === 'string' ? last.id : null, title, meta, lift: lift ? { ...lift, label } : null, spoken };
+  }
+
+  // The first-open welcome (2026-12-09): shown on every visit to Home until Got it (review 1, S1), never in the
+  // installed app (it is the install hint) or the sample preview. The key is written only by Got it.
+  const welcomeKey = 'workout-optimizer:welcome';
+  // stored: what the key holds (null when nothing). Only a record with dismissed: true counts; anything else shows it.
+  function welcomeDismissed(stored) {
+    if (stored === null || stored === undefined) return false;
+    try { return JSON.parse(stored)?.dismissed === true; } catch { return false; }
+  }
+  function showWelcome({ dismissed, installed, preview }) {
+    return !preview && !installed && !dismissed;
+  }
+  // Which install instruction to show: 'ios' (iPhone, iPad, or an iPad that says it is a Mac), 'android', or 'both'.
+  function platformOf(userAgent = '', touchPoints = 0) {
+    if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && touchPoints > 1)) return 'ios';
+    if (/Android/.test(userAgent)) return 'android';
+    return 'both';
+  }
+
+  const api = { setText, topLift, previousSet, changeText, dayText, lastWorkout, welcomeKey, welcomeDismissed, showWelcome, platformOf };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.homePreviews = api;
+})(typeof window === 'object' ? window : globalThis);
+
+if (typeof document === 'object') (() => {
+  const { workoutStorage, workoutProgram: P, workoutProgression: G, homePreviews: H } = window;
   const preview = new URLSearchParams(location.search).get('preview') === 'sample';
-  const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
   const exerciseNames = new Map();
+
+  // An older index.html with these new scripts (the moment an update lands: the page came from the old saved set and
+  // its scripts from the new one; review 2, S1): reload once to get the matching page. A sessionStorage flag makes it
+  // once only, so it can never loop; a second miss stops here and draws nothing rather than throwing half way.
+  const reloadFlag = 'workout-optimizer:home-markup-reload';
+  if (!document.querySelector('[data-last-workout-body]')) {
+    let again = false;
+    try { again = sessionStorage.getItem(reloadFlag) === '1'; if (!again) sessionStorage.setItem(reloadFlag, '1'); } catch { again = true; }
+    if (!again) location.reload();
+    return;
+  }
+  try { sessionStorage.removeItem(reloadFlag); } catch { /* nothing to clear */ }
 
   const $ = selector => document.querySelector(selector);
   const el = (tag, attrs = {}, ...children) => {
@@ -20,9 +159,39 @@
   const parseDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
   const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-  const startOfWeek = date => addDays(startOfDay(date), -((date.getDay() + 6) % 7)); // Monday
   const fmt = (date, options) => date.toLocaleDateString('en-US', options);
   const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+  // ---------- first open: the welcome and the install hint (2026-12-09) ----------
+  // Drawn before the first paint (this script runs before app-navigation.js, which holds the render), so it never
+  // pushes Home down after it is drawn. It shows on every visit until Got it, which writes the key.
+  function setUpWelcome() {
+    const box = $('[data-welcome]');
+    if (!box) return;
+    const installed = window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || navigator.standalone === true;
+    // A browser whose storage cannot be read cannot keep Got it either: it is not shown there, so it never nags.
+    let dismissed = true;
+    try { dismissed = H.welcomeDismissed(localStorage.getItem(H.welcomeKey)); } catch { /* left out */ }
+    if (!H.showWelcome({ dismissed, installed: Boolean(installed), preview })) return;
+    // Only this device's own instruction; on a computer, "this device" rather than "this phone" (review 1, S2, C8).
+    const platform = H.platformOf(navigator.userAgent, navigator.maxTouchPoints || 0);
+    for (const line of box.querySelectorAll('[data-welcome-how]')) line.hidden = platform !== 'both' && line.dataset.welcomeHow !== platform;
+    if (platform === 'both') box.querySelector('[data-welcome-device]').textContent = 'device';
+    // Someone who already logs here needs the install hint, not the introduction (C8).
+    let hasData = false;
+    try { hasData = workoutStorage.readWorkouts().length > 0; } catch { /* treated as new */ }
+    if (hasData) {
+      box.querySelector('[data-welcome-title]').textContent = 'Install the app';
+      box.querySelector('[data-welcome-intro]').hidden = true;
+    }
+    box.hidden = false;
+    box.querySelector('[data-welcome-done]').addEventListener('click', () => {
+      try { localStorage.setItem(H.welcomeKey, JSON.stringify({ v: 1, dismissedAt: new Date().toISOString(), dismissed: true })); } catch { /* hidden for now */ }
+      box.hidden = true;
+      // Focus continues at the page's main action (C9), or the main content.
+      ($('[data-workout-panel] :is(a.button, button)') ?? $('#main-content')).focus({ preventScroll: true });
+    });
+  }
 
   // ---------- data ----------
   function sampleWorkouts() {
@@ -32,7 +201,7 @@
     ];
     const today = startOfDay(new Date());
     const workouts = [];
-    // Ends on today so the default "This week" view has data to show.
+    // Ends on today, so the preview's Last workout is today's.
     for (let back = 330, n = 0; back >= 0; back = Math.max(back - (n % 3 === 0 ? 3 : 2), back === 0 ? -1 : 0), n++) {
       const date = addDays(today, -back);
       const progress = Math.floor((330 - back) / 21) * 5;
@@ -40,6 +209,7 @@
       workouts.push({
         id: `sample-${n}`,
         date: iso(date),
+        finishedAt: date.toISOString(),
         exercises: picks.map(([exerciseId, base]) => ({
           exerciseId,
           sets: [0, 1, 2].map(i => ({ weight: base + progress, unit: 'lb', reps: 10 - i * 2 + (n % 2) })),
@@ -50,17 +220,15 @@
   }
 
   const everySet = workout => workout.exercises.flatMap(exercise => Array.isArray(exercise.sets) ? exercise.sets : []);
-  // A set marked as a warm-up is left out of the stats and personal bests (decided 2026-11-26).
+  // A set marked as a warm-up is left out of the counts and bests (decided 2026-11-26).
   const working = sets => sets.filter(set => set?.warmup !== true);
-  const setsOf = workout => working(everySet(workout));
-  const volumeOf = sets => sets.reduce((sum, set) => sum + pounds(set) * (Number(set.reps) || 0), 0);
-  // The strongest set and personal bests come from records.js, the one definition every page uses (2026-12-03).
-  // Without records.js (never expected: the offline set is saved whole) the stats still draw, with no best shown.
+  // The strongest set comes from records.js, the one definition every page uses (2026-12-03).
   const heaviest = sets => window.workoutRecords?.strongest(sets)?.set ?? null;
-  // No-break spaces keep "135 lb", "× 8" and "Nov 21" whole, as in the logger (workout.js).
-  const setLabel = set => `${set.weight} ${set.unit} × ${set.reps}`;
-  const shortDate = date => fmt(date, { month: 'short', day: 'numeric' }).replace(' ', ' ');
-  // Profiles have no sample sessions for these exercises, so preview links open the normal profile.
+  const setLabel = set => `${set.weight} ${set.unit} × ${set.reps}`;
+  // A logged set in words, the same as the Last workout preview ("Bodyweight × 10", review 1, S5).
+  const loggedSet = set => H.setText(set);
+  // "Dec 8", with the year when it is not this year's (review 1, C7).
+  const shortDate = date => fmt(date, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).replace(/ (\d)/g, ' $1');
   // A row links only when the library lists that profile (or the library couldn't be checked), as in the logger.
   const exerciseRow = (id, hash, ...children) => exerciseNames.has(id) || !exerciseNames.size
     ? el('a', { href: `${id}.html${hash}` }, ...children)
@@ -71,93 +239,51 @@
     return exerciseNames.get(id) || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   }
 
-  // Personal bests (records.js): a workout's strongest set of an exercise when it beats every earlier set of it;
-  // heavier, or as heavy with more reps. Warm-ups, assisted exercises and workouts set aside as a typo never count.
-  // They are worked out once from every workout (all), then only those in the workouts shown are kept, so a program's
-  // count agrees with the summary and the History page (review item 1, 2026-12-03).
-  function bestsShown(all, shown) {
-    if (!window.workoutRecords) return [];
-    let setAside = [];
-    if (!preview) { try { setAside = workoutStorage.readAnswers().setAside; } catch { /* none */ } }
-    const ids = new Set(shown.map(workout => workout.id));
-    return window.workoutRecords.personalBests(all, { setAside })
-      .filter(record => all === shown || ids.has(record.workoutId))
-      .map(record => ({ ...record, date: parseDate(record.date) }));
-  }
-
-  // Weeks in a row with at least one workout, counting this week or last week.
-  function weekStreak(workouts, today) {
-    const weeks = new Set(workouts.map(w => startOfWeek(parseDate(w.date)).getTime()));
-    let week = startOfWeek(today);
-    if (!weeks.has(week.getTime())) week = addDays(week, -7);
-    let streak = 0;
-    while (weeks.has(week.getTime())) { streak++; week = addDays(week, -7); }
-    return streak;
-  }
-
-  // ---------- time frames ----------
-  const PERIODS = {
-    week: { label: 'This week' },
-    '2weeks': { label: 'Last 2 weeks' },
-    month: { label: 'This month' },
-    year: { label: 'Last 12 months' },
-  };
-
-  function periodBuckets(key, today) {
-    const buckets = [];
-    if (key === 'week' || key === '2weeks') {
-      const start = key === 'week' ? startOfWeek(today) : addDays(startOfWeek(today), -7);
-      const days = key === 'week' ? 7 : 14;
-      for (let i = 0; i < days; i++) {
-        const day = addDays(start, i);
-        buckets.push({ start: day, end: addDays(day, 1), label: key === 'week' ? fmt(day, { weekday: 'short' }) : String(day.getDate()), long: fmt(day, { weekday: 'short', month: 'short', day: 'numeric' }) });
-      }
-    } else if (key === 'month' && window.weeklySets) {
-      // The calendar month in Monday-to-Sunday weeks, the first and last cut at the month's edges: the same weeks as
-      // an exercise's Month view (weekly-sets.js monthWeeks, Decision - Month Definition; aligned 2026-12-03).
-      for (const week of window.weeklySets.monthWeeks(today.getFullYear(), today.getMonth() + 1)) {
-        const start = parseDate(week.start);
-        const end = parseDate(week.end);
-        buckets.push({ start, end, label: fmt(start, { month: 'short', day: 'numeric' }), long: `Week of ${fmt(start, { month: 'short', day: 'numeric' })}` });
-      }
-    } else if (key === 'month') {
-      const first = new Date(today.getFullYear(), today.getMonth(), 1);
-      const next = new Date(today.getFullYear(), today.getMonth() + 1, 1);
-      for (let day = first; day < next; day = addDays(day, 7)) {
-        const end = addDays(day, 7) < next ? addDays(day, 7) : next;
-        buckets.push({ start: day, end, label: fmt(day, { month: 'short', day: 'numeric' }), long: `Week of ${fmt(day, { month: 'short', day: 'numeric' })}` });
-      }
-    } else {
-      for (let i = 11; i >= 0; i--) {
-        const start = new Date(today.getFullYear(), today.getMonth() - i, 1);
-        const end = new Date(today.getFullYear(), today.getMonth() - i + 1, 1);
-        buckets.push({ start, end, label: fmt(start, { month: 'short' }), long: fmt(start, { month: 'long', year: 'numeric' }) });
-      }
-    }
-    return buckets;
-  }
-
-  // ---------- rendering ----------
+  // ---------- Last workout preview (2026-12-09) ----------
+  // Name, day, exercises and sets, and the top lift with its change since last time (homePreviews.lastWorkout). The
+  // whole card opens Progress, Workout through its title link, which covers the card (home.css). Every line keeps one
+  // height (long names end in "..."), so exercise names landing from the library never move what is below.
+  const lastBody = () => $('[data-last-workout-body]');
+  const lastEmpty = [...lastBody().childNodes];
   function renderLastWorkout(workouts) {
-    const last = workouts[workouts.length - 1];
-    const sets = setsOf(last);
-    const list = el('ul', { class: 'exercise-list' }, ...last.exercises.map(exercise => {
-      const counted = working(exercise.sets || []);
-      const top = heaviest(counted);
-      return el('li', {}, exerciseRow(exercise.exerciseId, '',
-        el('span', { class: 'exercise-name' }, exerciseName(exercise.exerciseId)),
-        el('span', { class: 'exercise-detail' }, `${countLabel(counted.length, 'set')}${top ? ` · best ${setLabel(top)}` : ''}`)));
-    }));
-    $('[data-last-workout]').replaceChildren(...[
-      last.name ? el('p', { class: 'last-workout-name' }, last.name) : null,
-      el('p', { class: last.name ? 'workout-summary' : 'last-workout-name' }, fmt(parseDate(last.date), { weekday: 'long', month: 'short', day: 'numeric' })),
-      el('p', { class: 'workout-summary' }, `${countLabel(last.exercises.length, 'exercise')} · ${countLabel(sets.length, 'set')} · ${number.format(volumeOf(sets))} lb lifted`),
-      list,
-      !preview && last.id ? el('a', { class: 'history-link', href: 'workout.html?summary=' + encodeURIComponent(last.id) }, 'View workout summary →') : null,
-      // The History page (history.html, 2026-12-03) lists every workout; it shows your own data, so not in the preview.
-      !preview ? el('a', { class: 'history-link last-workout-all', href: 'history.html' }, 'See all workouts →') : null,
-    ].filter(Boolean)); // replaceChildren would print a null as the text "null"
+    const card = $('[data-last-workout]');
+    const head = card.querySelector('.home-preview-head');
+    const records = window.workoutRecords;
+    let setAside = [];
+    if (!preview) { try { setAside = workoutStorage.readAnswers().setAside ?? []; } catch { /* none */ } }
+    const shown = workouts.length && records ? H.lastWorkout(workouts, { records, setAside, today: iso(new Date()), name: exerciseName }) : null;
+    // The sample preview opens nothing: Progress shows your own workouts.
+    const linked = Boolean(shown) && !preview;
+    card.classList.toggle('is-linked', linked);
+    // The link is followed in reading order by the card's sentence, so it needs no description of its own (review 1, S4).
+    const title = linked ? el('a', { class: 'home-preview-link', href: 'history.html?view=workout' }, 'Last workout') : 'Last workout';
+    // put(): replaceChildren would print a null as the text "null" (review 1, M1), so nothing empty is passed to it.
+    // The head is left as it is when it would not change, so keyboard focus on the link survives a redraw from another
+    // tab's save (review 2, C5).
+    if (linked !== Boolean(head.querySelector('a.home-preview-link'))) {
+      put(head, el('h2', { class: 'home-card-title', id: 'last-workout-title' }, title),
+        linked ? el('span', { class: 'home-preview-go', 'aria-hidden': 'true' }, '›') : null);
+    }
+    if (!shown) {
+      // P7: what will show here. The Workout card above holds the way to start (review 1, C1: one start, not three).
+      put(lastBody(), ...lastEmpty);
+      card.removeAttribute('data-state');
+      return;
+    }
+    const { lift } = shown;
+    put(lastBody(),
+      el('p', { class: 'home-last-name', 'aria-hidden': 'true' }, shown.title),
+      el('p', { class: 'home-last-meta', 'aria-hidden': 'true' }, shown.meta),
+      lift ? el('p', { class: 'home-last-top', 'aria-hidden': 'true' },
+        el('span', { class: lift.best ? 'home-last-label home-last-best' : 'home-last-label' }, lift.label), ' ', lift.exercise) : null,
+      lift ? el('p', { class: 'home-last-weight', 'aria-hidden': 'true' }, lift.set) : null,
+      // The change always has its own line, so the card keeps one height (C6).
+      lift ? el('p', { class: 'home-last-change', 'aria-hidden': 'true' }, lift.change ?? '') : null,
+      // The card's words in one sentence, for a screen reader (the lines above are for the eye).
+      el('p', { class: 'home-sr', id: 'last-workout-said' }, shown.spoken));
+    card.dataset.state = lift ? 'top' : 'plain';
   }
+  const put = (parent, ...children) => parent.replaceChildren(...children.filter(child => child !== null && child !== undefined));
 
   function renderExerciseHistory(workouts) {
     const recent = new Map();
@@ -169,193 +295,16 @@
       }
     }
     // Warm-ups only, so far: there is no result to list yet.
-    if (!recent.size) return $('[data-exercise-history]').replaceChildren(...emptyStates.get($('[data-exercise-history]')));
+    if (!recent.size) return $('[data-exercise-history]').replaceChildren(...historyEmpty);
     const list = el('ul', { class: 'exercise-list' }, ...[...recent.values()].map(({ exercise, date }) => {
       const top = heaviest(working(exercise.sets || []));
       return el('li', {}, exerciseRow(exercise.exerciseId, '#history',
         el('span', { class: 'exercise-name' }, exerciseName(exercise.exerciseId)),
-        el('span', { class: 'exercise-detail' }, `${top ? `${setLabel(top)} · ` : ''}${shortDate(date)}`)));
+        el('span', { class: 'exercise-detail' }, `${top ? `${loggedSet(top)} · ` : ''}${shortDate(date)}`)));
     }));
     $('[data-exercise-history]').replaceChildren(list);
   }
-
-  let chartMetric = 'volume';
-  const METRICS = {
-    volume: { label: 'Weight lifted', unit: 'lb', color: 'weight', value: ws => volumeOf(ws.flatMap(setsOf)) },
-    workouts: { label: 'Workouts', unit: '', color: 'workouts', value: ws => ws.length },
-    sets: { label: 'Sets', unit: '', color: 'sets', value: ws => ws.flatMap(setsOf).length },
-  };
-
-  // The programs that saved workouts belong to, for "stats for each split" (asked for 2026-11-26).
-  // Each is { id, name, count, first }. A workout saved before names were kept takes the name of the program in use.
-  // The naming lives in weekly-sets.js (programsIn), shared with the History page since 2026-12-03.
-  function programsIn(workouts) {
-    let current = null;
-    try { current = workoutStorage.readProgram(); } catch { /* the names fall back */ }
-    return window.weeklySets?.programsIn(workouts, current) ?? [];
-  }
-
-  function renderStats(workouts, periodKey) {
-    // "Stats for": everything, or the workouts of one program.
-    const all = workouts;
-    const programs = preview ? [] : programsIn(workouts);
-    const chosen = programs.find(entry => entry.id === state.scope) ?? null;
-    if (!chosen) state.scope = 'all';
-    else workouts = workouts.filter(workout => workout.programId === chosen.id && workout.programDayId);
-    const today = startOfDay(new Date());
-    const buckets = periodBuckets(periodKey, today);
-    const start = buckets[0].start;
-    const end = buckets[buckets.length - 1].end;
-    const inRange = workouts.filter(w => { const d = parseDate(w.date); return d >= start && d < end; });
-    const sets = inRange.flatMap(setsOf);
-    const bests = bestsShown(all, workouts).filter(r => r.date >= start && r.date < end);
-    const streak = weekStreak(workouts, today);
-
-    // Three lead figures in large cards, then the supporting counts in one quieter strip (unslop pass, 2026-11-29).
-    const stat = (key, label, value, unit) => el('div', { class: 'stat', 'data-metric': key },
-      el('dt', {}, label),
-      el('dd', {}, value, unit ? el('small', {}, ` ${unit}`) : null));
-    const grid = el('div', { class: 'stat-groups' },
-      el('dl', { class: 'stat-grid' },
-        stat('workouts', 'Workouts logged', number.format(inRange.length)),
-        stat('weight', 'Weight lifted', number.format(volumeOf(sets)), 'lb'),
-        stat('streak', 'Week streak', number.format(streak), streak === 1 ? 'week' : 'weeks')),
-      el('dl', { class: 'stat-strip' },
-        stat('sets', 'Sets', number.format(sets.length)),
-        stat('reps', 'Reps', number.format(sets.reduce((sum, set) => sum + (Number(set.reps) || 0), 0))),
-        stat('strength', 'Personal bests', number.format(bests.length))));
-
-    const range = `${fmt(start, { month: 'short', day: 'numeric' })} – ${fmt(addDays(end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}`;
-    const children = [el('p', { class: 'stats-period' }, `${PERIODS[periodKey].label} · ${range}`), grid, renderChart(buckets, inRange, periodKey)];
-    if (programs.length) {
-      // Two programs with one name are told apart by their first workout's full date, and by a number if that matches
-      // too (weekly-sets.js programLabel, shared with the History page).
-      const label = entry => window.weeklySets.programLabel(entry, programs, iso => fmt(parseDate(iso), { month: 'short', day: 'numeric', year: 'numeric' }));
-      const select = el('select', { 'data-stats-scope': '' }, el('option', { value: 'all' }, 'All workouts'),
-        ...programs.map(entry => el('option', { value: entry.id }, label(entry))));
-      select.value = state.scope;
-      select.addEventListener('change', () => { state.scope = select.value; state.bucket = null; renderStats(state.workouts, state.period); $('[data-stats-scope]')?.focus(); });
-      children.unshift(el('label', { class: 'stats-scope' }, el('span', {}, 'Stats for'), select));
-      // The full view of one split's stats is on the History page (2026-12-03).
-      children.push(el('a', { class: 'history-link', href: 'history.html' + (chosen ? '?program=' + encodeURIComponent(chosen.id) : '') + '#history-scope' },
-        chosen ? 'All stats for this program →' : 'Stats for each program →'));
-      if (chosen) {
-        children.splice(1, 0, el('p', { class: 'stats-period' }, `${chosen.name} · ${countLabel(chosen.count, 'workout')} since ${fmt(parseDate(chosen.first), { month: 'short', day: 'numeric', year: 'numeric' })}` +
-          (chosen.skipped ? ` · ${chosen.skipped} skipped` : '')));
-      }
-    }
-    if (bests.length) {
-      children.push(el('h3', { class: 'pb-title' }, 'Recent personal bests'), el('ul', { class: 'pb-list' },
-        ...bests.slice(-5).reverse().map(r => el('li', {}, `${exerciseName(r.exerciseId)}: ${setLabel(r.set)} · ${shortDate(r.date)}`))));
-    }
-    window.WorkoutChart?.release?.($('.stats-chart-plot'));
-    $('[data-stats]').replaceChildren(...children);
-    if (drawPendingChart && window.WorkoutChart) drawPendingChart();
-  }
-
-  // Drawn by the shared chart (chart.js) once the figure is on the page.
-  let drawPendingChart = null;
-
-  function renderChart(buckets, workouts, periodKey) {
-    const metric = METRICS[chartMetric];
-    const bucketWorkouts = buckets.map(bucket => workouts.filter(workout => {
-      const date = parseDate(workout.date);
-      return date >= bucket.start && date < bucket.end;
-    }));
-    const bars = buckets.map((bucket, index) => {
-      const inBucket = bucketWorkouts[index];
-      const sets = inBucket.flatMap(setsOf);
-      return {
-        label: bucket.label,
-        long: bucket.long,
-        value: metric.value(inBucket),
-        details: [
-          { label: 'Weight lifted', value: `${number.format(volumeOf(sets))} lb` },
-          { label: 'Workouts', value: number.format(inBucket.length) },
-          { label: 'Sets', value: number.format(sets.length) },
-          { label: 'Reps', value: number.format(sets.reduce((sum, set) => sum + (Number(set.reps) || 0), 0)) },
-        ],
-      };
-    });
-    const grouping = periodKey === 'year' ? 'month' : periodKey === 'month' ? 'week' : 'day';
-    const plot = el('div', { class: 'stats-chart-plot' });
-    plot.dataset.metric = metric.color;
-    // Tapping a bar (or Enter on it) lists that period's workouts below the graph.
-    const sessionStatus = el('p', { class: 'stats-session-status', role: 'status' });
-    const sessionList = el('ul', { class: 'exercise-list' });
-    let highlightPeriod;
-    const showSessions = index => {
-      state.bucket = index;
-      const selected = index === null ? [] : bucketWorkouts[index];
-      sessionStatus.textContent = index === null ? `Tap a bar to see that ${grouping}'s workouts.`
-        : `${countLabel(selected.length, 'workout')} · ${buckets[index].long}`;
-      sessionList.replaceChildren(...[...selected].reverse().map(workout => {
-        const detail = el('span', { class: 'exercise-detail' }, `${shortDate(parseDate(workout.date))} · ${countLabel(setsOf(workout).length, 'set')}`);
-        const name = el('span', { class: 'exercise-name' }, workout.name || 'Workout');
-        return el('li', {}, !preview && workout.id
-          ? el('a', { href: 'workout.html?summary=' + encodeURIComponent(workout.id) }, name, detail)
-          : el('span', { class: 'exercise-row' }, name, detail));
-      }));
-      highlightPeriod?.(index);
-    };
-    // A period picked earlier may not exist now (a new month has fewer weeks), so start clear then.
-    showSessions(Number.isInteger(state.bucket) && buckets[state.bucket] ? state.bucket : null);
-    // The bucket holding today (this day, week or month) carries the metric color; the rest stay neutral.
-    const today = startOfDay(new Date());
-    const current = buckets.findIndex(bucket => today >= bucket.start && today < bucket.end);
-    drawPendingChart = () => { highlightPeriod = window.WorkoutChart.render(plot, {
-      bars,
-      current: current >= 0 ? current : null,
-      selected: state.bucket,
-      unit: metric.unit,
-      ariaLabel: `${metric.label} by ${grouping}, ${PERIODS[periodKey].label.toLowerCase()}.`,
-      emptyText: 'No workouts logged in this time frame yet',
-      onSelect: showSessions,
-    }); };
-
-    const metricControl = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Graph data' },
-      ...Object.entries(METRICS).map(([key, m]) => {
-        const button = el('button', { class: 'button', type: 'button', 'aria-pressed': String(key === chartMetric) }, m.label);
-        button.addEventListener('click', () => { chartMetric = key; renderStats(state.workouts, state.period); focusPressed('[aria-label="Graph data"]'); });
-        return button;
-      }));
-    return el('figure', { class: 'stats-chart' },
-      el('div', { class: 'chart-toolbar' }, el('h3', {}, metric.label), metricControl),
-      plot,
-      el('div', { class: 'stats-sessions' }, sessionStatus, sessionList));
-  }
-
-  function focusPressed(groupSelector) {
-    const pressed = document.querySelector(`${groupSelector} [aria-pressed="true"]`);
-    if (pressed) pressed.focus();
-  }
-
-  const state = { workouts: [], period: 'week', scope: 'all', bucket: null };
-  const emptyStates = new Map(['[data-last-workout]', '[data-exercise-history]', '[data-stats]']
-    .map(selector => [$(selector), [...$(selector).childNodes]]));
-  function setUpStats() {
-    const control = $('[data-period-control]');
-    for (const button of control.querySelectorAll('[data-period]')) {
-      button.addEventListener('click', () => {
-        state.period = button.dataset.period;
-        state.bucket = null;
-        for (const other of control.querySelectorAll('[data-period]')) other.setAttribute('aria-pressed', String(other === button));
-        renderStats(state.workouts, state.period);
-      });
-    }
-    let lastWidth = $('[data-stats]').clientWidth;
-    let timer;
-    window.addEventListener('resize', () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        const width = $('[data-stats]').clientWidth;
-        if (width !== lastWidth) {
-          lastWidth = width;
-          if (state.workouts.length) renderStats(state.workouts, state.period);
-        }
-      }, 150);
-    });
-  }
+  const historyEmpty = [...$('[data-exercise-history]').childNodes];
 
   // ---------- calendar strip and workout panel ----------
   // The strip covers the current month, and runs on into the next one only as far as the 7 days that show targets.
@@ -565,7 +514,7 @@
         workout.note ? detail(`Note: ${workout.note}`) : null,
         el('ul', { class: 'workout-preview-list' }, ...workout.exercises.map(exercise => el('li', {},
           el('span', { class: 'exercise-name' }, exerciseName(exercise.exerciseId)),
-          el('span', { class: 'workout-preview-detail' }, exercise.sets.map(set => `${setLabel(set)}${set.warmup ? ' (warm-up)' : ''}`).join(' · ') +
+          el('span', { class: 'workout-preview-detail' }, exercise.sets.map(set => `${loggedSet(set)}${set.warmup ? ' (warm-up)' : ''}`).join(' · ') +
             (typeof exercise.note === 'string' && exercise.note ? ` · Note: ${exercise.note}` : ''))))),
         workout.id ? el('div', { class: 'workout-feature-links' }, textLink('workout.html?summary=' + encodeURIComponent(workout.id), 'View workout summary →')) : null);
     });
@@ -602,11 +551,10 @@
     const date = view.selected;
     const panel = date === model.today ? todayPanel(model) : date < model.today ? pastPanel(model, date) : futurePanel(model, date);
     if (date !== model.today) {
-      const links = [];
       if (model.draft) panel.children.push(el('div', { class: 'workout-feature-actions' }, primaryLink(flow.RESUME, 'Resume workout')));
       const back = el('button', { class: 'button button-quiet', type: 'button' }, 'Back to today');
       back.addEventListener('click', () => selectDate(model.today, true));
-      panel.children.push(el('div', { class: 'workout-feature-links' }, back, ...links));
+      panel.children.push(el('div', { class: 'workout-feature-links' }, back));
     }
     // The Nutrition card always shows today's food. Its heading says so: "today" while the strip shows today, and
     // today's own day name while another day is picked, so it never reads as that day's (lead's ruling, 2026-12-08).
@@ -643,17 +591,13 @@
     renderPanel(model);
 
     const time = workout => Date.parse(workout.finishedAt) || 0;
-    state.workouts = (preview ? sampleWorkouts() : [...saved]).sort((a, b) => a.date.localeCompare(b.date) || time(a) - time(b));
-    const hasWorkouts = state.workouts.length > 0;
-    $('[data-period-control]').hidden = !hasWorkouts;
-    if (hasWorkouts) {
-      renderLastWorkout(state.workouts);
-      renderExerciseHistory(state.workouts);
-      renderStats(state.workouts, state.period);
-    } else {
-      window.WorkoutChart?.release?.($('.stats-chart-plot'));
-      for (const [container, children] of emptyStates) container.replaceChildren(...children);
-    }
+    const workouts = (preview ? sampleWorkouts() : [...saved]).sort((a, b) => a.date.localeCompare(b.date) || time(a) - time(b));
+    renderLastWorkout(workouts);
+    if (workouts.length) renderExerciseHistory(workouts);
+    else $('[data-exercise-history]').replaceChildren(...historyEmpty);
+    // Exercise history waits for the first workout: until then the Last workout card already says what will come
+    // (review 1, C1). Drawn before the first paint, so it never moves the page on a cold start.
+    $('#exercise-history-title').closest('section').hidden = !workouts.length;
   }
 
   // Exercise names come from the library, so they stay correct as exercises are added. Falls back quietly if
@@ -669,7 +613,7 @@
 
   async function init() {
     $('[data-preview-banner]').hidden = !preview;
-    setUpStats();
+    setUpWelcome();
     const strip = $('[data-calendar-days]');
     window.calendarStrip.keys(strip, { range: () => view.model, onPick: date => selectDate(date) });
     window.calendarStrip.drag(strip);
@@ -684,7 +628,12 @@
   window.addEventListener('storage', event => {
     if (workoutStorage.isWorkoutChange(event)) renderDashboard();
   });
-  // home-data.js says so after a restore or a weigh-in in this tab (a storage event only reaches other tabs).
+  // home-data.js says so after a restore in this tab (a storage event only reaches other tabs).
   window.addEventListener('workout-data-changed', () => renderDashboard());
+  // Back in view on a new day (the installed app left open overnight; review 2, S3): the title, the strip, the workout
+  // card and "Last workout: Today" move to the new day, as the Nutrition card already does. Checked every 30 s too.
+  const newDay = () => { if (view.today && iso(new Date()) !== view.today) renderDashboard(); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') newDay(); });
+  setInterval(newDay, 30000);
   init();
 })();

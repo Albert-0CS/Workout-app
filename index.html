@@ -2,9 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121314">
   <title>Home · Workout Optimizer</title>
   <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
@@ -14,10 +16,7 @@
   <script src="workout-storage.js" defer></script>
   <script src="progression.js" defer></script>
   <script src="program.js" defer></script>
-  <link rel="stylesheet" href="chart.css" data-wo-chart>
-  <script src="chart.js" defer></script>
   <script src="records.js" defer></script>
-  <script src="weekly-sets.js" defer></script>
   <script src="calendar-strip.js" defer></script>
   <script src="start-flow.js" defer></script>
   <script src="home.js" defer></script>
@@ -42,13 +41,29 @@
   </header>
 
   <main id="main-content" class="shell home" tabindex="-1">
-    <!-- The page title is Today (2026-12-08), with today's date beside it; Workout and Nutrition are its two equal
-         sections, each a card with its name at the top. -->
+    <!-- The page title is Today (2026-12-08), with today's date beside it. Since 2026-12-09 Home is today's workout,
+         a Nutrition preview and a Last workout preview; the graphs moved to Progress. -->
     <h1 class="home-title">Today <span class="home-title-date" data-calendar-month></span></h1>
+
+    <!-- First open (2026-12-09): three lines and how to install. home.js shows it on every visit to Home until Got it,
+         before the first paint, never in the installed app or the sample preview. It shows only this device's own
+         instruction, and with data already saved it skips the first line and is titled Install the app. -->
+    <section class="home-welcome" aria-labelledby="welcome-title" data-welcome hidden>
+      <div class="home-welcome-head">
+        <h2 class="home-card-title" id="welcome-title" data-welcome-title>Welcome</h2>
+        <button class="button home-welcome-done" type="button" data-welcome-done>Got it</button>
+      </div>
+      <p data-welcome-intro>Log workouts, food and body weight. Every target comes with its reason.</p>
+      <p>Everything stays on this <span data-welcome-device>phone</span>. No account.</p>
+      <p>Add it to your Home Screen: it works with no signal, and a browser tab can lose your data if left unopened.</p>
+      <p class="home-welcome-how" data-welcome-how="ios">In Safari, tap Share <svg class="home-welcome-share" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M7 11H5.5v9.5h13V11H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>, then Add to Home Screen.</p>
+      <p class="home-welcome-how" data-welcome-how="android">Open the browser's menu, then Install app.</p>
+    </section>
+
     <section class="home-calendar" aria-label="This month" data-calendar hidden>
       <div class="home-calendar-days" data-calendar-days></div>
     </section>
-    <p class="home-preview-banner" data-preview-banner hidden>Showing sample stats. Workout logging uses your own data. <a href="index.html">Leave preview</a></p>
+    <p class="home-preview-banner" data-preview-banner hidden>Showing sample workouts. Workout logging uses your own data. <a href="index.html">Leave preview</a></p>
 
     <section class="home-workout" aria-labelledby="workout-title">
       <div class="workout-feature" id="workout-day">
@@ -64,93 +79,79 @@
       <p class="home-empty" data-storage-error role="status" hidden>Saved workouts could not be read from this browser.</p>
     </section>
 
-    <!-- Nutrition (home-nutrition.js, 2026-12-03; named Food today until 2026-12-04; its heading is Nutrition today, or Nutrition and today's day name while another day is picked in the strip). A fixed structure: numbers start as dashes and every row,
-         bars included, is always there, so nothing below moves when the numbers land. The row under the calories
-         holds either "left / over" (with targets) or the card's note, never both. -->
-    <section class="home-food" aria-labelledby="food-title" data-food hidden>
-      <a class="home-food-head" href="nutrition.html">
-        <h2 class="home-card-title" id="food-title">Nutrition today</h2>
-        <span class="home-food-go" aria-hidden="true">›</span>
-      </a>
-      <div class="home-food-kcal" data-food-kcal>
-        <p class="home-food-line" role="img" aria-label="Calories today, not read yet" data-food-kcal-label><span class="home-food-value" data-food-value aria-hidden="true">–</span> <span class="home-food-of" data-food-of aria-hidden="true">kcal eaten</span></p>
-        <p class="home-food-rest"><span aria-hidden="true" data-food-rest></span><span role="status" data-food-note></span></p>
-        <div class="home-food-bar home-food-bar-kcal is-empty" aria-hidden="true" data-food-bar><i></i></div>
-      </div>
-      <div class="home-food-macros">
-        <div class="home-food-macro" role="img" aria-label="Protein, not read yet" data-food-macro="protein">
-          <p class="home-food-macro-name" aria-hidden="true">Protein</p>
-          <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
-          <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+    <div class="home-previews">
+      <!-- Nutrition preview (home-nutrition.js; Food today until 2026-12-04, a compact preview since 2026-12-09). The
+           whole card opens nutrition.html (its title link covers the card); Add food sits above that link. A fixed
+           structure: numbers start as dashes and every row, bars included, is always there, so nothing moves when
+           the numbers land. The row under the calories holds either "left / over" or the card's note, never both. -->
+      <section class="home-food home-preview" aria-labelledby="food-title" data-food hidden>
+        <div class="home-preview-head">
+          <h2 class="home-card-title"><a class="home-preview-link" href="nutrition.html" id="food-title" data-food-link>Nutrition today</a></h2>
+          <span class="home-preview-go" aria-hidden="true">›</span>
         </div>
-        <div class="home-food-macro" role="img" aria-label="Carbs, not read yet" data-food-macro="carbs">
-          <p class="home-food-macro-name" aria-hidden="true">Carbs</p>
-          <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
-          <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+        <div class="home-food-kcal" data-food-kcal>
+          <p class="home-food-line" role="img" aria-label="Calories today, not read yet" data-food-kcal-label><span class="home-food-value" data-food-value aria-hidden="true">–</span> <span class="home-food-of" data-food-of aria-hidden="true">kcal eaten</span></p>
+          <p class="home-food-rest"><span aria-hidden="true" data-food-rest></span><span role="status" data-food-note></span></p>
+          <div class="home-food-bar home-food-bar-kcal is-empty" aria-hidden="true" data-food-bar><i></i></div>
         </div>
-        <div class="home-food-macro" role="img" aria-label="Fat, not read yet" data-food-macro="fat">
-          <p class="home-food-macro-name" aria-hidden="true">Fat</p>
-          <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
-          <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+        <div class="home-food-macros">
+          <div class="home-food-macro" role="img" aria-label="Protein, not read yet" data-food-macro="protein">
+            <p class="home-food-macro-name" aria-hidden="true">Protein</p>
+            <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
+            <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+          </div>
+          <div class="home-food-macro" role="img" aria-label="Carbs, not read yet" data-food-macro="carbs">
+            <p class="home-food-macro-name" aria-hidden="true">Carbs</p>
+            <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
+            <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+          </div>
+          <div class="home-food-macro" role="img" aria-label="Fat, not read yet" data-food-macro="fat">
+            <p class="home-food-macro-name" aria-hidden="true">Fat</p>
+            <p class="home-food-macro-nums" aria-hidden="true"><span data-food-macro-value>–</span> <small data-food-macro-unit>g</small></p>
+            <div class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></div>
+          </div>
         </div>
-      </div>
-      <a class="button button-primary home-food-add" href="nutrition.html?add=1" data-food-add>Add food</a>
-      <!-- Water and steps (2026-12-04): always there, dashes until read, so the card keeps one height. -->
-      <div class="home-food-extras">
-        <div class="home-food-extra" data-food-extra="water">
-          <a class="home-food-extra-main" href="nutrition.html?water=1" aria-label="Water, not read yet" data-food-extra-label>
-            <span class="goal-ring goal-ring-water" aria-hidden="true" data-food-ring><span class="goal-ring-text" data-food-ring-text>–</span></span>
-            <span class="home-food-extra-words" aria-hidden="true"><span class="home-food-extra-name">Water <span class="home-food-go">›</span></span><span class="home-food-extra-nums" data-food-extra-nums>–</span></span>
+        <a class="button home-food-add" href="nutrition.html?add=1" data-food-add>Add food</a>
+        <!-- Water and steps (2026-12-04; one compact row since 2026-12-09): built like the macros, always there, dashes
+             until read, so the card keeps one height. The row sits above the card's cover link as one block. -->
+        <div class="home-food-extras" data-food-extras>
+          <a class="home-food-macro home-food-extra" href="nutrition.html?water=1" aria-label="Water, not read yet" data-food-extra="water" data-food-extra-label>
+            <span class="home-food-macro-name" aria-hidden="true">Water <span class="home-food-extra-go">›</span></span>
+            <span class="home-food-macro-nums" aria-hidden="true" data-food-extra-nums>–</span>
+            <span class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></span>
+          </a>
+          <a class="home-food-macro home-food-extra" href="nutrition.html?steps=1" aria-label="Steps, not read yet" data-food-extra="steps" data-food-extra-label data-food-steps-go>
+            <span class="home-food-macro-name" aria-hidden="true">Steps <span class="home-food-extra-go">›</span></span>
+            <span class="home-food-macro-nums" aria-hidden="true" data-food-extra-nums>–</span>
+            <span class="home-food-bar is-empty" aria-hidden="true" data-food-bar><i></i></span>
           </a>
           <span class="home-food-extra-buttons">
-            <button class="button home-food-extra-go" type="button" data-food-water-quick disabled>+500 ml</button>
+            <button class="button home-food-extra-quick" type="button" data-food-water-quick disabled>+500 ml</button>
             <button class="button home-food-extra-undo" type="button" data-food-water-undo disabled aria-label="Undo the last water add: nothing to undo">Undo</button>
           </span>
+          <p class="home-food-extra-notice" aria-hidden="true" data-food-extra-notice hidden></p>
+          <p class="home-sr" role="status" data-food-extra-status></p>
         </div>
-        <div class="home-food-extra" data-food-extra="steps">
-          <div class="home-food-extra-main" role="img" aria-label="Steps, not read yet" data-food-extra-label>
-            <span class="goal-ring goal-ring-steps" aria-hidden="true" data-food-ring><span class="goal-ring-text" data-food-ring-text>–</span></span>
-            <span class="home-food-extra-words" aria-hidden="true"><span class="home-food-extra-name">Steps</span><span class="home-food-extra-nums" data-food-extra-nums>–</span></span>
-          </div>
-          <a class="button home-food-extra-go" href="nutrition.html?steps=1" data-food-steps-go>Enter steps</a>
-        </div>
-        <p class="home-food-status" role="status" data-food-extra-status></p>
-      </div>
-    </section>
+      </section>
 
-    <div class="workout-grid">
-      <article aria-labelledby="last-workout-title">
-        <h2 id="last-workout-title">Last workout</h2>
-        <div data-last-workout>
-          <p class="home-empty">No workouts yet. Your first one will show up here.</p>
+      <!-- Last workout preview (home.js, 2026-12-09): name, date, sets and the top lift with "vs last time". The whole
+           card opens Progress, Workout; with no workout yet it is an empty state with a way to start. -->
+      <article class="home-last home-preview" aria-labelledby="last-workout-title" data-last-workout>
+        <div class="home-preview-head">
+          <h2 class="home-card-title" id="last-workout-title">Last workout</h2>
         </div>
-      </article>
-      <article aria-labelledby="exercise-history-title">
-        <h2 id="exercise-history-title">Exercise history</h2>
-        <div data-exercise-history>
-          <p class="home-empty">Your exercise history will appear here after you log a workout.</p>
+        <div class="home-last-body" data-last-workout-body>
+          <p class="home-last-name">No workouts yet</p>
+          <p class="home-last-meta">Your first one shows here, with its top lift.</p>
         </div>
       </article>
     </div>
 
-    <section class="home-section" aria-labelledby="stats-title">
-      <div class="stats-heading">
-        <h2 id="stats-title">Recent stats</h2>
-        <div class="segmented" role="group" aria-label="Time frame" data-period-control hidden>
-          <button class="button" type="button" data-period="week" aria-pressed="true">Week</button>
-          <button class="button" type="button" data-period="2weeks" aria-pressed="false">2 weeks</button>
-          <button class="button" type="button" data-period="month" aria-pressed="false">Month</button>
-          <button class="button" type="button" data-period="year" aria-pressed="false">Year</button>
-        </div>
+    <section class="home-section" aria-labelledby="exercise-history-title">
+      <h2 id="exercise-history-title">Exercise history</h2>
+      <div class="home-history" data-exercise-history>
+        <p class="home-empty">Your exercise history will appear here after you log a workout.</p>
       </div>
-      <div data-stats>
-        <p class="home-empty">Your stats will appear after your first workout.</p>
-      </div>
-    </section>
-
-    <section class="home-section" aria-labelledby="bodyweight-title" data-bodyweight hidden>
-      <h2 id="bodyweight-title">Body weight</h2>
-      <div class="home-data-card" data-bodyweight-panel></div>
     </section>
 
     <section class="home-section" aria-labelledby="backup-title" data-backup hidden>
