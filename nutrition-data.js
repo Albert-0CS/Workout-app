@@ -466,6 +466,110 @@
     return { choice: own, value: own?.kind === 'serving' ? 1 : start.unit === food.base ? start.amount : 100 };
   }
 
+  // ---------- editing a food as you log it (2026-12-09) ----------
+  // The one line under the calories when a gram food offers no cups or spoons (review 1, S2), or null: only where a
+  // custom amount can be added (canAdd; not the entry editor nor the meal picker), and not when the food already names a
+  // cup or spoon among its servings ("1 cup, mashed"). A drink and a per-serving food get no line. choices: what the
+  // amount step offers (foodUnits).
+  function unitGap(choices, base, { canAdd = true } = {}) {
+    if (!canAdd || base !== 'g') return null;
+    const list = choices ?? [];
+    if (list.some(choice => choice.kind === 'measure' && measures[choice.unit]?.dim === 'ml')) return null;
+    if (list.some(choice => choice.kind === 'serving' && volumeOf(choice.label))) return null;
+    return 'No cups or spoons for this food yet. Add one with Custom amount.';
+  }
+
+  // A food from a database (USDA or Open Food Facts) changed in My foods' form becomes yours from that save on (review
+  // 1, Must 1): its numbers or base changed, so it is no longer the database's. USDA: source 'own', copiedFrom naming
+  // the original, no usdaId (the generic list shows the untouched original again). Open Food Facts: the barcode stays
+  // (a scan still opens yours), source 'own' and copiedFrom. Anything else (a name, a serving added) keeps the record as
+  // it was. Foods already stored are never rewritten until you save an edit. before: the stored food; after: the record
+  // the form would save.
+  function editedFood(before, after) {
+    const fromDb = before && (before.source === 'usda' || before.source === 'off');
+    if (!fromDb) return after;
+    const numbers = ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'fibreInCarbs'].some(key => (before.nutrients?.[key] ?? null) !== (after.nutrients?.[key] ?? null));
+    if (!numbers && before.base === after.base) return after;
+    const id = before.source === 'usda' ? before.usdaId : before.barcode || before.offCode;
+    const { usdaId, offCode, ...rest } = after;
+    const kept = before.source === 'off' && offCode !== undefined ? { offCode } : {};
+    return { ...rest, ...kept, source: 'own', ...(typeof id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(id) ? { copiedFrom: { source: before.source, id } } : {}) };
+  }
+
+  // Save as my food (P14): what you typed for the copy. raw: { name, label, size } (size in the food's g or ml; a
+  // per-serving food keeps its servings, so label and size are not asked). Gives { ok, name, serving } or { ok: false, errors }.
+  function readOwnCopy(raw, base) {
+    const errors = {};
+    const name = tidy(raw?.name);
+    if (!name) errors.name = 'Give your food a name.';
+    else if (name.length > settings.nameLength) errors.name = `Keep it under ${settings.nameLength} characters.`;
+    let serving = null;
+    if (base !== 'serving') {
+      const label = tidy(raw?.label);
+      const size = parseNumber(raw?.size);
+      if (!label) errors.label = 'Name your amount, like 1 medium.';
+      else if (label.length > settings.nameLength) errors.label = 'Keep it shorter.';
+      if (size === null || Number.isNaN(size) || round1(size) <= 0) errors.size = 'Use a number above 0.';
+      else if (size > settings.servingSize) errors.size = `That is more than ${fmtInt(settings.servingSize)} ${base}.`;
+      if (!errors.label && !errors.size) serving = { label, size: round1(size) };
+    }
+    return Object.keys(errors).length ? { ok: false, errors } : { ok: true, name, serving };
+  }
+
+  // Your own copy of a food (USDA, Open Food Facts or one of yours): the same numbers, your name for it, your amount
+  // first (the default next time), its other servings after; a new id, source 'own', no barcode or USDA id (so a scan or
+  // the generic list still finds the original), and copiedFrom naming the original. The original is never changed: a
+  // new record is made from copies of its parts. Passes checkFoodRecord.
+  function ownCopy(food, { id, now, name, serving = null }) {
+    const servings = (Array.isArray(food.servings) ? food.servings : []).map(s => ({ label: s.label, size: s.size }));
+    const list = serving && food.base !== 'serving'
+      ? [{ label: serving.label, size: serving.size }, ...servings.filter(s => s.label.toLowerCase() !== serving.label.toLowerCase())]
+      : servings;
+    const fromId = food.source === 'usda' && food.usdaId ? food.usdaId
+      : food.source === 'off' && (food.barcode || food.offCode) ? food.barcode || food.offCode : food.id;
+    // The food's own id is always named as one of yours (review 2, C1).
+    const copiedFrom = typeof fromId === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(fromId) ? { source: fromId === food.id || !isText(food.source, 40) ? 'own' : food.source, id: fromId } : null;
+    return {
+      id, v: 1, name, brand: isText(food.brand) ? food.brand : null, base: food.base, nutrients: JSON.parse(JSON.stringify(food.nutrients)),
+      servings: list, lastAmount: null, barcode: null, source: 'own', ...(copiedFrom ? { copiedFrom } : {}),
+      createdAt: now, updatedAt: now, lastUsedAt: null, useCount: 0,
+    };
+  }
+
+  // A meal's totals in its header (2026-12-09): kcal, protein, carbs (net carbs on a Keto or Lower carb day, as the
+  // day's line counts them) and fat, and a reference for its kcal (P16; review 1, S1): with a calorie target, its share
+  // of the target ("8 % of target", stable all day); with none, its share of what was eaten, only when two or more meals
+  // have food (one meal alone would always say 100 %). entries: the meal's; day: the whole day's; target: the day's
+  // targets record or null.
+  function slotTotals(entries, day = entries, target = null) {
+    const totals = sumTotals(entries);
+    const summary = daySummary(day, target);
+    const net = summary.macros.find(line => line.key === 'carbs')?.net ? netCarbsTotal(entries) : null;
+    const carbs = net ?? totals.carbs;
+    const goal = summary.hasTarget ? target.kcal : null;
+    const meals = new Set(day.map(entry => (slots.includes(entry.slot) ? entry.slot : 'snacks'))).size;
+    let share = null;
+    let of = null;
+    if (entries.length && goal > 0) { share = round0(totals.kcal / goal * 100); of = 'target'; }
+    else if (entries.length && meals >= 2 && summary.totals.kcal > 0) { share = round0(totals.kcal / summary.totals.kcal * 100); of = 'day'; }
+    const carbWord = net !== null ? 'Net C' : 'C';
+    return {
+      kcal: totals.kcal, protein: totals.protein, carbs, fat: totals.fat, net: net !== null, share, of,
+      kcalText: `${fmtInt(totals.kcal)} kcal`,
+      macroText: `P ${fmtGrams(totals.protein)} g · ${carbWord} ${fmtGrams(carbs)} g · F ${fmtGrams(totals.fat)} g`,
+      shareText: share === null ? null : of === 'target' ? `${share} % of target` : `${share} % of the day`,
+      label: `${fmtInt(totals.kcal)} kcal${share === null ? '' : of === 'target' ? `, ${share} percent of your calorie target` : `, ${share} percent of the day's calories`}; protein ${fmtGrams(totals.protein)} grams, ${net !== null ? 'net carbs' : 'carbs'} ${fmtGrams(carbs)} grams, fat ${fmtGrams(totals.fat)} grams`,
+    };
+  }
+
+  // A small win (P2): whether a day's total of key went from under its target to at or over it, so the line "Protein
+  // target reached" shows once, on the food that reached it. before, after: the day's entries.
+  function winCrossed(before, after, target, key = 'protein') {
+    const aim = target && isAmount(target[key]) ? target[key] : null;
+    if (!(aim > 0) || !(target.kcal > 0)) return false;
+    return sumTotals(before)[key] < aim && sumTotals(after)[key] >= aim;
+  }
+
   // − and + move along the half-serving grid, from 0.5 to 100.
   function stepServings(count, direction) {
     const step = settings.servingStep;
@@ -2267,6 +2371,9 @@
     Object.values(value).every(item => typeof item !== 'number' || Number.isFinite(item));
   const isTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
   const maybeId = id => id === null || id === undefined || isId(id);
+  // { source: 'usda' | 'off' | 'own' (or a later one's), id: the FDC id, the barcode or the food's own id }; a later
+  // version may add plain fields.
+  const isCopiedFrom = from => plainValues(from) && isText(from.source, 40) && isId(from.id);
   // A food's numbers within what the new food form allows; an entry's or a meal item's totals within what the
   // largest amount of the largest food could give (so nothing the app can make is ever refused).
   const nutrientsWithin = (n, base) => {
@@ -2287,6 +2394,8 @@
       (food.offCode === undefined || (typeof food.offCode === 'string' && /^\d{1,40}$/.test(food.offCode))) &&
       // A generic food from USDA FoodData Central keeps its FDC id, so picking it again finds it (D181).
       (food.usdaId === undefined || (typeof food.usdaId === 'string' && /^\d{1,12}$/.test(food.usdaId))),
+    // copiedFrom (a food saved from another, 2026-12-09) is information only and never costs a food: undefined, null or
+    // a good one is kept; readNutrition drops any other value and keeps the food (review 2, S4).
     meals: meal => meal?.v === 1 && isId(meal.id) && checkMeal(meal) &&
       meal.items.every(item => maybeId(item.foodId) && totalsWithin(item) && amountWithin(item.amount, item.unit) && perWithin(item.per)),
     entries: entry => entry?.v === 1 && isId(entry.id) && checkEntry(entry) && [entry.foodId, entry.mealId, entry.mealRun].every(maybeId) &&
@@ -2318,6 +2427,8 @@
         const copy = JSON.parse(JSON.stringify(record));
         // A water day's list this version can't use is dropped and the day kept: the total is the water (D103, S1).
         if (store === 'measurements' && copy.site === waterSite && copy.adds !== undefined && !waterAdds(copy).length) delete copy.adds;
+        // A food's copiedFrom this version cannot read is dropped and the food kept (review 2, S4).
+        if (store === 'foods' && copy.copiedFrom !== undefined && copy.copiedFrom !== null && !isCopiedFrom(copy.copiedFrom)) delete copy.copiedFrom;
         kept.set(keyOf[store](record), copy);
       }
       data[store] = [...kept.values()];
@@ -2619,6 +2730,8 @@
     readPhotoMeta, photoImportPlan, photoImportText, comparePoses, poseOrder, photoTrendKg, photoTrendText,
     // Units (D175 to D180).
     measures, unitSettings, volumeOf, densityOf, unitChoices, foodUnits, readUnitAmount, storedAmount, shownOf, unitText, entryStart, entryUnits, startUnit, copyPer,
+    // Editing a food as you log it, Save as my food, meal totals and small wins (2026-12-09).
+    unitGap, readOwnCopy, ownCopy, editedFood, isCopiedFrom, slotTotals, winCrossed,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionData = api;

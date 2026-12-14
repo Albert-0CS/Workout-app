@@ -20,6 +20,9 @@
       if (key === 'class') node.className = value;
       else if (key === 'text') node.textContent = value;
       else if (key === 'value') node.value = value;
+      // Through the style object, never a style attribute: the page's Content Security Policy (style-src 'self') blocks
+      // inline style attributes, but not styles set from script (2026-12-09; the photo card's choice row uses it).
+      else if (key === 'style') node.style.cssText = value;
       else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
       else node.setAttribute(key, value === true ? '' : String(value));
     }
@@ -80,11 +83,21 @@
     const home = open || document.body;
     if (toastBox.parentElement !== home) home.append(toastBox);
   }
+  let leaveTimer = 0;
   function clearToast() {
+    clearTimeout(leaveTimer);
+    toastBox.classList.remove('is-leaving');
     toastBox.setAttribute('data-empty', '');
     toastText.textContent = '';
     undoButton.hidden = true;
     undoAction = null;
+  }
+  // When its time is up the message leaves with a short exit (.is-leaving, about 140 ms, D1's --motion-exit) before it is
+  // emptied; anything else that clears it (a new sheet, a new view) does so at once.
+  function toastTimeUp() {
+    if (calm()) { clearToast(); return; }
+    toastBox.classList.add('is-leaving');
+    leaveTimer = setTimeout(clearToast, 140);
   }
   // label: the button's word; "Put back" after water's Undo button, so two buttons named Undo never do opposite things
   // (review 2026-12-05, S3).
@@ -93,10 +106,12 @@
     undoAction = undo;
     undoButton.hidden = !undo;
     undoButton.textContent = label;
+    clearTimeout(leaveTimer);
+    toastBox.classList.remove('is-leaving');
     toastBox.removeAttribute('data-empty');
     toastText.textContent = text;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(clearToast, 6000);
+    toastTimer = setTimeout(toastTimeUp, 6000);
   }
   undoButton.addEventListener('click', async () => {
     const run = undoAction;
@@ -247,9 +262,41 @@
     window.calendarStrip.drag(strip);
   }
 
-  function bar(progress, extra = '') {
+  // ---------- motion (design principles P1 to P3, 2026-12-09) ----------
+  // Bars and goal circles fill from the value they last showed to the new one (P3), from empty the first time, so a
+  // number landing is seen to move (450 ms); under reduced motion they show the new value at once. key: which bar or
+  // circle, kept across redraws. unit: '%' for a bar, '' for a circle.
+  const calm = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return true; } };
+  const lastFill = new Map();
+  function fillTo(node, key, to, unit) {
+    const from = lastFill.get(key) ?? 0;
+    lastFill.set(key, to);
+    node.style.setProperty('--fill', `${to}${unit}`);
+    if (from === to || calm()) return;
+    node.style.setProperty('--fill', `${from}${unit}`);
+    const start = performance.now();
+    const step = now => {
+      if (!node.isConnected) return;
+      const t = Math.min(1, (now - start) / 450);
+      node.style.setProperty('--fill', `${Math.round((from + (to - from) * (1 - (1 - t) ** 3)) * 10) / 10}${unit}`);
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  // A short pulse on what just changed (P1): the meal's totals, a new row, the water circle, a saved food's name. The
+  // class is taken off and put back, so a second log replays it; CSS runs it only without reduced motion.
+  function pulse(node, name = 'is-bumped') {
+    if (!node) return;
+    node.classList.remove(name);
+    void node.offsetWidth;
+    node.classList.add(name);
+    node.addEventListener('animationend', () => node.classList.remove(name), { once: true });
+  }
+
+  function bar(progress, extra = '', key = null) {
     const node = h('div', { class: `bar${extra ? ' ' + extra : ''}${progress.isOver ? ' is-over' : ''}`, 'aria-hidden': 'true' }, h('i'));
-    node.style.setProperty('--fill', `${progress.fill}%`);
+    if (key) fillTo(node, `bar-${key}`, progress.fill, '%');
+    else node.style.setProperty('--fill', `${progress.fill}%`);
     return node;
   }
 
@@ -258,7 +305,7 @@
     return h('div', { class: 'macro', 'data-macro': line.key, role: 'img', 'aria-label': line.label },
       h('p', { class: 'macro-head', text: line.name, 'aria-hidden': 'true' }),
       h('p', { class: 'macro-nums', 'aria-hidden': 'true' }, h('span', { text: line.text }), ' ', h('small', { text: line.unit })),
-      line.progress ? bar(line.progress) : null,
+      line.progress ? bar(line.progress, '', line.key) : null,
       line.progress ? h('p', { class: `macro-left${line.progress.isOver ? ' is-over' : ''}`, text: line.rest, 'aria-hidden': 'true' }) : null);
   }
 
@@ -273,7 +320,7 @@
         h('span', { class: 'kcal-of', text: kcal.of }),
         styleName ? h('span', { class: 'kcal-style', 'data-day-style': true, text: styleName }) : null),
       kcal.progress ? h('p', { class: `kcal-left${kcal.progress.isOver ? ' is-over' : ''}`, text: kcal.rest, 'aria-hidden': 'true' }) : null,
-      kcal.progress ? bar(kcal.progress, 'bar-kcal') : null);
+      kcal.progress ? bar(kcal.progress, 'bar-kcal', 'kcal') : null);
     let note = null;
     // No targets for this day: plain totals, no bars and no "left".
     if (summary.empty) {
@@ -381,7 +428,7 @@
   function ring(progress, kind) {
     const node = h('span', { class: `goal-ring goal-ring-${kind}${progress.done ? ' is-done' : ''}`, 'aria-hidden': 'true' },
       h('span', { class: `goal-ring-text${D.ringText(progress.percent).length > 4 ? ' is-long' : ''}`, text: D.ringText(progress.percent) }));
-    node.style.setProperty('--fill', String(progress.fill));
+    fillTo(node, `ring-${kind}`, progress.fill, '');
     return node;
   }
   const whenText = day => (day === state.today ? 'today' : `on ${D.dayDate(day, state.today)}`);
@@ -434,7 +481,11 @@
         h('span', { class: 'row-nums' }, weight ? h('span', { text: weight.text }) : null, h('span', { class: 'extra-go', 'aria-hidden': 'true', text: '›' }))));
     // The Undo button turns off when nothing is left to take back: focus then goes to the quick add, not the page.
     if (had) { focusExtra(had); if (!box.contains(document.activeElement)) focusExtra('data-water-quick'); }
+    // P1: water just added, the circle pulses once as it fills (2026-12-09).
+    if (waterBumped) pulse(box.querySelector('.goal-ring-water'));
+    waterBumped = false;
   }
+  let waterBumped = false;
 
   const putBack = (before, id) => S.changeMeasurements(before ? { put: [before] } : { remove: [id] });
   // Undo of an add takes off what was added, in one transaction, so water added meanwhile (Home, another window) stays,
@@ -481,6 +532,7 @@
       return;
     }
     if (done.error) { toast(done.error); return; }
+    waterBumped = true;
     await load();
     toast(`Added ${quick.text.slice(1)} of water. ${D.waterText(done.record.value, D.waterUnit(unit))} ${whenText(day)}.`, undoAdd(day, quick.ml, done.record, D.waterUnit(unit)));
   });
@@ -521,6 +573,7 @@
       }
       if (done.error) { again({ amount: done.error }); return; }
       sheet.close();
+      waterBumped = true;
       await load();
       toast(`Added ${D.waterText(read.ml, shownIn)} of water. ${D.waterText(done.record.value, shownIn)} ${whenText(day)}.`, undoAdd(day, read.ml, done.record, shownIn));
     };
@@ -678,20 +731,29 @@
       h('ul', { class: 'entries' }, group.entries.map(entryRow)));
   }
 
+  // A meal's own totals in its header (2026-12-09): kcal and its share of the day (P16), then protein, carbs and fat, in
+  // small type that fits at 320 px; one spoken line. After a log they pulse once (P1), and the new rows glow.
+  // bumped: { slot, ids } of the last log, used by the next draw.
+  let bumped = null;
   function renderSlots() {
     const grouped = D.bySlot(state.entries);
     const before = D.bySlot(state.yesterday);
+    const bump = bumped;
+    bumped = null;
     put($('[data-slots]'), D.slots.map(slot => {
       const list = grouped[slot];
-      const total = D.sumTotals(list);
+      const total = D.slotTotals(list, state.entries, state.target);
       const earlier = before[slot];
       const name = D.slotNames[slot];
       return h('section', { class: 'slot', 'aria-labelledby': `slot-${slot}`, 'data-slot': slot },
         h('div', { class: 'slot-head' }, h('h2', { id: `slot-${slot}`, text: name }),
-          list.length ? h('span', { class: 'slot-kcal', text: `${fmtInt(total.kcal)} kcal`, 'data-slot-kcal': total.kcal }) : null),
+          list.length ? h('div', { class: 'slot-totals', role: 'img', 'aria-label': `${name}: ${total.label}`, 'data-slot-totals': slot },
+            h('p', { class: 'slot-total-line', 'aria-hidden': 'true' }, h('span', { class: 'slot-kcal', text: total.kcalText, 'data-slot-kcal': total.kcal }),
+              total.shareText ? h('span', { class: 'slot-share', text: ` · ${total.shareText}` }) : null),
+            h('p', { class: 'slot-macros', 'aria-hidden': 'true', 'data-slot-macros': true, text: total.macroText })) : null),
         list.length ? h('ul', { class: 'entries' }, D.slotGroups(list).map(group => (group.run ? mealGroup(group) : entryRow(group.entries[0])))) : null,
         h('div', { class: 'slot-actions' },
-          h('button', { class: 'button button-link', type: 'button', text: '+ Add', 'aria-label': `Add to ${name}`, onclick: () => openAdd(slot) }),
+          h('button', { class: 'button button-link', type: 'button', text: '+ Add', 'aria-label': `Add to ${name}`, 'data-add-slot': slot, onclick: () => openAdd(slot) }),
           // An empty slot offers yesterday's, when the day before had something there.
           !list.length && earlier.length ? h('button', { class: 'button button-link', type: 'button', 'data-copy-yesterday': slot,
             text: `Copy yesterday (${fmtInt(D.sumTotals(earlier).kcal)} kcal)`, 'aria-label': `Copy yesterday's ${name.toLowerCase()}: ${D.itemsText(earlier.length)}`,
@@ -699,6 +761,10 @@
           list.length ? h('button', { class: 'button button-link', type: 'button', 'data-save-meal': slot, text: 'Save as meal', 'aria-label': `Save ${name} as a meal`,
             onclick: () => { begin(); showMealForm(null, null, { name: '', items: list.map(D.mealItemFromEntry) }); } }) : null));
     }));
+    if (bump && state.loaded === bump.day) {
+      pulse($(`[data-slot-totals="${bump.slot}"]`));
+      for (const id of bump.ids ?? []) pulse(document.querySelector(`[data-entry="${CSS.escape(id)}"]`), 'is-new');
+    }
   }
 
   // Removes several entries (a logged meal) in one transaction, with one Undo for all of them.
@@ -733,6 +799,7 @@
       saveFailed();
       return;
     }
+    bumped = { day, slot, ids: copies.map(entry => entry.id) };
     await load();
     toast(`Copied yesterday's ${D.slotNames[slot].toLowerCase()}: ${D.itemsText(copies.length)}.`, async () => {
       await S.deleteEntries(copies.map(entry => entry.id));
@@ -741,6 +808,9 @@
   }
 
   function render() {
+    // A control on the day screen that had focus (the one a sheet just gave it back to, say) keeps it when the day is
+    // drawn again: the new control in its place is focused (review item 4).
+    const keep = day.contains(document.activeElement) ? finderOf(document.activeElement) : null;
     message.hidden = true;
     views.hidden = false;
     day.hidden = state.view !== 'day';
@@ -752,6 +822,7 @@
     renderRecheck();
     renderExtras();
     renderSlots();
+    if (keep && focusLost() && !sheet.open && !menu.open) focusFinder(keep);
   }
 
   // Previous and next, and the date itself opens the browser's date picker.
@@ -785,13 +856,83 @@
     else sheet.close();
   });
   sheet.addEventListener('cancel', event => {
+    // While "Leave without saving?" is showing, Escape does nothing: the question is already on screen (review 1, Could 4).
+    if (body.querySelector('[data-leave-confirm]')) { event.preventDefault(); return; }
     if (!dirty) return;
     event.preventDefault();
     keepTyping();
   });
-  sheet.addEventListener('close', () => { dirty = false; placeToast(); });
+  sheet.addEventListener('close', () => { dirty = false; placeToast(); quiet(); });
+
+  // A double tap never does two things (review 1, Must 2): for about a third of a second after a sheet's action ends, the
+  // sheet closes or its view changes, a real tap (isTrusted) is ignored, so the second tap of Save my food never lands
+  // on Log, nor the second tap of Log on the tab bar under the closed sheet, nor an entry's Save on Add food. The logger
+  // guards its ticks the same way (guardTaps). Taps made by script are never held.
+  let quietUntil = 0;
+  const quiet = () => { quietUntil = Date.now() + 350; };
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || Date.now() >= quietUntil) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  // Its press does not move focus either, so focus stays where the sheet gave it back.
+  document.addEventListener('mousedown', event => { if (event.isTrusted && Date.now() < quietUntil) event.preventDefault(); }, true);
   menu.addEventListener('click', event => { if (event.target === menu) menu.close(); });
   menu.addEventListener('close', placeToast);
+
+  // ---------- focus back on the opener (showcase review item 4, 2026-12-09) ----------
+  // Safari never focuses a tapped button, so the browser has nothing to give focus back to when a sheet or the menu
+  // closes, and focus (and VoiceOver) fell to the page. So the control pressed last is remembered (on pointer down and
+  // click, so a tap and a key both count), and a sheet opened from the page keeps it as its opener: Add food, a meal's
+  // + Add, a food row, Set your targets, and the menu's items (whose opener is the ⋯ button). When the sheet or the menu
+  // closes with focus nowhere, focus goes back to the opener, or to the control drawn in its place (the day is drawn
+  // again after a save), found by its data attribute; else the meal's + Add, else Add food.
+  let pressed = null;
+  let pressedAt = 0;
+  const remember = event => {
+    const control = event.target?.closest?.('button, a, summary, [role="button"], input, select');
+    if (!control) return;
+    pressed = control;
+    pressedAt = Date.now();
+  };
+  document.addEventListener('pointerdown', remember, true);
+  document.addEventListener('click', remember, true);
+  const focusLost = () => !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
+  // A way to find a control again: itself while it is on the page, else its first data attribute (with its value), else
+  // its tag and name; then its meal's + Add; then Add food.
+  function finderOf(control) {
+    if (!control || control === document.body || control === document.documentElement) return null;
+    const attr = [...control.attributes].find(a => a.name.startsWith('data-') && a.name !== 'data-action');
+    const label = control.getAttribute('aria-label');
+    const own = attr ? `[${attr.name}${attr.value ? `="${CSS.escape(attr.value)}"` : ''}]` : label ? `${control.tagName.toLowerCase()}[aria-label="${CSS.escape(label)}"]` : null;
+    const slot = control.closest?.('[data-slot]')?.dataset.slot;
+    return { control, list: [own, slot ? `[data-add-slot="${slot}"]` : null, '[data-open-add]'].filter(Boolean) };
+  }
+  const usable = node => node && node.isConnected && !node.disabled && node.getClientRects().length > 0 && !node.closest('dialog:not([open])');
+  function focusFinder(finder) {
+    if (!finder) return false;
+    const node = usable(finder.control) ? finder.control : finder.list.map(selector => document.querySelector(selector)).find(usable);
+    node?.focus({ preventScroll: true });
+    return Boolean(node);
+  }
+  // The opener of a sheet opening now: the focused control (a keyboard), else the one just pressed; a press inside the
+  // menu means the ⋯ button.
+  function openerNow() {
+    const active = document.activeElement;
+    const control = active && active !== document.body && !sheet.contains(active) ? active
+      : pressed && Date.now() - pressedAt < 2000 && !sheet.contains(pressed) ? pressed : null;
+    return finderOf(control && menu.contains(control) ? menuButton : control);
+  }
+  let sheetOpener = null;
+  sheet.addEventListener('close', () => {
+    const back = sheetOpener;
+    sheetOpener = null;
+    // Opened with no control pressed (Home's Add food link, ?add=1): Add food.
+    setTimeout(() => { if (!sheet.open && !menu.open && focusLost()) focusFinder(back ?? { control: null, list: ['[data-open-add]'] }); }, 0);
+  });
+  menu.addEventListener('close', () => {
+    setTimeout(() => { if (!sheet.open && !menu.open && (focusLost() || menu.contains(document.activeElement))) menuButton.focus({ preventScroll: true }); }, 0);
+  });
 
   // The on-screen keyboard: lift the sheet above it, so the Log button stays in sight.
   const viewport = window.visualViewport;
@@ -826,12 +967,16 @@
     body.scrollTop = 0;
     sheet.scrollTop = 0;
     if (!wasOpen) {
+      sheetOpener = openerNow();
       // A message from the day screen does not follow into a new sheet (its Undo ends when you start something else).
       clearTimeout(toastTimer);
       clearToast();
       sheet.showModal();
       placeToast();
-    } else body.querySelector('#sheet-title')?.focus({ preventScroll: true });
+    } else {
+      body.querySelector('#sheet-title')?.focus({ preventScroll: true });
+      quiet();
+    }
   }
   // Starts a sheet from the day screen: fixes its day and forgets earlier typing.
   function begin() {
@@ -851,6 +996,7 @@
     } finally {
       busy = false;
       buttons.forEach(button => { button.disabled = false; });
+      quiet();
     }
   }
 
@@ -861,13 +1007,30 @@
   // The sheet's heading, with Back (to the previous view) or Done.
   // line: a line under the title in place of the day (the targets views always say "From today": they save from
   // today whatever day is shown).
-  function top(title, back, line = null) {
+  // ask (P15, 2026-12-09): on a food's form, Back or Done with changes typed first asks "Leave without saving?" in the
+  // sheet (Keep editing, Discard changes), saying honestly what would be lost; nothing is thrown away silently.
+  function top(title, back, line = null, { ask = false } = {}) {
     const forDay = line ?? (sheetDay === state.today ? null : `For ${D.dayDate(sheetDay, state.today)}`);
+    const leave = () => { dirty = false; if (back) back(); else sheet.close(); };
+    const go = event => {
+      if (ask && dirty) { askLeave(leave, event.currentTarget); return; }
+      leave();
+    };
     return h('div', { class: 'sheet-top' },
       h('div', {}, h('h2', { id: 'sheet-title', tabindex: '-1', text: title }), forDay ? h('p', { text: forDay }) : null),
       // Back leaves the view without saving, so what was typed there no longer holds the sheet open.
-      back ? h('button', { class: 'button button-quiet', type: 'button', text: 'Back', autofocus: true, onclick: () => { dirty = false; back(); } })
-        : h('button', { class: 'button button-quiet', type: 'button', text: 'Done', autofocus: true, onclick: () => sheet.close() }));
+      h('button', { class: 'button button-quiet', type: 'button', text: back ? 'Back' : 'Done', autofocus: true, 'data-sheet-leave': true, onclick: go }));
+  }
+  function askLeave(leave, from) {
+    body.querySelector('[data-leave-confirm]')?.remove();
+    const keep = h('button', { class: 'button', type: 'button', text: 'Keep editing', 'data-leave-keep': true, onclick: () => { box.remove(); from?.focus(); } });
+    const box = h('div', { class: 'leave-confirm', role: 'group', 'aria-labelledby': 'leave-confirm-text', 'data-leave-confirm': true },
+      // No alert role: the group's name is the question, spoken once as focus moves into it (review 1, Could 4).
+      h('p', { id: 'leave-confirm-text', text:'Leave without saving? The changes you made to this food will be lost.' }),
+      h('div', { class: 'leave-actions' }, keep,
+        h('button', { class: 'button button-danger', type: 'button', text: 'Discard changes', 'data-leave-discard': true, onclick: leave })));
+    body.querySelector('.sheet-top')?.after(box);
+    keep.focus();
   }
 
   // A visible four-way choice of meal slot.
@@ -892,6 +1055,7 @@
   const numberInput = (value, mode = 'decimal', extra = {}) => h('input', { type: 'text', inputmode: mode, autocomplete: 'off', enterkeyhint: 'done', value: value ?? '', ...extra });
 
   async function logged(entry, food, label) {
+    const before = state.loaded === entry.day ? state.entries : null;
     try {
       await S.addEntry(entry, food);
     } catch (error) {
@@ -900,8 +1064,27 @@
       return;
     }
     sheet.close();
+    bumped = { day: entry.day, slot: entry.slot, ids: [entry.id] };
     await load();
-    toast(`Logged ${label} in ${D.slotNames[entry.slot]}.`);
+    toast(`Logged ${label} in ${D.slotNames[entry.slot]}.${winLine(before, entry.day)}`);
+  }
+
+  // P2, a small win said once a day: the food that takes the day's protein to its target adds "Protein target reached"
+  // to its message (a polite live region, never a dialog) and the protein bar pulses. Remembered for the tab's session,
+  // so taking a food off and logging it again does not say it twice.
+  const winStore = 'workout-optimizer:nutrition-wins';
+  function firstWin(day, key) {
+    try {
+      const seen = JSON.parse(sessionStorage.getItem(winStore) || '{}');
+      if (seen[day]?.includes(key)) return false;
+      sessionStorage.setItem(winStore, JSON.stringify({ [day]: [...(seen[day] ?? []), key] }));
+    } catch { /* no storage: said this once anyway */ }
+    return true;
+  }
+  function winLine(before, day) {
+    if (!before || state.loaded !== day || !D.winCrossed(before, state.entries, state.target) || !firstWin(day, 'protein')) return '';
+    pulse($('.macro[data-macro="protein"]'), 'is-won');
+    return ` Protein target reached: ${fmtGrams(D.sumTotals(state.entries).protein)} of ${fmtGrams(state.target.protein)} g.`;
   }
 
   // ---------- the add sheet ----------
@@ -970,7 +1153,8 @@
   }
   function foodPick(food, onPick = () => showAmount(food), verb = 'Choose an amount') {
     const numbers = L?.rowNumbers(food) ?? null;
-    const sub = [food.brand, numbers ? numbers.amount : perLine(food), sourceNames[food.source]].filter(Boolean).join(' · ');
+    // A food you made from another (Save as my food, or a database food you changed) says so where the source goes (P14).
+    const sub = [food.brand, numbers ? numbers.amount : perLine(food), food.copiedFrom ? 'Your copy' : sourceNames[food.source]].filter(Boolean).join(' · ');
     return pickRow({ name: food.name, sub, numbers, data: { 'data-food': food.id }, onclick: onPick,
       label: `${food.name}${food.brand ? ', ' + food.brand : ''}. ${numbers ? `${numbers.amount}: ${numbers.spoken}. ` : ''}${verb}` });
   }
@@ -1015,6 +1199,7 @@
   function cancelBrand() {
     pendingBrand?.stop.abort();
     pendingBrand = null;
+    brandScroll = false;
   }
   sheet.addEventListener('close', cancelBrand);
   async function runBrand(words, { scroll = false } = {}) {
@@ -1082,8 +1267,9 @@
     const button = h('li', {}, h('button', { class: 'button online-search', type: 'button', 'data-online-search': true, onclick: () => searchBrands(sent, returnTo) },
       icon('magnifying-glass'), h('span', { text: `Search brands for “${sent}”` })));
     if (brandScroll && (pendingBrand?.words === sent || lastBrand?.words === sent)) {
-      brandScroll = false;
-      requestAnimationFrame(() => { if (box.isConnected) box.scrollIntoView({ block: 'start' }); });
+      // The flag is spent only when the scroll happens: when the answer comes back before the next frame, this box is
+      // replaced and the new one scrolls instead (a race seen once the search grew a little slower, 2026-12-13).
+      requestAnimationFrame(() => { if (box.isConnected && brandScroll) { brandScroll = false; box.scrollIntoView({ block: 'start' }); } });
     }
     if (pendingBrand?.words === sent) {
       status.textContent = 'Searching Open Food Facts.';
@@ -1241,7 +1427,10 @@
     ? `${choice.label}${base !== 'serving' && choice.size ? ` (${fmtGrams(choice.size)} ${base})` : ''}`
     : D.measures[choice.unit].names);
   const typedText = n => String(n).replace(/,/g, '');
-  function amountControls({ choices, start, base, perFor, onSubmit }) {
+  // gap: one line under the calories when the food has no cups or spoons yet (nutritionData.unitGap), or null; tied to
+  // the picker. onCustom: "Custom amount…", the picker's last option, opens the custom amount form (review 1, S3); the
+  // picker stays on the unit it had.
+  function amountControls({ choices, start, base, perFor, onSubmit, gap = null, onCustom = null }) {
     let choice = choices.find(item => item.key === start?.choice?.key) ?? choices[0];
     let count = choice.kind === 'serving' ? start.value : 1;
     // The exact amount of food in g or ml, kept while you only switch units (review 2, S2): the field shows it rounded,
@@ -1250,11 +1439,16 @@
     let written = null;
     const amountInput = numberInput(choice.kind === 'measure' ? typedText(start.value) : '', 'decimal', { 'data-grams': true, 'data-amount': true });
     amountInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); onSubmit(); } });
-    const select = h('select', { class: 'unit-select', 'data-unit': true }, choices.map(item => h('option', { value: item.key, text: optionText(item, base) })));
+    const select = h('select', { class: 'unit-select', 'data-unit': true }, choices.map(item => h('option', { value: item.key, text: optionText(item, base) })),
+      onCustom ? h('option', { value: 'custom', text: 'Custom amount…', 'data-unit-custom': true }) : null);
     select.value = choice.key;
-    const unitField = choices.length > 1 ? field('Unit', select) : null;
+    const unitField = choices.length > 1 || onCustom ? field('Unit', select) : null;
     const output = h('output', { 'aria-live': 'polite', 'data-count': true });
-    const live = h('div', { class: 'live', 'aria-live': 'polite', 'data-live': true });
+    const liveId = `live-${newId()}`;
+    const live = h('div', { class: 'live', 'aria-live': 'polite', 'data-live': true, id: liveId });
+    const gapId = `gap-${newId()}`;
+    const gapNote = gap ? h('p', { class: 'note', 'data-unit-gap': true, id: gapId, text: gap }) : null;
+    if (gapNote) select.setAttribute('aria-describedby', gapId);
     const minus = h('button', { class: 'button', type: 'button', 'aria-label': 'Half a serving less', text: '−', 'data-less': true, onclick: () => { count = D.stepServings(count, -1); update(); } });
     const plus = h('button', { class: 'button', type: 'button', 'aria-label': 'Half a serving more', text: '+', 'data-more': true, onclick: () => { count = D.stepServings(count, 1); update(); } });
     const stepper = h('div', { class: 'stepper' }, minus, output, plus);
@@ -1291,6 +1485,10 @@
       put(output, h('span', { text: D.fmtCount(count) }), h('small', { text: `× ${serving ? choice.label : '1 serving'}${serving ? size : ''}` }));
       minus.disabled = count <= D.settings.servingStep;
       const now = read();
+      // A typed amount that cannot be logged (empty, not a number) is marked on its field, its reason in the live line
+      // (review 1, Could 6).
+      if (!serving && now.error) { amountInput.setAttribute('aria-invalid', 'true'); amountInput.setAttribute('aria-describedby', liveId); }
+      else { amountInput.removeAttribute('aria-invalid'); amountInput.removeAttribute('aria-describedby'); }
       // In a unit other than the food's own, the line also says what that is in g or ml ("= 355 g").
       const same = !now.error && now.shown ? `${D.unitText(now.shown.amount, now.shown.unit)} = ${fmtGrams(now.amount)} ${base}` : null;
       put(live, now.error
@@ -1302,6 +1500,7 @@
     // Switching keeps the exact amount of food: a serving's count to 0.01 (− and + still step in halves), another unit's
     // number to 0.01 (0.1 in g or ml) shown, the exact g or ml kept until you type.
     select.addEventListener('change', () => {
+      if (select.value === 'custom') { select.value = choice.key; onCustom?.(); return; }
       const before = read();
       const next = choices.find(item => item.key === select.value) ?? choice;
       const amount = exact ?? (before.error ? null : before.baseAmount);
@@ -1320,7 +1519,13 @@
     });
     amountInput.addEventListener('input', () => { exact = null; update(); });
     update();
-    return { nodes: [unitField, stepper, amountField, parts, live], read, focusGrams: () => (choice.kind === 'measure' ? amountInput : select).focus(), choice: () => choice };
+    // where(): the unit and number on screen, to open the step on them again (back from Save as my food).
+    const where = () => {
+      if (choice.kind === 'serving') return { key: choice.key, value: count };
+      const typed = D.readUnitAmount(amountInput.value, choice);
+      return typed.error ? null : { key: choice.key, value: typed.value };
+    };
+    return { nodes: [unitField, stepper, amountField, parts, live, gapNote], read, where, focusGrams: () => (choice.kind === 'measure' ? amountInput : select).focus(), choice: () => choice };
   }
 
   // A custom amount saved on the food (D185): "1 bowl" = 320 g, or "1 cup" = 240 g, which also lets the food be logged in
@@ -1355,12 +1560,15 @@
       if (!saved && !D.checkFoodRecord(used)) { toast('These numbers can\'t be saved. Check them and try again.'); return; }
       await logged(entry, used, food.name);
     };
-    const controls = amountControls({ choices, start: opening, base: food.base, perFor: choice => D.perOf(food, choice.kind === 'serving' ? choice.index : 0), onSubmit: () => once(log) });
-    // Add an amount (D185): not for a per-serving food, whose numbers are per its one serving.
+    // Custom amount (D185): not for a per-serving food, whose numbers are per its one serving. It opens from the link or
+    // from the picker's last option, "Custom amount…" (review 1, S3).
+    let openCustom = null;
+    const controls = amountControls({ choices, start: opening, base: food.base, perFor: choice => D.perOf(food, choice.kind === 'serving' ? choice.index : 0), onSubmit: () => once(log),
+      gap: D.unitGap(choices, food.base, { canAdd: food.base !== 'serving' }), onCustom: food.base !== 'serving' ? () => openCustom?.() : null });
     let customPart = null;
     if (food.base !== 'serving') {
       const draft = custom ?? { open: false, label: '', size: '', errors: {} };
-      const labelInput = h('input', { type: 'text', autocomplete: 'off', maxlength: D.settings.nameLength, placeholder: food.base === 'g' && !D.densityOf(food) ? '1 cup' : '1 bowl', value: draft.label, 'data-custom-label': true });
+      const labelInput = h('input', { type: 'text', autocomplete: 'off', maxlength: D.settings.nameLength, placeholder: '1 piece', value: draft.label, 'data-custom-label': true });
       const sizeInput = numberInput(draft.size, 'decimal', { placeholder: food.base === 'g' ? '240' : '330', 'data-custom-size': true });
       const addCustom = async () => {
         const read = readCustom(labelInput.value, sizeInput.value, food.base);
@@ -1385,15 +1593,79 @@
       const form = h('div', { class: 'custom-amount', 'data-custom-form': true, hidden: !draft.open },
         h('div', { class: 'grid-2' }, field('Name', labelInput, draft.errors.label), field(`Weight in ${food.base}`, sizeInput, draft.errors.size)), hint,
         h('button', { class: 'button', type: 'button', text: 'Save amount', 'data-custom-save': true, 'data-action': true, onclick: () => once(addCustom) }));
-      const opener = h('button', { class: 'button button-link', type: 'button', text: '+ Add an amount', 'aria-expanded': String(draft.open), 'data-custom-open': true,
+      const opener = h('button', { class: 'button button-link', type: 'button', text: '+ Custom amount', 'aria-expanded': String(draft.open), 'data-custom-open': true,
         onclick: () => { form.hidden = !form.hidden; opener.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) labelInput.focus(); } });
+      openCustom = () => { form.hidden = false; opener.setAttribute('aria-expanded', 'true'); form.scrollIntoView?.({ block: 'nearest' }); labelInput.focus(); };
       customPart = [opener, form];
     }
     const source = food.source === 'usda' && !saved ? h('p', { class: 'note', 'data-usda-note': true, text: 'A generic food from USDA. It is saved in My foods when you log it.' }) : null;
+    // Save as my food (P14, 2026-12-09): your own copy of this food, with your amount first and your name for it. The
+    // database's entry (and the food it came from) is never changed.
+    const database = food.source === 'usda' || food.source === 'off';
+    const saveCopy = h('button', { class: 'button button-link', type: 'button', text: database ? 'Save as my food' : 'Save a copy as a new food', 'data-save-copy': true,
+      onclick: () => showOwnCopy(food, { amount: controls.read(), where: controls.where(), back }) });
     show(top(food.name, back), food.brand ? h('p', { class: 'note', text: food.brand }) : null, source,
-      slotChoice(() => addSlot, slot => { addSlot = slot; }), controls.nodes, customPart,
+      slotChoice(() => addSlot, slot => { addSlot = slot; }), controls.nodes, customPart, saveCopy,
       actions(action('Log', 'data-log', log)));
     if (custom?.errors && Object.keys(custom.errors).length) body.querySelector('[data-custom-form] [aria-invalid="true"]')?.focus();
+  }
+
+  // Save as my food: a name (yours to change) and, for a food weighed in g or ml, your amount as its first serving ("1
+  // medium" = 100 g, where the database says 118 g), with the numbers that amount gives, live. Save puts a new food in My
+  // foods (source own, copiedFrom naming the original) and opens its amount step on your amount. Back asks first once
+  // something was typed (P15). from: { amount: the amount step's read(), where: its unit and number, back }.
+  function showOwnCopy(food, from, typed = null, errors = {}) {
+    // Typing on the amount step is not this form's: Back with nothing changed here goes straight back, and the amount
+    // step comes back with what was typed there still holding the sheet open (review 1, Could 7).
+    if (!typed) { from.dirty = dirty; dirty = false; }
+    const reopen = () => { showAmount(food, { back: from.back, start: from.where }); dirty = Boolean(from.dirty); };
+    const perServing = food.base === 'serving';
+    const reading = from.amount && !from.amount.error ? from.amount : null;
+    const one = reading?.choice?.kind === 'serving' && reading.amount === 1;
+    const startLabel = one ? reading.choice.label : '1 serving';
+    const startSize = reading?.baseAmount ? String(D.round1(reading.baseAmount)) : (food.servings?.[0]?.size ? String(food.servings[0].size) : '100');
+    const values = typed ?? { name: food.name, label: startLabel, size: startSize };
+    const nameInput = h('input', { type: 'text', autocomplete: 'off', maxlength: D.settings.nameLength, value: values.name, 'data-copy-name': true });
+    const labelInput = h('input', { type: 'text', autocomplete: 'off', maxlength: D.settings.nameLength, value: values.label, placeholder: '1 medium', 'data-copy-label': true });
+    const sizeInput = numberInput(values.size, 'decimal', { 'data-copy-size': true });
+    const now = () => ({ name: nameInput.value, label: labelInput.value, size: sizeInput.value });
+    const live = h('p', { class: 'live', 'aria-live': 'polite', 'data-copy-live': true });
+    const update = () => {
+      if (perServing) { put(live); return; }
+      const size = D.parseNumber(sizeInput.value);
+      const totals = size > 0 && !Number.isNaN(size) ? D.totalsFor(D.perOf({ ...food, servings: [] }, 0), D.round1(size), food.base) : null;
+      put(live, totals ? [h('strong', { text: `${labelInput.value.trim() || 'Your amount'} (${fmtGrams(size)} ${food.base}): ${fmtInt(totals.kcal)} kcal` }),
+        h('span', { class: 'row-sub', text: `${fmtGrams(totals.protein)} g protein · ${fmtGrams(totals.carbs)} g carbs · ${fmtGrams(totals.fat)} g fat` })] : null);
+    };
+    [labelInput, sizeInput].forEach(input => input.addEventListener('input', update));
+    const save = async () => {
+      const read = D.readOwnCopy(now(), food.base);
+      if (!read.ok) { showOwnCopy(food, from, now(), read.errors); body.querySelector('[aria-invalid="true"]')?.focus(); return; }
+      const copy = D.ownCopy(food, { id: newId(), now: nowIso(), name: read.name, serving: read.serving });
+      if (!D.checkFoodRecord(copy)) { toast('These numbers can\'t be saved. Check them and try again.'); return; }
+      try {
+        await S.putFood(copy);
+        state.foods = await S.allFoods();
+      } catch (error) {
+        console.warn(error);
+        saveFailed();
+        return;
+      }
+      dirty = false;
+      showAmount(copy, { back: from.back });
+      // P1: the new food's name glows once; the message names where it is kept.
+      pulse(body.querySelector('#sheet-title'), 'is-saved');
+      toast(`Saved ${copy.name} in My foods.${food.source === 'usda' ? ' The USDA food is unchanged.' : food.source === 'off' ? ' The Open Food Facts entry is unchanged.' : ''}`);
+    };
+    const whose = food.source === 'usda' ? 'The USDA food' : food.source === 'off' ? 'The Open Food Facts food' : `${food.name}`;
+    show(top(food.source === 'usda' || food.source === 'off' ? 'Save as my food' : 'Save a copy', reopen, null, { ask: true }),
+      h('p', { class: 'note', 'data-copy-note': true, text: `Your own copy, in My foods, with the same numbers ${perServing ? 'per serving' : `per 100 ${food.base}`}. ${whose} stays as it is.` }),
+      field('Name', nameInput, errors.name),
+      perServing ? null : h('div', { class: 'grid-2' }, field('Your amount', labelInput, errors.label), field(food.base === 'g' ? 'Weight in g' : 'Amount in ml', sizeInput, errors.size)),
+      perServing ? null : h('p', { class: 'note', text: 'Your amount comes first when you log this food. Its other servings are kept after it.' }),
+      live,
+      actions(action('Save my food', 'data-save-copy-go', save)));
+    update();
   }
 
   // Quick add: plain numbers, never saved as a food.
@@ -1455,6 +1727,7 @@
         return;
       }
       sheet.close();
+      bumped = { day: updated.day, slot: updated.slot, ids: [updated.id] };
       await load();
       toast(`Saved ${updated.name}.`);
     };
@@ -1489,7 +1762,8 @@
       if (!updated) { toast('That amount gives numbers too large to save.'); return; }
       await store({ ...updated, slot });
     };
-    const controls = amountControls({ choices, start: D.entryStart(entry, choices), base: entry.per.base, perFor, onSubmit: () => once(save) });
+    const controls = amountControls({ choices, start: D.entryStart(entry, choices), base: entry.per.base, perFor, onSubmit: () => once(save),
+      gap: D.unitGap(choices, entry.per.base, { canAdd: false }) });
     show(top(entry.name), choice, controls.nodes,
       h('p', { class: 'note', text: 'Uses the numbers this food had when you logged it.' }), editActions(save));
   }
@@ -1629,7 +1903,8 @@
         if (!read.ok) { errors = read.errors; draw(); return; }
         const now = nowIso();
         const saved = editing
-          ? { ...food, ...read.food, barcode, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null }
+          // A database food whose numbers you changed becomes yours from this save on (review 1, Must 1).
+          ? D.editedFood(food, { ...food, ...read.food, barcode, updatedAt: now, lastAmount: food.base === read.food.base ? food.lastAmount : null })
           : online ? { ...window.nutritionOnline.savedFood(read.food, online, { id, now: createdAt }), barcode }
             : { id, v: 1, ...read.food, lastAmount: null, barcode, source: usdaPick ? 'usda' : 'own', ...(usdaPick ? { usdaId: usdaPick.id } : {}), createdAt, updatedAt: now, lastUsedAt: null, useCount: 0 };
         if (online) saved.updatedAt = now;
@@ -1682,7 +1957,7 @@
       const barcodePart = barcode && (editing || scanned) ? h('div', { class: 'barcode-line', 'data-barcode': barcode },
         h('p', { class: 'note', text: `Barcode ${B ? B.show(barcode) : barcode}` }),
         editing ? h('button', { class: 'button button-link', type: 'button', text: 'Remove barcode', 'data-remove-barcode': true, onclick: () => { barcode = null; dirty = true; draw(); } }) : null) : null;
-      show(top(editing ? 'Edit food' : online ? 'Check the numbers' : 'New food', back),
+      show(top(editing ? 'Edit food' : online ? 'Check the numbers' : 'New food', back, null, { ask: true }),
         online ? h('p', { class: 'note', 'data-online-source': true, text: ON.sourceLine }) : null,
         usdaPick ? h('p', { class: 'note', 'data-usda-source': true, text: L.sourceLine }) : null,
         copyFrom ? h('p', { class: 'note', 'data-copy-source': true, text: `Copied from ${copyFrom.name}. Change what you need.` }) : null,
@@ -1737,6 +2012,7 @@
   async function logMeal(meal) {
     const now = nowIso();
     const entries = D.mealEntries(meal, { day: sheetDay, slot: addSlot, now, makeId: newId });
+    const before = state.loaded === sheetDay ? state.entries : null;
     try {
       await S.addEntries(entries, D.usedMeal(meal, now));
     } catch (error) {
@@ -1745,8 +2021,9 @@
       return;
     }
     sheet.close();
+    bumped = { day: sheetDay, slot: addSlot, ids: entries.map(entry => entry.id) };
     await load();
-    toast(`Logged ${meal.name} in ${D.slotNames[addSlot]}.`, async () => {
+    toast(`Logged ${meal.name} in ${D.slotNames[addSlot]}.${winLine(before, entries[0]?.day)}`, async () => {
       await S.deleteEntries(entries.map(entry => entry.id));
       await load();
     });
@@ -1860,7 +2137,8 @@
         toForm();
       };
       const choices = D.foodUnits(food);
-      const controls = amountControls({ choices, start: D.startUnit(food, choices), base: food.base, perFor: choice => D.perOf(food, choice.kind === 'serving' ? choice.index : 0), onSubmit: add });
+      const controls = amountControls({ choices, start: D.startUnit(food, choices), base: food.base, perFor: choice => D.perOf(food, choice.kind === 'serving' ? choice.index : 0), onSubmit: add,
+        gap: D.unitGap(choices, food.base, { canAdd: false }) });
       show(top(food.name, () => showMealFoodPick(meal, back, work)), controls.nodes,
         actions(h('button', { class: 'button button-primary big', type: 'button', text: 'Add to meal', 'data-add-to-meal': true, onclick: add })));
     };

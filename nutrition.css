@@ -68,6 +68,15 @@
 .slot-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
 .slot-head h2 { font-size: 1rem; font-weight: var(--weight-title); }
 .slot-kcal { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
+/* A meal's own totals (2026-12-09): kcal and its share of the day, then P, C and F, right-aligned in small type; at
+   320 px the two lines still fit beside the meal's name. */
+.slot-head:has(.slot-totals) { align-items: flex-start; }
+.slot-head h2 { flex: none; }
+.slot-totals { display: grid; justify-items: end; min-width: 0; text-align: right; transform-origin: right center; }
+.slot-total-line { margin: 0; line-height: 1.35; }
+.slot-total-line .slot-kcal { color: var(--text); font-weight: var(--weight-text); }
+.slot-share { color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.slot-macros { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .entries { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--surface-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .row:hover { border-color: var(--primary-border); }
@@ -129,7 +138,7 @@ dialog.sheet::backdrop { background: #000a; }
 .slot-choice .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); font-size: .8125rem; }
 .slot-choice .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
 .choice-label { margin-bottom: calc(var(--space-2) * -1); color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
-.field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
+.field { display: grid; align-content: start; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
 .field input, .search-input { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
 .field input[aria-invalid="true"] { border-color: var(--error); }
 .field-error { color: var(--error); font-size: .8125rem; }
@@ -374,3 +383,29 @@ dialog.photo-viewer { width: min(720px, 100%); max-width: 100%; max-height: 100%
 dialog.photo-viewer::backdrop { background: #000d; }
 .photo-viewer-inner { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 .photo-viewer-frame img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; border-radius: var(--radius-md); background: #000; }
+/* ---------- 2026-12-09: editing a food as you log it, meal totals, motion (P1 to P3, P15) ---------- */
+/* Fields at 16 px or more, so an iPhone never zooms on them; the day's hidden date picker too (focused when showPicker is
+   not there). */
+.date-input { font-size: 1rem; }
+/* Leave without saving? (P15): in the sheet, under its title. */
+.leave-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border)); border-radius: var(--radius-md); background: var(--surface); }   /* plain fill: Discard's red stays 4.5:1 (review 1, S4) */
+.leave-confirm p { margin: 0; font-size: .875rem; text-wrap: pretty; }
+.leave-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.leave-actions .button { flex: 1 1 auto; }
+[data-save-copy] { justify-self: start; }
+@media (prefers-reduced-motion: no-preference) {
+  /* P1: a short pulse on what changed: a meal's totals, a new row, the water circle, a saved food's name; P2: the
+     protein line when its target is reached. 150 to 250 ms. */
+  .slot-totals.is-bumped { animation: food-bump 220ms ease-out; }
+  .entries .row.is-new { animation: food-glow 240ms ease-out; }
+  .extras .goal-ring.is-bumped { animation: food-bump 220ms ease-out; }
+  #sheet-title.is-saved { animation: food-bump 220ms ease-out; transform-origin: left center; }
+  .macro.is-won { animation: food-bump 240ms ease-out; }
+  .macro.is-won .bar { animation: food-glow 240ms ease-out; }
+  .leave-confirm { animation: food-rise 180ms ease-out; }
+  /* The message leaves the way it came (D1's toast exit; styles.css takes this over at the merge). */
+  .toast.is-leaving { opacity: 0; transform: translateY(6px); transition: opacity 140ms ease-in, transform 140ms ease-in; }
+}
+@keyframes food-bump { 0% { transform: scale(1); } 45% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes food-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); } 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 55%, transparent); } 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); } }
+@keyframes food-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
