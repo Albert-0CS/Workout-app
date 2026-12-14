@@ -1,4 +1,5 @@
-// The Food tab's Progress view (2d, first commit): your weigh-ins and their smoothed trend on a line chart, the weekly
+// The Progress tab's Body section (history.html?view=body; the Nutrition tab's Body view until 2026-12-09, which gave it
+// window.foodTab; progress-body-ui.js gives it now). 2d, first commit: your weigh-ins and their smoothed trend on a line chart, the weekly
 // change and the goal date once there is enough data (D16, D17), a goal weight, body fat with lean and fat mass, and body
 // measurements. Since 2026-12-05 (D73): lean and fat mass as chart lines, and a goal set as a body fat. Photos and their
 // ZIP export (2d, second commit) are nutrition-photos.js's card, placed last in this view.
@@ -46,7 +47,7 @@
     } catch (error) {
       if (mine !== ticket) return;
       console.warn('Progress could not be read.', error);
-      put(box, h('p', { class: 'food-message', 'data-progress-failed': true, text: 'Your progress could not be read in this browser. Reload the page to try again. Your weigh-ins on Home are not affected.' }));
+      put(box, h('p', { class: 'food-message', 'data-progress-failed': true, text: 'Your progress could not be read in this browser. Reload the page to try again. Your weigh-ins are not affected.' }));
     }
   }
   // A weigh-in saved on Home in another tab, or after the phone wakes: draw again from what is stored.
@@ -90,7 +91,7 @@
       else if (report.wait) parts.push(h('p', { class: 'note', 'data-rule-wait': true, text: report.wait }));
       if (report.future) parts.push(h('p', { class: 'note', 'data-weigh-in-future': true, text: `${report.future === 1 ? '1 weigh-in is' : `${report.future} weigh-ins are`} dated after today, so not shown yet.` }));
     } else {
-      parts.push(h('p', { class: 'note', text: 'Log what you weigh to see your trend. Weigh-ins here and on Home are the same list.' }));
+      parts.push(h('p', { class: 'note', text: 'Add your first weigh-in to start your trend. The line starts at three.' }));
     }
     parts.push(weighInForm(unit));
     if (report.count) {
@@ -149,6 +150,9 @@
         const saved = await WS.saveBodyweight({ date: day, weight: read.value, unit });
         state.status = `${existing ? 'Changed' : 'Saved'}: ${weighInText(saved)} on ${D.dayDate(saved.date, state.today)}.`;
         render();
+        // The number that changed confirms the save (P1): the shared .just-changed pulse in styles.css (track D1), still
+        // under reduced motion.
+        document.querySelector('[data-weight-headline] span')?.classList.add('just-changed');
         document.querySelector('#progress-weight-input')?.focus();
         // A day's weigh-in replaced from this form can be put back (review 2026-12-03, optional 10).
         if (existing) F.toast(`Replaced ${weighInText(existing)} on ${D.dayDate(existing.date, state.today)}.`, async () => { await WS.saveBodyweight(existing); state.status = ''; await open(); });
@@ -208,7 +212,7 @@
       await after(`Deleted the weigh-in on ${D.dayDate(entry.date, state.today)}.`, () => WS.saveBodyweight(entry));
     };
     F.show(F.top(D.dayDate(entry.date, state.today), showWeighIns, 'Weigh-in'), fieldNode,
-      h('p', { class: 'note', text: 'The same weigh-in shows on Home.' }),
+      h('p', { class: 'note', text: 'The same weigh-in shows on the Nutrition tab.' }),
       F.actions(F.action('Save', 'data-save', save), F.action('Delete', 'data-delete', remove, 'button-danger')));
   }
 
@@ -245,7 +249,7 @@
     if (!report.count) {
       const clearFirst = async () => clearGoal();
       F.show(F.top(goalKg !== null ? 'Change your goal' : 'Set a goal weight', null, ''),
-        h('p', { class: 'note', 'data-goal-needs-weigh-in': true, text: 'Log a weigh-in first, at the top of Progress. Your goal is set against your weight.' }),
+        h('p', { class: 'note', 'data-goal-needs-weigh-in': true, text: 'Log a weigh-in first, at the top of Body. Your goal is set against your weight.' }),
         goalKg !== null ? F.actions(F.action('Clear goal', 'data-goal-clear', clearFirst, 'button-danger')) : null);
       return;
     }
@@ -396,7 +400,7 @@
       await after(`Body fat goal set: ${fmt1(read.value)} %.`, () => S.saveSetting('fatGoal', before));
     };
     F.show(F.top(title, null, ''), F.field('Goal body fat %', input, error),
-      h('p', { class: 'note', text: `Whole or one decimal, 3 to 60. It is compared with the body fat shown on Progress, now ${fmt1(fat.percent)} % (${methodName(fat.method).toLowerCase()}).` }),
+      h('p', { class: 'note', text: `Whole or one decimal, 3 to 60. It is compared with the body fat shown under Body, now ${fmt1(fat.percent)} % (${methodName(fat.method).toLowerCase()}).` }),
       F.actions(F.action('Save goal', 'data-fat-goal-save', save), now !== null ? F.action('Clear goal', 'data-fat-goal-clear', clearFatGoal, 'button-danger') : null));
     if (error) input.focus();
   }

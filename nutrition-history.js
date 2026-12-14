@@ -164,10 +164,11 @@
 
   // Days logged in the window, of the days it covers from your first logged day (days before you started are not missed).
   // Today counts only once something is logged, as for the streak (NH8): at breakfast it is not a missed day.
-  function loggedCount(days, window, firstDay) {
+  // A window ending before today (a past week, 2026-12-13) counts its last day in full: only today waits.
+  function loggedCount(days, window, firstDay, today = window.to) {
     const shown = inWindow(days, window);
     const logged = shown.length;
-    const end = shown.some(day => day.day === window.to) ? window.to : D.addDays(window.to, -1);
+    const end = window.to !== today || shown.some(day => day.day === window.to) ? window.to : D.addDays(window.to, -1);
     if (!firstDay || firstDay > end) return { logged, of: logged };
     return { logged, of: D.daysBetween(maxDay(window.from, firstDay), end) + 1 };
   }
@@ -291,7 +292,7 @@
     const shown = inWindow(days, window);
     return {
       average: averageOf(shown),
-      logged: loggedCount(days, window, firstDay),
+      logged: loggedCount(days, window, firstDay, today),
       streak: streak(days, today),
       against: againstTarget(shown),
       within: withinTarget(shown),

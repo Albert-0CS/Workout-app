@@ -1,0 +1,151 @@
+/* The Body section of the Progress tab (history.html?view=body, since 2026-12-09): the rules nutrition-progress.js,
+   nutrition-photos.js and progress-body-ui.js need, copied from nutrition.css (which history.html does not load), plus
+   the sheet's and the toast's rise (P4, P8). Tokens come from styles.css. */
+.history-page { --dock-height: 0px; }
+.food-message { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+.button-link { border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
+.button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+.button-danger { border-color: var(--border); background: transparent; color: var(--error); }
+.button-danger:hover { border-color: var(--error); background: transparent; }
+.big { min-height: 52px; font-size: 1rem; }
+.note { color: var(--muted); font-size: .8125rem; text-wrap: pretty; }
+.note.is-warning { color: var(--amber); }
+
+/* Fields: 16 px, so an iPhone never zooms on a tap (showcase review item 2). */
+.field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
+.field input, .field select { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
+.field input[aria-invalid="true"] { border-color: var(--error); }
+.field input[type="date"] { appearance: none; -webkit-appearance: none; min-width: 0; }
+.field-error { color: var(--error); font-size: .8125rem; }
+
+/* Rows in a sheet's list (weigh-ins, readings, measurements). */
+.picks { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--surface-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row:hover { border-color: var(--primary-border); }
+.row-main { min-width: 0; }
+.row-name { display: block; font-weight: var(--weight-text); overflow-wrap: anywhere; }
+.row-sub { display: block; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.row-go { flex: none; color: var(--primary); font-size: 1.25rem; line-height: 1; }
+
+/* Choices (how a body fat was measured, the photo poses). */
+.choice-label { margin-bottom: calc(var(--space-2) * -1); color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
+.target-q { display: grid; gap: var(--space-2); min-width: 0; }
+.target-q-label { color: var(--muted); font-size: var(--font-label); }
+.choice-row { display: grid; grid-template-columns: repeat(var(--count, 3), minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+.choice-row .button { min-width: 0; padding: 6px 4px; border-color: transparent; background: transparent; color: var(--muted); line-height: 1.25; text-align: center; }
+.choice-row .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.choice-name { overflow-wrap: anywhere; }
+[data-choice][aria-invalid="true"] { outline: 1px solid var(--error); outline-offset: 1px; }
+.method-choice .choice-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hold-note { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--amber) 12%, var(--surface)); color: var(--text); font-size: .8125rem; font-weight: var(--weight-text); text-wrap: pretty; }
+
+/* The bottom sheet: a <dialog> on the bottom edge; --keyboard and --view-height follow the on-screen keyboard. */
+dialog.sheet {
+  position: fixed;
+  inset: auto 0 var(--keyboard, 0px) 0;
+  width: 100%;
+  max-width: 520px;
+  max-height: min(90dvh, calc(var(--view-height, 100dvh) - 24px));
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--surface);
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 120px;
+}
+dialog.sheet::backdrop { background: #000a; }
+.sheet-inner { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4) var(--space-4) 0; }
+.sheet-inner::after { content: ''; height: env(safe-area-inset-bottom, 0px); }
+.sheet-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.sheet-top > div { min-width: 0; }
+.sheet-top h2 { font-size: 1.125rem; font-weight: var(--weight-title); overflow-wrap: anywhere; }
+.sheet-top p { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
+.sheet-top .button { flex: none; }
+.sheet-actions { position: sticky; z-index: 1; bottom: 0; display: grid; gap: var(--space-2); margin-inline: calc(var(--space-4) * -1); padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); background: var(--surface); }
+
+/* The toast with Undo: above the tab bar on a phone; inside an open dialog it sits above the dialog's action row. */
+.toast { position: fixed; z-index: 7; left: 50%; bottom: var(--space-4); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-3); width: max-content; max-width: calc(100% - 32px); min-height: 44px; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border-radius: var(--radius-md); background: var(--text); color: var(--bg); font-weight: var(--weight-text); box-shadow: 0 8px 24px #0008; pointer-events: none; }
+.toast span { overflow-wrap: anywhere; }
+.toast button { flex: none; min-height: 44px; padding-inline: var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: color-mix(in srgb, var(--primary) 45%, var(--bg)); font: inherit; font-weight: var(--weight-control); cursor: pointer; pointer-events: auto; }
+.toast:has(button[hidden]) { padding-inline-end: var(--space-4); }
+.toast[data-empty] { opacity: 0; pointer-events: none; }
+dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
+@media (max-width: 700px) { body > .toast { bottom: calc(var(--app-tabs-offset) + var(--space-2)); } }
+
+/* The Body cards: weight, goal, body fat, measurements, photos. Charts are chart.js's renderLine (chart.css). */
+.range-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+.range-switch .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.range-switch .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.progress { display: grid; gap: var(--space-3); }
+.progress-card { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.progress-head h2 { font-size: 1rem; font-weight: var(--weight-title); }
+.progress-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
+.progress-big span { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.progress-big small { color: var(--muted); font-size: var(--font-label); }
+.progress-line { font-weight: var(--weight-text); text-wrap: pretty; }
+.progress-mass { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-weight: var(--weight-text); font-variant-numeric: tabular-nums; }
+.progress-form { display: grid; gap: var(--space-2); }
+.progress-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.progress-status:empty { display: none; }
+.progress-chart { min-width: 0; }
+.progress-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.progress-site { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.progress-site-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.progress-site-head h3 { font-size: .9375rem; font-weight: var(--weight-title); }
+.progress-site-value { font-weight: var(--weight-text); font-variant-numeric: tabular-nums; }
+.progress-more { display: grid; gap: var(--space-3); }
+.progress-more summary { display: flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-control); cursor: pointer; }
+.progress-more[open] summary { margin-bottom: var(--space-1); }
+/* The line chart's look, as classes: chart.js sets it as style attributes, which the Content Security Policy refuses
+   until chart.js sets them through the style object (progress-body-ui.js wraps the call meanwhile). */
+.wo-line-trend { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wo-line-gap { stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .45; }
+.wo-line-dot { fill: var(--muted); stroke: var(--surface); stroke-width: 1; }
+
+/* Progress photos. */
+.photo-add { display: grid; gap: var(--space-2); }
+.photo-add .choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.photo-add .choice-row .button { min-height: 44px; }
+.photo-section { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.photo-section h3 { font-size: .9375rem; font-weight: var(--weight-title); }
+.photo-panel { display: grid; gap: var(--space-3); min-width: 0; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.photo-grid:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--radius-md); }
+.photo-ask { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
+.photo-thumb { display: grid; gap: var(--space-1); width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted); font: inherit; font-size: .75rem; text-align: left; cursor: pointer; }
+.photo-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-md); background: var(--surface-raised); }
+.photo-thumb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.photo-caption { overflow-wrap: anywhere; }
+.photo-compare-pickers, .photo-compare-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.photo-compare .field select { padding: 0 var(--space-2); }
+.photo-half { display: grid; gap: var(--space-1); min-width: 0; margin: 0; }
+.photo-half img { aspect-ratio: auto; object-fit: contain; }
+.photo-half figcaption { display: grid; font-size: .8125rem; }
+.photo-half-date { color: var(--text); font-weight: var(--weight-title); }
+.photo-half-weight { color: var(--muted); font-variant-numeric: tabular-nums; }
+.photo-export .button-primary { justify-self: start; }
+dialog.photo-viewer { width: min(720px, 100%); max-width: 100%; max-height: 100%; margin: auto; padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
+dialog.photo-viewer::backdrop { background: #000d; }
+.photo-viewer-inner { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+.photo-viewer-frame img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; border-radius: var(--radius-md); background: #000; }
+
+@media (max-width: 360px) {
+  .progress-form-fields { grid-template-columns: minmax(0, 1fr); }
+  .range-switch .button { padding-inline: 0; font-size: .75rem; }
+  .progress-card { padding: var(--space-3); }
+}
+
+/* Sheets and the photo view rise in, the toast lifts in (P4, P8: 160 to 200 ms, the app's easing). */
+@media (prefers-reduced-motion: no-preference) {
+  dialog.sheet[open] { animation: body-sheet-rise 200ms var(--ease); }
+  dialog.sheet[open]::backdrop { animation: body-fade 200ms var(--ease); }
+  dialog.photo-viewer[open] { animation: body-fade 180ms var(--ease); }
+  .toast:not([data-empty]) { animation: body-toast-rise 180ms var(--ease); }
+}
+@keyframes body-sheet-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes body-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes body-toast-rise { from { transform: translate(-50%, 10px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }

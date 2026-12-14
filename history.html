@@ -2,25 +2,45 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <link rel="icon" href="data:,">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121314">
   <title>Progress · Workout Optimizer</title>
   <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="anatomy-rotation.css">
   <link rel="stylesheet" href="history-page.css">
+  <link rel="stylesheet" href="muscle-stimulus.css">
+  <link rel="stylesheet" href="progress-body.css">
   <script src="exercise-catalog-data.js" defer></script>
   <script src="exercise-catalog.js" defer></script>
   <script src="workout-storage.js" defer></script>
   <script src="records.js" defer></script>
   <script src="weekly-sets.js" defer></script>
   <script src="anatomy-turntable.js" defer></script>
+  <!-- The muscle figure coloured by training stimulus (track S), before progress-muscles.js, which calls it. -->
+  <script src="muscle-stimulus.js" defer></script>
   <script src="chart.js" defer></script>
   <script src="nutrition-data.js" defer></script>
   <script src="nutrition-storage.js" defer></script>
   <script src="nutrition-history.js" defer></script>
+  <script src="progress-data.js" defer></script>
+  <!-- Workout: the stats moved from Home and the muscles, before history-page.js, which draws them with the list. -->
+  <script src="progress-workout-stats.js" defer></script>
+  <script src="progress-muscles.js" defer></script>
   <script src="history-page.js" defer></script>
+  <!-- Nutrition: the 7-day graphs and the statistics (nutrition-history.js does the maths). -->
+  <script src="progress-nutrition.js" defer></script>
+  <!-- Body (moved from the Nutrition tab, 2026-12-09): the sheet and toast functions first, then the photos and their ZIP
+       file, then the cards, which place the photos' card. -->
+  <script src="progress-body-ui.js" defer></script>
+  <script src="nutrition-zip.js" defer></script>
+  <script src="nutrition-photos.js" defer></script>
+  <script src="nutrition-progress.js" defer></script>
+  <!-- The Body | Workout | Nutrition switch, last: it opens the section and starts Body's read when Body is shown. -->
+  <script src="progress-page.js" defer></script>
   <script src="anatomy-rotation.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
@@ -41,83 +61,127 @@
   <main id="main-content" class="shell workout-history" tabindex="-1">
     <!-- The page is Progress since 2026-12-08, the name of its tab (lead's ruling); file and address unchanged. -->
     <h1>Progress</h1>
-    <!-- Workouts | Nutrition (2026-12-04). ?view=nutrition keeps the choice on reload and Back. -->
+    <!-- Body | Workout | Nutrition (2026-12-09). ?view=body|workout|nutrition keeps the choice on reload and Back; with
+         no view it opens on the section used last on this device, else Workout. -->
     <div class="history-views" role="group" aria-label="Progress in" data-history-views>
-      <button class="button" type="button" data-history-view="workouts" aria-pressed="true">Workouts</button>
+      <button class="button" type="button" data-history-view="body" aria-pressed="false">Body</button>
+      <button class="button" type="button" data-history-view="workout" aria-pressed="true">Workout</button>
       <button class="button" type="button" data-history-view="nutrition" aria-pressed="false">Nutrition</button>
     </div>
     <noscript><p class="history-page-lead">This page needs JavaScript.</p></noscript>
 
-    <div data-view-panel="workouts">
+    <!-- Body: weight and its trend, the goal weight, body fat with lean and fat mass and its goal, measurements and
+         progress photos (nutrition-progress.js, nutrition-photos.js), on the same stored data as before. -->
+    <div class="progress-panel" data-view-panel="body" hidden>
+      <div class="progress" data-progress hidden></div>
+    </div>
+
+    <div class="progress-panel" data-view-panel="workout">
     <p class="history-page-lead" data-history-lead>Loading your workouts.</p>
 
-    <!-- Stats for one split (Phase 4): pick a program and the whole page counts only its workouts. -->
+    <!-- Stats for one split (Phase 4): pick a program and the whole section counts only its workouts. Its all-time
+         totals sit in a closed disclosure (review 1, S8), so the figure stays near the top. -->
     <section class="history-scope" id="history-scope" aria-label="Stats for one program" data-scope hidden>
       <label class="history-scope-pick"><span>Show</span><select data-history-scope></select></label>
       <div class="scope-stats" data-scope-stats hidden></div>
     </section>
 
-    <!-- Weekly sets per muscle (weekly-sets.js). The week buttons step one week at a time, Monday to Sunday. -->
+    <!-- Workout's order (2026-12-13, the lead's ruling): Show, Muscles trained, Stats, All workouts. -->
+    <!-- The muscles trained: the figure coloured by how much each was trained (muscle-stimulus.js), a time frame that
+         opens on this week, and the sets per muscle in a small box that opens to the full list. -->
     <section class="history-page-section" aria-labelledby="week-title" data-week hidden>
-      <h2 id="week-title">Sets per muscle</h2>
+      <h2 id="week-title">Muscles trained</h2>
+      <div class="history-periods" role="group" aria-label="Muscles trained in" data-week-periods></div>
       <div class="week-nav">
-        <button class="button week-step" type="button" data-week-step="-1" aria-label="Previous week"><span aria-hidden="true">‹</span></button>
+        <button class="button week-step" type="button" data-week-step="-1" aria-label="Earlier"><span aria-hidden="true">‹</span></button>
         <p class="week-range" data-week-range aria-live="polite"></p>
-        <button class="button week-step" type="button" data-week-step="1" aria-label="Next week"><span aria-hidden="true">›</span></button>
+        <button class="button week-step" type="button" data-week-step="1" aria-label="Later"><span aria-hidden="true">›</span></button>
       </div>
       <p class="week-summary" data-week-summary></p>
       <div class="week-body">
-        <!-- The muscles trained this week on the rotating figure (anatomy-turntable.js, paint only). The list beside it
-             names the same muscles, for screen readers and for reading. -->
+        <!-- Paint only (muscle-stimulus.js paints it): the box beside it names the muscles, for screen readers and for reading. -->
         <div class="week-figure">
-          <div class="rotation-stage" data-rotation-stage data-week-stage tabindex="0" role="group" aria-label="Figure of the muscles you trained this week; the list names them" aria-keyshortcuts="ArrowLeft ArrowRight"></div>
-          <p class="week-legend"><span class="week-legend-main">Amber</span>: a main muscle <span data-week-legend-when>this week</span>. <span class="week-legend-helper">Cyan</span>: only a helper. Drag to turn.</p>
+          <div class="rotation-stage" data-rotation-stage data-week-stage tabindex="0" role="group" aria-label="Figure of the muscles you trained this week, darker for more; the list names them" aria-keyshortcuts="ArrowLeft ArrowRight"></div>
+          <div class="week-legend" data-week-legend data-stimulus-legend></div>
         </div>
-        <ul class="week-muscles" data-week-muscles aria-label="Working sets per muscle this week"></ul>
+        <div class="week-box" data-week-box>
+          <p class="week-line" data-week-line></p>
+          <div class="week-empty" data-week-empty hidden>
+            <p data-week-empty-text></p>
+            <a class="button week-empty-start" href="workout.html?quick=1" data-week-start>Start a workout</a>
+          </div>
+          <ul class="week-muscles" data-week-muscles aria-label="Working sets per muscle this week"></ul>
+          <!-- Between the top 3 and the rest, so it never moves when the list opens or closes (review 1, S2). -->
+          <button class="button week-more" type="button" data-week-more aria-expanded="false" aria-controls="week-rest" hidden>
+            <span data-week-more-text>Show all muscles</span><span class="week-more-chevron" aria-hidden="true">›</span>
+          </button>
+          <div class="week-rest" id="week-rest" data-week-rest inert>
+            <div class="week-rest-inner"><ul class="week-muscles" data-week-rest-list aria-label="More muscles"></ul></div>
+          </div>
+          <p class="week-note" data-week-note>Each number is the working sets where the muscle was a main muscle of the exercise. Warm-ups are left out.</p>
+        </div>
       </div>
-      <p class="week-note">A muscle's number is the working sets where it was a main muscle. Sets where it only helped are shown beside it, not added in. Warm-ups are left out.</p>
+    </section>
+
+    <!-- Stats (moved from Home's Recent stats, 2026-12-09): a time frame, the numbers and the graph. -->
+    <section class="history-page-section" aria-labelledby="stats-title" data-stats-section hidden>
+      <h2 id="stats-title">Stats</h2>
+      <div class="progress-stats" data-stats></div>
     </section>
 
     <section class="history-page-section" aria-labelledby="all-workouts-title" data-all-workouts hidden>
       <h2 id="all-workouts-title">All workouts</h2>
+      <p class="history-list-hint" data-list-hint>Tap one to see its sets, change it or delete it.</p>
       <div data-workout-list></div>
     </section>
     </div>
 
-    <!-- Nutrition (nutrition-history.js for the maths, history-page.js draws it). It only reads the food log. -->
-    <div data-view-panel="nutrition" hidden>
+    <!-- Nutrition: a week at a time, calories against the target and protein, carbs and fat, with the statistics in a
+         dropdown (progress-nutrition.js; nutrition-history.js for the maths). It only reads the food log. -->
+    <div class="progress-panel" data-view-panel="nutrition" hidden>
       <p class="history-page-lead" data-nh-lead role="status">Reading your food log.</p>
+      <div class="nw" data-nw hidden>
+        <div class="week-nav">
+          <button class="button week-step" type="button" data-nw-step="-1" aria-label="Previous week"><span aria-hidden="true">‹</span></button>
+          <p class="week-range" data-nw-range aria-live="polite"></p>
+          <button class="button week-step" type="button" data-nw-step="1" aria-label="Next week"><span aria-hidden="true">›</span></button>
+        </div>
 
-      <section class="nh-card" aria-labelledby="nh-calories-title" data-nh-calories hidden>
-        <h2 id="nh-calories-title">Calories</h2>
-        <div class="nh-frames" role="group" aria-label="Calories time frame" data-nh-frames="calories"></div>
-        <p class="nh-headline" data-nh-headline="calories" aria-live="polite"></p>
-        <div class="nh-chart nh-chart-calories" data-nh-chart="calories"></div>
-        <details class="nh-values"><summary>Calorie numbers</summary><table data-nh-table="calories"></table></details>
-        <p class="nh-note" data-nh-faded="calories" hidden>Faded bars: fewer than half their days logged.</p>
-        <h3 class="nh-sub">Weight trend</h3>
-        <p class="nh-note" data-nh-weight-note></p>
-        <div class="nh-chart" data-nh-chart="weight"></div>
-        <details class="nh-values" data-nh-weight-values><summary>Weight numbers</summary><table data-nh-table="weight"></table></details>
-      </section>
+        <section class="nh-card" aria-labelledby="nw-calories-title" data-nw-calories>
+          <h2 id="nw-calories-title">Calories</h2>
+          <p class="nh-headline" data-nw-headline="calories"></p>
+          <div class="nh-chart nh-chart-calories" data-nw-chart="calories"></div>
+          <p class="nh-note" data-nw-key="calories"></p>
+        </section>
 
-      <section class="nh-card" aria-labelledby="nh-macros-title" data-nh-macros hidden>
-        <h2 id="nh-macros-title">Protein, carbs and fat</h2>
-        <div class="nh-frames" role="group" aria-label="Macros time frame" data-nh-frames="macros"></div>
-        <div class="nh-pick" role="group" aria-label="Graph of" data-nh-macro-pick></div>
-        <p class="nh-headline" data-nh-headline="macros" aria-live="polite"></p>
-        <div class="nh-chart" data-nh-chart="macros"></div>
-        <details class="nh-values"><summary>Protein, carbs and fat numbers</summary><table data-nh-table="macros"></table></details>
-        <p class="nh-note" data-nh-faded="macros" hidden>Faded bars: fewer than half their days logged.</p>
-      </section>
+        <section class="nh-card" aria-labelledby="nw-macros-title" data-nw-macros>
+          <h2 id="nw-macros-title">Protein, carbs and fat</h2>
+          <div class="nh-pick" role="group" aria-label="Graph of" data-nw-macro-pick></div>
+          <p class="nh-headline" data-nw-headline="macros"></p>
+          <div class="nh-chart" data-nw-chart="macros"></div>
+          <p class="nh-note" data-nw-key="macros"></p>
+          <details class="nh-values"><summary>Day by day</summary><table data-nw-table></table></details>
+        </section>
 
-      <section class="nh-card" aria-labelledby="nh-stats-title" data-nh-stats hidden>
-        <h2 id="nh-stats-title">Statistics</h2>
-        <p class="nh-note" data-nh-stats-when></p>
-        <dl class="nh-stats" data-nh-stats-list></dl>
-        <p class="nh-note" data-nh-how>Averages count only the days you logged food. A day with nothing logged is left out, never counted as 0 kcal. "Against your target" uses only the days that had a target that day, and "within target" means within 10 % of that day's calorie target.</p>
-      </section>
+        <section class="nh-card nw-stats" aria-labelledby="nw-stats-title" data-nw-stats>
+          <h2 class="nw-stats-heading" id="nw-stats-title">
+            <button class="nw-stats-toggle" type="button" aria-expanded="false" aria-controls="nw-stats-body" data-nw-stats-toggle>
+              <span>Statistics</span><span class="nw-chevron" aria-hidden="true">›</span>
+            </button>
+          </h2>
+          <div class="nw-stats-body" id="nw-stats-body" data-nw-stats-body inert>
+            <div class="nw-stats-inner">
+              <dl class="nh-stats" data-nw-stats-list></dl>
+              <p class="nh-note">Averages count only the days you logged food. A day with nothing logged is left out, never counted as 0 kcal.</p>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </main>
+
+  <!-- Body's sheets (weigh-ins, goals, body fat, measurements) and its message with Undo (progress-body-ui.js). -->
+  <dialog class="sheet" data-sheet aria-labelledby="sheet-title"><div class="sheet-inner" data-sheet-body></div></dialog>
+  <div class="toast" data-toast role="status" aria-live="polite" data-empty><span data-toast-text></span><button type="button" data-undo hidden>Undo</button></div>
 </body>
 </html>

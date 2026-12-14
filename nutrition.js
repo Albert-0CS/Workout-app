@@ -45,10 +45,14 @@
   // waterGoal, stepGoal: the settings (null: the defaults). (2026-12-04)
   const state = { today: D.dayKey(), shown: D.dayKey(), latest: null, entries: [], yesterday: [], foods: [], meals: [], target: null, todayTarget: null, profile: null,
     bodyFats: [], dots: [], extras: { water: null, steps: null }, waterGoal: null, stepGoal: null,
-    view: new URLSearchParams(location.search).get('view') === 'progress' ? 'progress' : 'day' };
+    view: 'day' };
+  // The Body view (weight, goal, body fat, measurements, photos) moved to the Progress tab on 2026-12-09: an old address
+  // or bookmark (nutrition.html?view=progress) goes to history.html?view=body, and nothing else here runs.
+  if (new URLSearchParams(location.search).get('view') === 'progress') { location.replace('history.html?view=body'); return; }
   const day = $('[data-day]');
-  const views = $('[data-views]');
-  const progressBox = $('[data-progress]');
+  // The Day | Body switch and the Body panel left this page with it; these stand-ins keep the day screen's code as it was.
+  const views = $('[data-views]') ?? document.createElement('div');
+  const progressBox = $('[data-progress]') ?? Object.assign(document.createElement('div'), { hidden: true });
   const dock = $('[data-dock]');
   const message = $('[data-message]');
   const menuButton = $('[data-open-menu]');
@@ -2777,23 +2781,14 @@
     placeToast();
   });
 
-  // ---------- Day | Progress (D27, 2d) ----------
-  // The Progress view is drawn by nutrition-progress.js, which uses the helpers below (the same sheet, toast, busy
-  // guard and fields as the day screen). The address keeps ?view=progress, so a reload opens the same view.
+  // ---------- Body is on the Progress tab (2026-12-09) ----------
+  // The Body view (2d: weight, goal, body fat, measurements, photos) moved to history.html?view=body, where
+  // progress-body-ui.js gives nutrition-progress.js the sheet, toast and fields this page gave it. The last weigh-in row
+  // still opens it, there.
   function showView(view) {
-    state.view = view === 'progress' ? 'progress' : 'day';
-    views.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === state.view)));
-    day.hidden = state.view !== 'day';
-    dock.hidden = state.view !== 'day';
-    progressBox.hidden = state.view !== 'progress';
-    history.replaceState(null, '', state.view === 'progress' ? 'nutrition.html?view=progress' : 'nutrition.html');
-    clearTimeout(toastTimer);
-    clearToast();
-    // Back on Day, it reads again: a body fat logged on Progress can change the re-check card.
-    if (state.view === 'progress') window.foodProgress?.open(); else load();
+    if (view === 'progress') location.href = 'history.html?view=body';
   }
-  views.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => { if (button.dataset.view !== state.view) showView(button.dataset.view); }));
-  // Only what nutrition-progress.js uses; never the day screen's state (review 2026-12-03, optional 11).
+  // The scanner (nutrition-scan.js) still uses these helpers here; on Progress, progress-body-ui.js gives the same set.
   window.foodTab = Object.freeze({
     h, put, nowIso, toast, saveFailed, placeToast, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
     closeSheet: () => sheet.close(), refreshDay: () => load(),
@@ -2811,7 +2806,6 @@
     opened = true;
     clearTimeout(slow);
     load();
-    if (state.view === 'progress') showView('progress');
   }, error => {
     opened = true;
     clearTimeout(slow);

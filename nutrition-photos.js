@@ -397,10 +397,12 @@
   const focusKey = key => (key ? section.querySelector(`[data-focus="${key}"]`) : null)?.focus({ preventScroll: false });
 
   function poseGroup(get, set, label, id, list = D.poses, data = 'data-pose') {
-    return [h('p', { class: 'choice-label', id, text: label }),
-      h('div', { class: 'choice-row', role: 'group', 'aria-labelledby': id, style: `--count: ${list.length}` },
-        list.map(pose => h('button', { class: 'button', type: 'button', [data]: pose, 'data-focus': `${data}-${pose}`, 'aria-pressed': String(pose === get()), text: D.poseNames[pose],
-          onclick: () => { set(pose); draw(); focusKey(`${data}-${pose}`); } })))];
+    const row = h('div', { class: 'choice-row', role: 'group', 'aria-labelledby': id },
+      list.map(pose => h('button', { class: 'button', type: 'button', [data]: pose, 'data-focus': `${data}-${pose}`, 'aria-pressed': String(pose === get()), text: D.poseNames[pose],
+        onclick: () => { set(pose); draw(); focusKey(`${data}-${pose}`); } })));
+    // Through the style object: a style attribute is refused by the page's Content Security Policy.
+    row.style.setProperty('--count', String(list.length));
+    return [h('p', { class: 'choice-label', id, text: label }), row];
   }
 
   // The date field shows today unless you picked another day; the pick is kept only when it is not today (review M1).
