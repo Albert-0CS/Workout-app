@@ -80,6 +80,81 @@
   root.restTimer = { keys, DEFAULTS, STEP, MIN, MAX, KEEP_DONE_MS, kindOf, cleanLength, readLengths, start, state, adjust, clock, spoken,
     load, saveTimer, saveLengths };
 
+  // ---------- the tone when a rest ends (2026-12-09, run D2) ----------
+  // An iPhone can't buzz (navigator.vibrate does nothing in Safari), so "Rest over" also plays a short two-note tone
+  // through Web Audio. Safari only lets a page make sound after a tap, so the logger calls unlock() from the tap on a
+  // set's tick (and the sound switch); play() then works when the rest ends while the page is open. The switch is
+  // remembered on this device under its own key (never in a backup): 'off' mutes it; anything else, or nothing, is on.
+  // Nothing here throws: a phone with no audio, or a blocked one, simply stays silent.
+  const soundKey = 'workout-optimizer:rest-sound';
+  const readSoundOn = store => {
+    try { return store.getItem(soundKey) !== 'off'; } catch { return true; }
+  };
+  const saveSoundOn = (store, on) => quietly(() => store.setItem(soundKey, on ? 'on' : 'off'));
+  // The two notes: a fifth up, soft, about half a second in all. [frequency in Hz, start in s, length in s].
+  const NOTES = [[880, 0, 0.22], [1318.5, 0.16, 0.34]];
+  const PEAK = 0.22;
+  function chime(win) {
+    const Context = win ? win.AudioContext || win.webkitAudioContext : null;
+    let context = null;
+    const usable = () => context && context.state !== 'closed';
+    // Safari leaves a context 'suspended' before a tap and 'interrupted' after a lock, a call or another app's sound:
+    // anything but 'running' is woken (review 2, S9).
+    const wake = () => {
+      if (context.state !== 'running') context.resume().catch(() => {});
+    };
+    return {
+      available: typeof Context === 'function',
+      // Called from a tap. Makes (or wakes) the audio and plays one silent sample, which is what unlocks it on an iPhone.
+      // Where Safari has navigator.audioSession (16.4 on), the page asks for 'ambient' first: the tone mixes with music
+      // from another app instead of pausing it, and the ringer switch silences it (the lead's ruling, 2026-12-13).
+      unlock() {
+        if (typeof Context !== 'function') return false;
+        try {
+          const session = win.navigator?.audioSession;
+          if (session && session.type !== 'ambient') session.type = 'ambient';
+        } catch { /* the default session */ }
+        try {
+          if (!usable()) context = new Context();
+          wake();
+          const buffer = context.createBuffer(1, 1, 22050);
+          const source = context.createBufferSource();
+          source.buffer = buffer;
+          source.connect(context.destination);
+          source.start(0);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      // The tone. Gives false when there is nothing to play it on (never unlocked, or no audio).
+      play() {
+        if (!usable()) return false;
+        try {
+          wake();
+          const at = context.currentTime + 0.02;
+          for (const [frequency, start, length] of NOTES) {
+            const tone = context.createOscillator();
+            const gain = context.createGain();
+            tone.type = 'sine';
+            tone.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.0001, at + start);
+            gain.gain.exponentialRampToValueAtTime(PEAK, at + start + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, at + start + length);
+            tone.connect(gain);
+            gain.connect(context.destination);
+            tone.start(at + start);
+            tone.stop(at + start + length + 0.02);
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    };
+  }
+  root.restSound = { key: soundKey, NOTES, readSoundOn, saveSoundOn, chime };
+
   // ---------- the note on each exercise ----------
   // The note to show the next time you log an exercise: the newest one on it, from the last 5 times you did it, as
   // { note, date, latest }. latest: it is from the last time. null when none of those 5 has a note.
@@ -222,17 +297,61 @@
 
   // A Done box's chips (2026-12-08, the reviewer's ruling): one chip for each run of sets in a row at the same weight,
   // unit and kind (warm-up or working), "185 lb × 8, 8, 7". Gives [{ weight, unit, warmup, reps: [..], indexes: [..] }].
+  // No weight is no weight in either unit (as progression.js sameWeight has it), so 0 kg then 0 lb is one run.
   function setRuns(sets) {
     const runs = [];
     (Array.isArray(sets) ? sets : []).forEach((set, index) => {
       const warmup = set.warmup === true;
       const last = runs.at(-1);
-      if (last && last.weight === set.weight && last.unit === set.unit && last.warmup === warmup) {
+      if (last && last.weight === set.weight && (last.unit === set.unit || set.weight === 0) && last.warmup === warmup) {
         last.reps.push(set.reps);
         last.indexes.push(index);
       } else runs.push({ weight: set.weight, unit: set.unit, warmup, reps: [set.reps], indexes: [index] });
     });
     return runs;
+  }
+
+  // A weight's words: "185 lb", or "Bodyweight" for no weight on a bodyweight exercise (the lead's ruling, 2026-12-13:
+  // only there; an empty plate-loaded sled stays "0 lb"). bodyweight: whether the exercise is one.
+  const weightWords = (weight, unit, bodyweight = false) => weight === 0 && bodyweight ? 'Bodyweight' : weight + ' ' + unit;
+  // One run's words, as its chip shows them: "185 lb × 8, 8, 7", "Bodyweight × 12, 10".
+  const runText = (run, bodyweight = false) => weightWords(run.weight, run.unit, bodyweight) + ' × ' + run.reps.join(', ');
+  // A finished exercise's line (2026-12-09, the showcase review's item 3): its working sets in runs at one weight, the
+  // same words as the Done box's chips, "150 lb × 10 · 135 lb × 9, 8". Warm-ups are left out; with only warm-ups it
+  // counts them; with nothing logged it says so.
+  function workingSummary(sets, bodyweight = false) {
+    const list = Array.isArray(sets) ? sets : [];
+    const working = list.filter(isWorkingSet);
+    if (!working.length) return list.length ? list.length + ' warm-up set' + (list.length === 1 ? '' : 's') : 'No sets logged';
+    return setRuns(working).map(run => runText(run, bodyweight)).join(' · ');
+  }
+
+  // Today's top set against last time's (2026-12-09, P16: a number beside the one before it). The top set is the
+  // heaviest working set (in pounds, to 0.01), more reps winning a tie. Gives { text, change: 'up' | 'down' | 'same' },
+  // or null when either day has no working set. Weights are said in today's unit. Between units, less than 1 lb (or
+  // 0.5 kg) is the same weight, so 225 lb after 102 kg is not "+0.1 lb" (review 2, C6). The page leaves it out for an
+  // assisted exercise, whose weight is the help (review 2, S7).
+  const LB_PER_KG = 2.20462;
+  const inLb = set => set.unit === 'kg' ? set.weight * LB_PER_KG : set.weight;
+  const topSet = sets => sets.filter(isWorkingSet).reduce((best, set) => {
+    if (!best) return set;
+    const diff = Math.round((inLb(set) - inLb(best)) * 100);
+    return diff > 0 || (diff === 0 && set.reps > best.reps) ? set : best;
+  }, null);
+  const tenth = value => Math.round(value * 10) / 10;
+  function changeFromLast(today, last) {
+    const now = topSet(Array.isArray(today) ? today : []);
+    const before = topSet(Array.isArray(last) ? last : []);
+    if (!now || !before) return null;
+    const beforeWeight = now.unit === before.unit ? before.weight : now.unit === 'kg' ? before.weight / LB_PER_KG : before.weight * LB_PER_KG;
+    const weight = tenth(now.weight - beforeWeight);
+    const least = now.unit === before.unit ? 0.1 : now.unit === 'kg' ? 0.5 : 1;
+    if (Math.abs(weight) >= least && !(now.weight === 0 && before.weight === 0)) {
+      return { change: weight > 0 ? 'up' : 'down', text: (weight > 0 ? '+' : '−') + Math.abs(weight) + ' ' + now.unit + ' on your top set since last time' };
+    }
+    const reps = now.reps - before.reps;
+    if (!reps) return { change: 'same', text: 'Same top set as last time' };
+    return { change: reps > 0 ? 'up' : 'down', text: (reps > 0 ? '+' : '−') + Math.abs(reps) + (Math.abs(reps) === 1 ? ' rep' : ' reps') + ' on your top set since last time' };
   }
 
   // "Tap the set number to mark a warm-up.": shown on the open exercise before its first set, until a warm-up has been
@@ -243,5 +362,6 @@
     return Boolean(now) && !now.sets.length && !list.some(item => item.sets.some(set => set.warmup === true));
   }
 
-  root.loggerOrder = { isDone, complete, groups, ordered, leaving, inProgress, finish, switchTo, moves, move, changeSet, readTypedSet, setRuns, warmupHint };
+  root.loggerOrder = { isDone, complete, groups, ordered, leaving, inProgress, finish, switchTo, moves, move, changeSet, readTypedSet, setRuns, warmupHint,
+    weightWords, runText, workingSummary, topSet, changeFromLast };
 })(window);
