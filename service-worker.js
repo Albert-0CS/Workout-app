@@ -5,7 +5,9 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '4fc1dec73c';
+const shellVersion = '2ef7992406';
+// The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
+const shellStamped = '2026-12-13';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -27,6 +29,14 @@ const barcodeFiles = ['vendor/zxing-0.23.0.min.js'];
 // answered from there first, and kept across app versions. A new list is a new file name and a new cache name.
 const foodDataCache = `${cachePrefix}food-usda-2026-10-29-2`;
 const foodDataFiles = ['data/usda-foods-2026-10-29-2.json'];
+// Every exercise guide and its pictures (about 23 MB), saved only when you tap Download on the library's Guides offline card
+// (library-offline.js writes it; this worker only reads it). Named by its format, never by the app's version, so an app
+// update keeps it (activate below), and the shell's own cache and update are untouched by it. The page refreshes
+// changed guides itself by the hashes in offline-guides.json. A change to what this cache holds that an older page
+// could not read is a new name here and in library-offline.js together (tools/test-offline.cjs checks they agree),
+// and a profile change an older saved page cannot survive needs a new profiles name and a new guides name together.
+// A worker from before this cache (c262570 and older) deletes it in its activate: a rollback costs a new download.
+const guidesCache = `${cachePrefix}guides-v1`;
 // Exercise pages and their full-size pictures (about 100 KB each) kept from recent visits.
 const profileLimit = 60;
 const imageLimit = 60;
@@ -61,6 +71,8 @@ const shellFiles = [
   'nutrition-photos.js', 'nutrition-zip.js',
   'nutrition-barcode.js', 'nutrition-scan.js', 'nutrition-scan.css',
   'calendar-strip.js',
+  // About this app (2026-12-09), and the library's Guides offline card (library-offline.js).
+  'about.html', 'about.css', 'about.js', 'library-offline.js',
   // The one way to start a workout (2026-12-08): Home loads it, and the tab bar's "+" fetches it on other pages.
   'start-flow.js',
   // 2e: the Open Food Facts client. Its answers are never saved here: the fetch handler leaves other origins alone.
@@ -139,7 +151,8 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   // The barcode reader's cache stays across app versions; an older reader's cache (another name) is deleted.
-  const current = new Set([shellCache, profileCache, imageCache, thumbCache, barcodeCache, foodDataCache]);
+  // So do the saved exercise guides: you chose to download them, and only you remove them (library-offline.js).
+  const current = new Set([shellCache, profileCache, imageCache, thumbCache, barcodeCache, foodDataCache, guidesCache]);
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names.filter(name => name.startsWith(cachePrefix) && !current.has(name)).map(name => caches.delete(name)));
@@ -154,6 +167,19 @@ async function readCached(name, key) {
     return undefined;
   }
 }
+// An exercise page or picture: the copy saved from a visit, else the one saved by Download all guides.
+// The visit's copy comes first because it is refreshed on every visit with a signal.
+async function readSaved(name, key) {
+  const saved = await readCached(name, key);
+  if (saved || (name !== profileCache && name !== imageCache)) return saved;
+  return readCached(guidesCache, key);
+}
+
+// The About page asks which version is running. A worker from before 2026-12-09 never answers, and About says so.
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'version') return;
+  event.ports?.[0]?.postMessage({ version: shellVersion, stamped: shellStamped });
+});
 
 function remember(name, key, response, limit) {
   if (!limit) return caches.open(name).then(cache => cache.put(key, response));
@@ -235,7 +261,7 @@ self.addEventListener('fetch', event => {
     // Pictures come from the saved copy first (refreshed in the background): an older picture
     // can't break a page the way an older script could, and the library stays quick on weak signal.
     if (!navigate && (name === thumbCache || name === imageCache || savedClients.has(event.clientId))) {
-      const saved = await readCached(name, key);
+      const saved = await readSaved(name, key);
       if (saved) return saved;
     }
     let first;
@@ -246,7 +272,7 @@ self.addEventListener('fetch', event => {
       clearTimeout(timer);
     } else first = await network;
     if (first !== 'slow' && first && first.status < 500) return first;
-    const cached = await readCached(name, key);
+    const cached = await readSaved(name, key);
     if (cached) {
       if (navigate) rememberSavedClient(event.resultingClientId);
       return cached;

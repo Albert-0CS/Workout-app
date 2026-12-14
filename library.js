@@ -12,8 +12,11 @@ const results = document.querySelector('.library-results');
 const mobileLayout = window.matchMedia('(max-width: 650px)');
 let filtersExpanded = false;
 let renderedPath = null;
+// The empty state (P7, 2026-12-09): a line that says why and one button that shows every exercise again.
 const emptyState = document.querySelector('.library-empty');
-const defaultEmptyMessage = emptyState.textContent;
+const emptyText = emptyState.querySelector('.library-empty-text');
+const emptyReset = emptyState.querySelector('.library-empty-reset');
+const defaultEmptyMessage = emptyText.textContent;
 const tagLabels = new Map();
 const sidebarTags = new Set();
 const filterButtons = [];
@@ -180,7 +183,7 @@ function renderLibrary() {
   let emptyMessage = defaultEmptyMessage;
   if (singleMuscle) emptyMessage = `No exercises in the library primarily target ${tagLabels.get(tags[0]).toLowerCase()} yet.`;
   else if (words.length || kind) emptyMessage = 'No exercises match. Try another search or remove a filter.';
-  emptyState.textContent = emptyMessage;
+  if (emptyText.textContent !== emptyMessage) emptyText.textContent = emptyMessage;
   emptyState.hidden = matches > 0;
 }
 
@@ -246,6 +249,12 @@ showResults.addEventListener('click', () => {
 clearFilters.addEventListener('click', () => {
   const focus = mobileLayout.matches && !search.value ? filtersToggle : search;
   focus.focus({ preventScroll: true });
+  writeLocation({ q: '', equipment: '', tag: '' }, { clearTags: true });
+  readLocation();
+});
+// Show all exercises: the same as Clear all, with focus on the search box, so typing again is one step.
+emptyReset.addEventListener('click', () => {
+  search.focus({ preventScroll: true });
   writeLocation({ q: '', equipment: '', tag: '' }, { clearTags: true });
   readLocation();
 });

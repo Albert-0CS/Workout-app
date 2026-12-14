@@ -99,6 +99,185 @@ async function get(route, mode = 'navigate', destination = 'document', clients =
   return dispatch('fetch', { url: new URL(route, scope).href, method: 'GET', mode, destination, headers: new Headers() }, clients);
 }
 
+// Download all guides (2026-12-09, track D3): offline-guides.json, library-offline.js's pure part, and the worker
+// serving and keeping the guides cache.
+async function testGuides() {
+  const stamp = require('./stamp-offline.cjs');
+  const guides = require('../library-offline.js');
+  const shellPaths = new Set(vm.runInNewContext(worker.match(/const shellFiles = (\[[\s\S]*?\]);/)[1]));
+  // The list is current: stamp-offline.cjs writes it, and a changed profile or picture needs a new one.
+  const list = stamp.guideList();
+  assert.equal(fs.readFileSync(stamp.guidesFile, 'utf8'), stamp.guideText(list), 'offline-guides.json is out of date: run node tools/stamp-offline.cjs');
+  const written = JSON.parse(fs.readFileSync(stamp.guidesFile, 'utf8'));
+  assert.ok(guides.checkManifest(written), 'the written list passes the page\'s own check');
+  const libraryPages = [...new Set([...fs.readFileSync(path.join(root, 'library.html'), 'utf8').matchAll(/class="exercise-result-link" href="([^"]+)"/g)].map(m => m[1]))];
+  assert.deepEqual(written.guides.map(guide => guide[0]), libraryPages, 'one guide for every library card, in order');
+  assert.ok(written.guides.every(guide => guide.length >= 2), 'every guide has its movement picture');
+  assert.ok(!written.guides.flat().some(file => shellPaths.has(file)), 'nothing the shell already saves');
+  assert.equal(written.bytes, Object.values(written.files).reduce((sum, [size]) => sum + size, 0));
+  assert.ok(written.bytes > 15e6 && written.bytes < 40e6, `the guides are about 23 MB: ${written.bytes}`);
+  assert.equal(guides.sizeText(written.bytes), '23 MB', 'the size the About page and the button name');
+  // The cache's name agrees in both files.
+  const workerGuides = worker.match(/const guidesCache = `\$\{cachePrefix\}([^`]+)`;/)[1];
+  assert.equal(workerGuides, guides.settings.cacheVersion, 'service-worker.js and library-offline.js name the same guides cache');
+  assert.match(worker.match(/const current = new Set\(\[([^\]]+)\]\)/)[1], /guidesCache/, 'activate keeps the guides');
+  // The page's check refuses a list it should not fetch from.
+  assert.ok(!guides.checkManifest({ ...written, format: 2 }));
+  assert.ok(!guides.checkManifest({ ...written, files: { ...written.files, '../index.html': [1, 'aaaaaaaaaaaa'] } }));
+  assert.ok(!guides.checkManifest({ ...written, guides: [['missing.html']] }));
+  assert.ok(!guides.checkManifest({ ...written, files: { ...written.files, 'a.html': [-1, 'aaaaaaaaaaaa'] } }));
+
+  // Pure plan and words on a small list.
+  const small = { format: 1, bytes: 3_500_000, guides: [['a.html', 'a.webp'], ['b.html', 'b.webp', 'shared.webp'], ['c.html', 'shared.webp']],
+    files: { 'a.html': [5000, '111111111111'], 'a.webp': [1_000_000, '222222222222'], 'b.html': [5000, '333333333333'], 'b.webp': [1_490_000, '444444444444'],
+      'c.html': [0, '555555555555'], 'shared.webp': [1_000_000, '666666666666'] } };
+  assert.ok(guides.checkManifest(small));
+  const describe0 = (result, context) => guides.describe(result, context);
+  const none = guides.plan(small, guides.readSaved(null));
+  assert.equal(none.kind, 'none');
+  assert.equal(none.work.length, 3);
+  assert.equal(none.bytes, 3_500_000, 'a shared picture is counted once');
+  assert.deepEqual(guides.describe(none), { meta: '3 guides · 3.5 MB', button: 'Download', label: 'Download all 3 guides, 3.5 MB', message: null });
+  const savedA = guides.readSaved({ format: 1, files: { 'a.html': '111111111111', 'a.webp': '222222222222', 'shared.webp': '666666666666' } });
+  const partial = guides.plan(small, savedA);
+  assert.equal(partial.kind, 'partial');
+  assert.equal(partial.whole, 1);
+  assert.deepEqual(partial.work.map(item => item.files), [['b.webp', 'b.html'], ['c.html']], 'only what is missing, pictures first and the page last (review 1, C1)');
+  assert.equal(partial.bytes, 1_495_000);
+  assert.equal(guides.describe(partial, { stopped: 'cancelled' }).meta, '1 of 3 saved · 1.5 MB left');
+  assert.equal(guides.describe(partial, { stopped: 'cancelled' }).message, null, 'a stop you asked for needs no sentence');
+  assert.equal(guides.describe(partial, { stopped: 'cancelled' }).button, 'Continue');
+  assert.equal(guides.describe(partial, { stopped: 'cancelled' }).label, 'Continue saving guides, 1.5 MB left');
+  assert.match(guides.describe(partial, { stopped: 'space' }).message, /^This phone ran out of space\. The saved guides open with no signal\. Free some space/);
+  assert.match(guides.describe(partial, { stopped: 'network' }).message, /^The signal dropped\./);
+  assert.equal(guides.describe(partial, { failed: 1 }).message, '1 guide could not be saved this time.');
+  // A record that outlives a cleared cache claims nothing.
+  assert.equal(guides.plan(small, savedA, new Set()).kind, 'none');
+  const everything = { 'a.html': '111111111111', 'a.webp': '222222222222', 'b.html': '333333333333', 'b.webp': '444444444444', 'c.html': '555555555555', 'shared.webp': '666666666666' };
+  const complete = guides.plan(small, guides.readSaved({ format: 1, complete: true, files: everything }));
+  assert.equal(complete.kind, 'complete');
+  assert.equal(guides.describe(complete).meta, 'All 3 saved · 3.5 MB');
+  assert.equal(guides.describe(complete).done, true);
+  assert.equal(guides.describe(complete).button, null);
+  // A later list: b.webp changed, d joined, c left. A complete download asks for an update of just those.
+  const later = { ...small, guides: [small.guides[0], small.guides[1], ['d.html', 'shared.webp']],
+    files: { ...small.files, 'b.webp': [1_490_000, '777777777777'], 'd.html': [7000, '888888888888'] } };
+  delete later.files['c.html'];
+  const update = guides.plan(later, guides.readSaved({ format: 1, complete: true, files: everything }));
+  assert.equal(update.kind, 'update');
+  assert.deepEqual(update.work.map(item => item.files), [['b.webp'], ['d.html']]);
+  assert.deepEqual(update.removed, ['c.html']);
+  assert.equal(update.whole, 2, 'a changed guide still opens offline in its older form');
+  assert.ok(update.bytes <= guides.settings.autoRefreshBytes, 'small enough to be fetched again without asking');
+  assert.equal(guides.describe(update).meta, '2 changed · 1.5 MB');
+  assert.equal(guides.describe(update).label, 'Update 2 guides, 1.5 MB');
+  // The same change after a download that was stopped part way is not an update: the card offers Continue.
+  assert.equal(guides.plan(later, guides.readSaved({ format: 1, files: everything })).kind, 'partial');
+  // Offline words.
+  assert.equal(guides.describe(none, { online: false }).meta, 'Needs a signal to save');
+  assert.equal(guides.describe({ ...partial, total: 3, whole: 3 }, { online: false }).meta, 'All 3 saved');
+  assert.equal(guides.describe(partial, { online: false }).meta, '1 of 3 saved');
+  // Every short line fits one line beside the button at 320 px (about 30 characters at 12 px).
+  for (const words of [none, partial, complete, update].flatMap(result => [describe0(result), describe0(result, { stopped: 'space' })])) assert.ok(words.meta.length <= 32, words.meta);
+  // Bad records read as nothing saved.
+  for (const record of [null, 'x', { format: 2, files: {} }, { format: 1 }]) assert.deepEqual(guides.readSaved(record).files, {});
+  assert.deepEqual(guides.readSaved({ format: 1, files: { '../x.html': '111111111111', 'a.html': 'nothex' } }).files, {});
+  // Sizes as a phone shows them.
+  assert.equal(guides.sizeText(22_896_089), '23 MB');
+  assert.equal(guides.sizeText(9_100_000), '9.1 MB');
+  assert.equal(guides.sizeText(340_000), '0.3 MB');
+  assert.equal(guides.sizeText(42_000), '42 KB');
+  assert.equal(guides.sizeText(0), '1 KB');
+  assert.equal(guides.progressText(84, 211, 9_100_000, 22_896_089), '84 of 211 · 9.1 of 23 MB');
+  assert.equal(guides.progressText(211, 211, 22_896_089, 22_896_089), '211 of 211 · 23 of 23 MB');
+  assert.equal(guides.progressText(1, 2, 20_000, 42_000), '1 of 2 · 20 KB of 42 KB');
+  // Free space.
+  assert.deepEqual(guides.roomFor(23e6, { quota: 100e6, usage: 10e6 }), { enough: true, free: 90e6 });
+  assert.equal(guides.roomFor(23e6, { quota: 30e6, usage: 10e6 }).enough, false, 'too little room');
+  assert.equal(guides.roomFor(23e6, { quota: 38e6, usage: 10e6 }).enough, false, 'the size plus the app\'s reserve must fit (review 1, S2)');
+  assert.equal(guides.roomFor(23e6, { quota: 39e6, usage: 10e6 }).enough, true);
+  assert.equal(guides.settings.reserveBytes, 6e6);
+
+  // M1 (review 1): Manage, with Remove behind it, whenever anything is saved and nothing is running, beside Continue
+  // or Update too; never while saving.
+  assert.deepEqual(guides.cardControls({ button: 'Continue', busy: false, anySaved: true }), { start: true, cancel: false, manage: true });
+  assert.deepEqual(guides.cardControls({ button: 'Update', busy: false, anySaved: true }), { start: true, cancel: false, manage: true });
+  assert.deepEqual(guides.cardControls({ button: null, busy: false, anySaved: true }), { start: false, cancel: false, manage: true });
+  assert.deepEqual(guides.cardControls({ button: 'Download', busy: false, anySaved: false }), { start: true, cancel: false, manage: false });
+  assert.deepEqual(guides.cardControls({ button: null, busy: true, anySaved: true }), { start: false, cancel: true, manage: false });
+  // The words for a stopped partial download name a button, and Manage still shows beside it.
+  assert.equal(guides.cardControls({ ...guides.describe(partial, { stopped: 'cancelled' }), busy: false, anySaved: true }).manage, true);
+
+  // S1 (review 1): an update stopped part way never turns a complete download into a partial one.
+  assert.equal(guides.completeAfter({ finished: false, wasComplete: true }), true);
+  assert.equal(guides.completeAfter({ finished: true, wasComplete: false }), true);
+  assert.equal(guides.completeAfter({ finished: false, wasComplete: false }), false);
+  {
+    // All three guides changed; the update stopped after one. The record stays complete, so the next visit plans an
+    // update (quietly fetched when small), not "Continue".
+    const changedAll = { ...small, files: Object.fromEntries(Object.entries(small.files).map(([file, [size]], i) => [file, [size, String(i).repeat(12)]])) };
+    const half = { ...everything, 'a.webp': '000000000000', 'a.html': '111111111111' };
+    const record = guides.readSaved({ format: 1, complete: guides.completeAfter({ finished: false, wasComplete: true }), files: half });
+    assert.equal(guides.plan(changedAll, record).kind, 'update');
+  }
+
+  // S2 (review 1): out of space, the guides saved last go again until the reserve is free; a shared picture stays
+  // while a kept guide uses it.
+  {
+    const back = guides.giveBack(small, ['a.html', 'b.html', 'c.html'], 1_000_000);
+    assert.deepEqual(back.pages, ['c.html', 'b.html'], 'newest first, until the reserve is reached');
+    assert.deepEqual(back.files.sort(), ['b.html', 'b.webp', 'c.html', 'shared.webp']);
+    assert.equal(back.bytes, 5000 + 1_490_000 + 0 + 1_000_000);
+    const one = guides.giveBack(small, ['c.html', 'b.html'], 1);
+    assert.deepEqual(one.pages, ['b.html']);
+    assert.deepEqual(one.files.sort(), ['b.html', 'b.webp'], 'shared.webp stays: c still uses it');
+    assert.deepEqual(guides.giveBack(small, [], 6e6), { pages: [], files: [], bytes: 0 });
+  }
+  assert.equal(guides.roomFor(23e6, {}), null);
+
+  // The worker: a never-opened profile and its picture, saved by Download all guides, open with no signal.
+  const guidesName = guides.cacheName('/workout/');
+  assert.equal(guidesName, `workout-optimizer:/workout/:${workerGuides}`);
+  networkStatus = 200;
+  const page = 'standing-machine-leg-curl.html';
+  const entry = written.guides.find(guide => guide[0] === page);
+  const store = await caches.open(guidesName);
+  for (const file of entry) await store.put(new URL(file, scope).href, await fetchFile(new Request(new URL(file, scope).href)));
+  networkStatus = 0;
+  assert.equal(await (await get(page)).text(), fs.readFileSync(path.join(root, page), 'utf8'), 'a never-opened profile opens offline from the saved guides');
+  assert.ok((await get(entry[1], 'no-cors', 'image')).ok, 'its picture too');
+  // Weak signal: the saved guide after the wait, not the "needs a connection" page.
+  networkStatus = 'slow';
+  assert.equal(await (await get(page)).text(), fs.readFileSync(path.join(root, page), 'utf8'));
+  assert.ok(lastAnswerMs < 200, `saved guide on weak signal: answered in ${lastAnswerMs} ms`);
+  // A visit's copy, refreshed on every visit, comes before the download's.
+  networkStatus = 200;
+  await get('incline-db-press.html');
+  await (await caches.open(guidesName)).put(new URL('incline-db-press.html', scope).href, new Response('older guide copy'));
+  networkStatus = 0;
+  assert.match(await (await get('incline-db-press.html')).text(), /Incline DB Press/);
+  // The worker never writes the guides cache itself.
+  assert.ok(!(await (await caches.open(guidesName)).keys()).some(request => request.url.endsWith('barbell-curls.html')));
+
+  // The About page's version question.
+  let answered;
+  handlers.get('message')({ data: { type: 'version' }, ports: [{ postMessage: value => { answered = value; } }] });
+  assert.equal(answered.version, worker.match(/const shellVersion = '([^']*)';/)[1]);
+  assert.match(answered.stamped, /^\d{4}-\d{2}-\d{2}$/);
+  handlers.get('message')({ data: { type: 'other' }, ports: [{ postMessage: () => assert.fail('only the version question is answered') }] });
+  handlers.get('message')({ data: null });
+
+  // An app update (a new shell version) keeps the guides and the other kept caches, and drops the old shell.
+  networkStatus = 200;
+  const currentShell = [...cacheData.keys()].find(name => name.startsWith('workout-optimizer:/workout/:shell-'));
+  await caches.open('workout-optimizer:/workout/:shell-0000000000');
+  await dispatch('activate');
+  assert.ok(cacheData.has(guidesName), 'an update keeps the saved guides');
+  assert.ok(cacheData.has(currentShell), 'the current shell stays');
+  assert.ok(!cacheData.has('workout-optimizer:/workout/:shell-0000000000'), 'an older shell goes');
+  assert.ok((await (await caches.open(guidesName)).keys()).length >= entry.length);
+}
+
 (async () => {
   await caches.open('unrelated-cache');
   await caches.open('workout-optimizer:/another-site/:shell-v0');
@@ -203,7 +382,8 @@ async function get(route, mode = 'navigate', destination = 'document', clients =
   networkStatus = 0;
   assert.equal((await get(cachedImage, 'cors', 'image')).type, 'error', 'the oldest optional image is evicted');
   assert.ok((await get(illustrations[0], 'cors', 'image')).ok);
-  console.log('PASS: installable manifest, scoped cache cleanup, offline core and query routes, previewed pages and images, and bounded optional caching.');
+  await testGuides();
+  console.log('PASS: installable manifest, scoped cache cleanup, offline core and query routes, previewed pages and images, bounded optional caching, the About page\'s version answer, and Download all guides (list, plan, words, saved guides served offline and kept across an update).');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

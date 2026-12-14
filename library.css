@@ -84,7 +84,89 @@
 .library-show-results { width: 100%; margin-top: var(--space-5); }
 
 .library-results { min-width: 0; scroll-margin-top: var(--space-4); }
-.library-empty { max-width: 60ch; padding-block: var(--space-6); color: var(--text-soft); line-height: 1.6; }
+/* The empty state (P7, 2026-12-09): the library's own icon, why nothing shows, and one way back. */
+.library-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  max-width: 60ch;
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-soft);
+  line-height: 1.6;
+}
+.library-empty-mark { display: grid; width: 44px; height: 44px; place-items: center; border-radius: var(--radius-md); background: var(--surface-tonal); color: var(--primary); }
+.library-empty-text { color: var(--text); }
+
+/* Guides offline (library-offline.js, 2026-12-09; made compact after review 2, S5 and S6): one row under the title,
+   the title and a one-line state beside one button, the same height in every state, so nothing below moves when the
+   check lands (P4). Longer words (a stop, the free-space warning) and the Manage panel appear under it only after a
+   press. */
+.offline-guides {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.offline-guides-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px; }
+.offline-guides-text { display: grid; min-width: 0; }
+/* Two buttons (Continue or Update beside Manage, review 1, M1): below 480 px they take a row of their own under the
+   title, so the short line keeps its room. */
+@media (max-width: 479px) {
+  .offline-guides[data-buttons="2"] .offline-guides-row { flex-wrap: wrap; }
+  .offline-guides[data-buttons="2"] .offline-guides-text { flex: 1 0 100%; }
+}
+.offline-guides h2 { font-size: var(--font-label); font-weight: var(--weight-title); line-height: 1.35; }
+.offline-guides-meta { overflow: hidden; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.offline-guides-meta:focus { outline: none; }
+.offline-guides-message, .offline-guides-panel p { color: var(--text); font-size: var(--font-label); }
+.offline-guides-note { color: var(--muted) !important; font-size: .75rem !important; }
+.offline-guides-actions { display: flex; flex: none; gap: var(--space-2); }
+.offline-guides-actions .button { min-width: 44px; }
+.offline-guides-panel, .offline-guides-confirm { display: grid; justify-items: start; gap: var(--space-2); padding-block-end: var(--space-2); }
+.offline-guides-confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.offline-guides-progress { display: grid; padding-block-end: var(--space-1); }
+.offline-guides-bar { overflow: hidden; height: 6px; border-radius: var(--radius-full); background: var(--surface-raised); }
+.offline-guides-bar span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transform: scaleX(0); transform-origin: left; }
+/* Saved: a teal check before the title, the same line weight as the app's other marks. */
+.offline-guides[data-state="done"] h2 { display: flex; align-items: center; gap: var(--space-2); }
+.offline-guides[data-state="done"] h2::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 11px;
+  margin: -3px 3px 0 2px;
+  border: solid var(--primary);
+  border-width: 0 2.5px 2.5px 0;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.offline-guides-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.library-about { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-block-start: var(--space-8); color: var(--muted); font-size: var(--font-label); }
+.library-about a { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); text-underline-offset: .2em; }
+.library-about a:hover { color: var(--primary-hover); }
+
+/* Pressed states (P6) on the library's own buttons and tags. */
+.library :is(.button, .exercise-tags button):active { transform: scale(.97); }
+.exercise-result:active { background: var(--surface-raised); }
+
+/* Motion (P8), only when it is welcome: the filter panel and the empty state rise in, the download bar fills
+   smoothly, and the finished card settles. Reduced motion shows every end state at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .library :is(.button, .exercise-tags button) { transition: transform 120ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease); }
+  .library-empty:not([hidden]) { animation: library-rise 200ms var(--ease) both; }
+  :is(.offline-guides-progress, .offline-guides-panel, .offline-guides-message):not([hidden]) { animation: library-rise 180ms var(--ease) both; }
+  .offline-guides-bar span { transition: transform 250ms var(--ease); }
+  .offline-guides[data-state="done"] h2::before { animation: library-pop 260ms var(--ease) both; }
+  @media (max-width: 650px) {
+    .library-filters:not([hidden]) { animation: library-rise 200ms var(--ease) both; }
+  }
+}
+@keyframes library-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes library-pop { from { transform: rotate(45deg) scale(.4); opacity: 0; } }
 .exercise-results { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .exercise-result {
   position: relative;
