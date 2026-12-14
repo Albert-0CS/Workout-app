@@ -19,6 +19,7 @@
     minPrefix: 2,           // letters a word needs to match the start of a longer word
     minInside: 4,           // letters a word needs to match inside a word ("milk" in "buttermilk")
     commonWeight: 3,        // points for each step of a USDA food's common step (0, 1 or 3), only for whole-word matches
+    minFuzzy: 4,            // letters a typed word (and the name's word) needs before one typo is forgiven ("brest")
   };
   const credit = 'Generic foods from USDA FoodData Central, in the public domain.';
   const sourceLine = 'From USDA FoodData Central, measured per 100 g. Check them against your label if you have one.';
@@ -44,37 +45,88 @@
   };
   const queryOf = text => wordsOf(text).map(word => otherNames[word] ?? word);
 
-  // How well some typed words match a name (and brand): null when a word matches nothing; else { score, whole } where a
-  // whole word beats the start of a word, which beats the inside of one, the first word of the name counts most (USDA
-  // names lead with the food: "Egg, whole, raw"), and whole is true when every typed word is a whole word of the name.
-  // The length penalty (a shorter name above a longer one with the same words) is the caller's.
-  function matchInfo(nameWords, queryWords) {
-    if (!queryWords.length) return { score: 0, whole: false };
-    const stems = nameWords.map(stem);
+  // One typo between two words (review suggestion 9, 2026-12-09): a letter changed, added, left out, or two side by side
+  // swapped ("brest" and "breast", "chcken" and "chicken", "banaan" and "banana"). Not for the same word.
+  function oneEdit(a, b) {
+    if (a === b || Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    if (a.length === b.length) {
+      return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+    }
+    return a.length < b.length ? a.slice(i) === b.slice(i + 1) : a.slice(i + 1) === b.slice(i);
+  }
+
+  // How well some typed words match a name (and brand): null when a word matches nothing; else { score, whole, typo }
+  // where a whole word beats the start of a word, which beats the inside of one, the first word of the name counts most
+  // (USDA names lead with the food: "Egg, whole, raw"), and whole is true when every typed word is a whole word of the
+  // name. With fuzzy, a typed word of 4 letters or more that matches no word may be one typo away from a whole word of the
+  // name (4 letters or more): it counts as that word, and typo is true, so the caller ranks it after every match without a
+  // typo ("chiken brest" finds chicken breast; exact and prefix matches still come first). stems: the name's word stems,
+  // when the caller has them. The length penalty (a shorter name above a longer one with the same words) is the caller's.
+  function matchInfo(nameWords, queryWords, { fuzzy = false, stems = null } = {}) {
+    if (!queryWords.length) return { score: 0, whole: false, typo: false };
+    const have = stems ?? nameWords.map(stem);
     let score = 0;
     let whole = true;
+    let typo = false;
     for (const word of queryWords) {
       const want = stem(word);
+      const canTypo = fuzzy && word.length >= settings.minFuzzy;
       let best = null;
-      stems.forEach((have, index) => {
+      let near = null;
+      for (let index = 0; index < have.length; index++) {
         const first = index === 0;
+        const own = nameWords[index];
         let points = null;
-        if (have === want || nameWords[index] === word) points = first ? 7 : 3;
-        else if (want.length >= settings.minPrefix && (have.startsWith(want) || nameWords[index].startsWith(word))) points = first ? 4 : 2;
-        else if (want.length >= settings.minInside && nameWords[index].includes(want)) points = 1;
-        if (points !== null && (best === null || points > best)) best = points;
-      });
-      if (best === null) return null;
+        if (have[index] === want || own === word) points = first ? 7 : 3;
+        else if (want.length >= settings.minPrefix && (have[index].startsWith(want) || own.startsWith(word))) points = first ? 4 : 2;
+        else if (want.length >= settings.minInside && own.includes(want)) points = 1;
+        if (points !== null) { if (best === null || points > best) best = points; }
+        // Same first letter (people rarely miss it), and stems compared only at 4 letters or more, so "oats" never finds
+        // "Fats" nor "peas" "Teas" (review 2, S2).
+        else if (canTypo && best === null && own.length >= settings.minFuzzy && own[0] === word[0] &&
+          ((want.length >= settings.minFuzzy && have[index].length >= settings.minFuzzy && oneEdit(want, have[index])) || oneEdit(word, own))) near = Math.max(near ?? 0, first ? 6 : 2.5);
+      }
+      if (best === null) {
+        if (near === null) return null;
+        typo = true;
+        score += near;
+        continue;
+      }
       if (best !== 7 && best !== 3) whole = false;
       score += best;
     }
-    return { score, whole };
+    return { score, whole, typo };
   }
   const lengthPenalty = (nameWords, queryWords) => 0.15 * Math.max(0, nameWords.length - queryWords.length);
   // The score alone, with the length penalty (your own foods, and the tests).
   function matchScore(nameWords, queryWords) {
     const info = matchInfo(nameWords, queryWords);
     return info === null ? null : info.score - lengthPenalty(nameWords, queryWords);
+  }
+
+  // ---------- shorter serving names (review suggestion 9, 2026-12-09) ----------
+  // USDA's names often carry the piece's size in inches ("1 medium (7" to 7-7/8" long)") or a note on how it was
+  // weighed ("(average weight of 1 slice)"). The weight is shown beside every serving anyway, so that bracket is left off:
+  // "1 medium (118 g)". A name is shortened only when it still reads as the same volume (cups and spoons are worked out
+  // from these names: "1 cup (1/2" cubes)" stays, since "1 cup" would read as a plain cup) and its short name is unique in
+  // the food: every short name is worked out first, and one is used only when no other serving would have the same short
+  // name or already has it as its full name, so the result never depends on the order ("1 pancake" beside "1 pancake (6"
+  // dia)" keeps the sized one's full name; review 2, S3). tools/build-usda-foods.cjs writes the same names in a new
+  // build; the app also shortens them as it reads the file, so the file on phones (and its hash) stays as it is.
+  const dropBracket = /\s*\((?=[^()]*(?:"|\b(?:average|mean|approximate|approx\.?)\s+(?:serving|weight)\b))[^()]*\)/gi;
+  const shortLabel = label => String(label ?? '').replace(dropBracket, '').replace(/\s+/g, ' ').replace(/[\s,;]+$/, '').trim();
+  function shortServings(servings) {
+    const key = text => String(text).toLowerCase();
+    const shorts = servings.map(serving => shortLabel(serving.label));
+    return servings.map((serving, index) => {
+      const short = shorts[index];
+      if (!short || short === serving.label) return { ...serving };
+      if (JSON.stringify(D.volumeOf(short)) !== JSON.stringify(D.volumeOf(serving.label))) return { ...serving };
+      const clash = servings.some((other, j) => j !== index && (key(shorts[j]) === key(short) || key(other.label) === key(short)));
+      return clash ? { ...serving } : { ...serving, label: short };
+    });
   }
 
   // ---------- the USDA list ----------
@@ -85,11 +137,12 @@
     const amount = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
     if (!Number.isInteger(id) || id <= 0 || typeof name !== 'string' || !name || name.length > D.settings.nameLength) return null;
     if (![kcal, protein, carbs, fat].every(amount) || kcal > D.settings.per100.kcal || [protein, carbs, fat].some(n => n > D.settings.per100.grams)) return null;
-    const servings = (Array.isArray(portions) ? portions : [])
+    const servings = shortServings((Array.isArray(portions) ? portions : [])
       .filter(p => Array.isArray(p) && typeof p[0] === 'string' && p[0] && p[0].length <= D.settings.nameLength && amount(p[1]) && p[1] > 0 && p[1] <= D.settings.servingSize)
-      .map(([label, size]) => ({ label, size }));
+      .map(([label, size]) => ({ label, size })));
+    const words = wordsOf(name);
     return { id: String(id), name, kcal, protein, carbs, fat, fibre: amount(fibre) && fibre <= carbs ? fibre : null,
-      common: Number.isInteger(common) ? common : 0, servings, words: wordsOf(name) };
+      common: Number.isInteger(common) ? common : 0, servings, words, stems: words.map(stem) };
   }
   // The whole file: { about, foods } with every record read once (a bad one is left out and counted).
   function readData(json) {
@@ -123,26 +176,45 @@
   // "chocolate" never wins "cola", nor "watermelon" "water"; review 1, S4), then the earlier common food, then the shorter
   // name. Foods on the common list keep no length penalty, so their own order decides between them (white rice before
   // brown). A USDA food already in My foods (by usdaId) is not listed twice.
+  // One typo forgiven in a word (2026-12-09): a match with a typo ranks after every match without one, in your foods and
+  // in the generic list, so exact and prefix matches always come first.
   const commonStep = common => (common >= 2 ? 3 : common);
   function search({ query, foods = [], usda = null, nowMs = Date.now() }) {
     const queryWords = queryOf(query);
     if (!queryWords.length) return { mine: [], generic: [] };
+    const fuzzy = queryWords.some(word => word.length >= settings.minFuzzy);
     const ordered = D.foodOrder(foods, nowMs);
-    const mine = ordered.map((food, place) => ({ food, place, score: matchScore(wordsOf(`${food.name} ${food.brand ?? ''}`), queryWords) }))
+    const found = ordered.map((food, place) => {
+      const words = wordsOf(`${food.name} ${food.brand ?? ''}`);
+      const info = matchInfo(words, queryWords, { fuzzy });
+      return { food, place, tier: info?.typo ? 1 : 0, score: info === null ? null : info.score - lengthPenalty(words, queryWords) };
+    })
       .filter(item => item.score !== null)
-      .sort((a, b) => Math.round(b.score) - Math.round(a.score) || a.place - b.place)
-      .slice(0, settings.shownMine).map(item => item.food);
+      .sort((a, b) => a.tier - b.tier || Math.round(b.score) - Math.round(a.score) || a.place - b.place);
+    const list = found.map(item => item.food);
+    // Your own copy of a food (copiedFrom) comes just above the food it was copied from (review 1, Could 3; P14).
+    for (const copy of list.filter(food => food.copiedFrom && typeof food.copiedFrom === 'object')) {
+      const from = copy.copiedFrom;
+      const at = list.findIndex(food => food !== copy && (from.source === 'usda' ? food.usdaId === from.id
+        : from.source === 'off' ? food.barcode === from.id || food.offCode === from.id : food.id === from.id));
+      const here = list.indexOf(copy);
+      if (at >= 0 && at < here) { list.splice(here, 1); list.splice(at, 0, copy); }
+    }
+    const strictMine = found.some(item => item.tier === 0);
     const have = new Set(foods.map(food => food.usdaId).filter(Boolean));
     const generic = [];
     for (const record of usda?.foods ?? []) {
       if (have.has(record.id)) continue;
-      const info = matchInfo(record.words, queryWords);
+      const info = matchInfo(record.words, queryWords, { fuzzy, stems: record.stems });
       if (info === null) continue;
       const step = commonStep(record.common);
       const score = info.score + (info.whole ? settings.commonWeight * step : 0) - (step === 3 ? 0 : lengthPenalty(record.words, queryWords));
-      generic.push({ record, score });
+      generic.push({ record, score, tier: info.typo ? 1 : 0 });
     }
-    generic.sort((a, b) => b.score - a.score || b.record.common - a.record.common || a.record.name.length - b.record.name.length || a.record.name.localeCompare(b.record.name));
+    generic.sort((a, b) => a.tier - b.tier || b.score - a.score || b.record.common - a.record.common || a.record.name.length - b.record.name.length || a.record.name.localeCompare(b.record.name));
+    // None of your foods match without a typo but a generic food does: your near-misses are not shown, so "milk" never
+    // leads with your "Mild salsa" (review 2, S1; D183, the best matches first).
+    const mine = !strictMine && generic.length ? [] : list.slice(0, settings.shownMine);
     return { mine, generic: generic.slice(0, settings.shownGeneric).map(item => item.record) };
   }
 
@@ -193,7 +265,7 @@
   }
   const reset = () => { loading = null; };
 
-  const api = { settings, credit, sourceLine, plain, stem, wordsOf, otherNames, queryOf, matchInfo, matchScore, readRecord, readData, foodOf, savedFood, search, rowNumbers, load, reset };
+  const api = { settings, credit, sourceLine, plain, stem, wordsOf, otherNames, queryOf, oneEdit, matchInfo, matchScore, shortLabel, shortServings, readRecord, readData, foodOf, savedFood, search, rowNumbers, load, reset };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.nutritionLocal = api;
 })(typeof window === 'object' ? window : globalThis);

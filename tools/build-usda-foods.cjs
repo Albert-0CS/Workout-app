@@ -226,7 +226,9 @@ function portionsOf(food, kcal = null, name = '') {
   // No portion fits as a default: the food keeps none (the app's first serving is always its default), so it opens on 100 g.
   if (!first) return [];
   const ordered = [first, ...unique.filter(p => p !== first)];
-  return ordered.slice(0, settings.portionsMost).map(p => [p.label, p.size]);
+  // Shorter names (2026-12-09, review suggestion 9): "1 medium (7" to 7-7/8" long)" is written "1 medium"; the app shows
+  // the weight beside it. The same rule the app applies when it reads the file (nutrition-local.js, shortServings).
+  return require('../nutrition-local.js').shortServings(ordered.slice(0, settings.portionsMost).map(p => ({ label: p.label, size: p.size }))).map(p => [p.label, p.size]);
 }
 
 function nameOf(food) {

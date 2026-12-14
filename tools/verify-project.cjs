@@ -153,6 +153,7 @@ require('./test-nutrition-history.cjs'); // the Nutrition view of History (nutri
 require('./test-photos.cjs'); // progress photos (nutrition-data.js), the ZIP file (nutrition-zip.js), the schema and the backup reminder's food-part mark (2026-12-05); prints its own PASS line, and sets a failing exit code itself
 require('./test-food-search.cjs'); // the Open Food Facts search (nutrition-online.js) and fibre and net carbs (2e); prints its own PASS line, and sets a failing exit code itself
 require('./test-food-units.cjs'); // units (conversions, the display note, the older app meeting them) and the food database (USDA list, local search, brand results as you type, the build script); prints its own PASS line, and sets a failing exit code itself
+require('./test-food-edit.cjs'); // editing a food as you log it, Save as my food, meal totals, the spelling-forgiving search and the older app meeting them (2026-12-09); prints its own PASS line, and sets a failing exit code itself
 require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barcode through the backup and main's frozen code, and the reader's own offline cache (2f); prints its own PASS line, and sets a failing exit code itself
 require('./test-start-flow.cjs'); // the one way to start a workout (start-flow.js) and the tab list (app-navigation.js), 2026-12-08; prints its own PASS line
 require('./test-app-shell.cjs'); // "+" after an update, the install icons, theme-color and the Content Security Policy (2026-12-09); prints its own PASS line

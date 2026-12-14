@@ -486,7 +486,8 @@ test('a USDA food saved into My foods: source usda, its FDC id, its portions as 
   const r = usda.foods.find(x => x.name === 'Bananas, raw');
   const food = L.savedFood(r, { id: 'b1', now: NOW });
   assert.deepEqual([food.source, food.usdaId, food.base, food.barcode], ['usda', r.id, 'g', null]);
-  assert.deepEqual(food.servings[0], { label: '1 medium (7" to 7-7/8" long)', size: 118 });
+  // The piece's size in inches is left off its name as the list is read (2026-12-09); the weight is shown beside it.
+  assert.deepEqual(food.servings[0], { label: '1 medium', size: 118 });
   assert.deepEqual([food.nutrients.fibre, food.nutrients.fibreInCarbs], [2.6, true]);
   assert.equal(N.checkFoodRecord(food), true);
   assert.equal(N.netCarbsOf(N.perOf(food).nutrients), 20.2, 'net carbs on Keto take the fibre off');
