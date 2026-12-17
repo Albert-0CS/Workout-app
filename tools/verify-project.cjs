@@ -139,6 +139,7 @@ for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyP
 for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs', 'test-start-flow.cjs', 'make-woff2.cjs', 'test-food-units.cjs', 'build-usda-foods.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
+require('./test-programs.cjs');
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
 require('./test-nutrition.cjs'); // the Nutrition tab's arithmetic in nutrition-data.js; prints its own PASS line
 require('./test-day-extras.cjs'); // water, steps, the strip's dots and the last weigh-in (2026-12-04); prints its own PASS line

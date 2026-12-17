@@ -423,15 +423,10 @@ if (typeof document === 'object') (() => {
   // A skip is made on the program and the workouts as they are saved now, not as they were when the panel was drawn:
   // another tab may have edited the program or finished a workout since. make(program, workouts, agenda) gives the
   // changed program, or null to leave it. A program that was replaced meanwhile is left alone.
-  function changeProgram(model, make) {
+  async function changeProgram(model, make) {
     let failed = false;
     try {
-      const latest = workoutStorage.readProgram();
-      if (latest && (latest.id ?? null) === (model.program.id ?? null)) {
-        const workouts = workoutStorage.readWorkouts();
-        const changed = make(latest, workouts, P.agenda({ program: latest, workouts, date: model.today }));
-        if (changed) workoutStorage.saveProgram(changed);
-      }
+      await workoutStorage.changeProgram(model.program.id ?? null, (latest, workouts) => make(latest, workouts, P.agenda({ program: latest, workouts, date: model.today })));
     } catch {
       failed = true;
     }
@@ -447,7 +442,8 @@ if (typeof document === 'object') (() => {
   function todayPanel(model) {
     const { agenda, draft } = model;
     const custom = textLink(flow.EMPTY, 'Start an empty workout');
-    const edit = textLink('program.html', 'Edit program');
+    // The program as a week; a day of it opens from there.
+    const edit = textLink(`program.html${model.program?.id ? `?program=${encodeURIComponent(model.program.id)}` : ''}`, 'View program');
     if (draft) {
       // A quick-start workout is named "Workout", the card's own heading: then the title says it is in progress, once,
       // instead of "Workout / Workout in progress / Workout" (review 1, optional 1).

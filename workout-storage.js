@@ -5,6 +5,9 @@ window.workoutStorage = (() => {
     draftEntry: 'workout-optimizer:draft-entry',
     unit: 'workout-optimizer:weight-unit',
     program: 'workout-optimizer:program',   // the one program in use: its days, muscle tags, schedule and skips
+    // The other saved programs (added 2026-12-17). `program` above always holds the one in use, in the shape it has
+    // always had, and wins over any copy here with the same id. See "several programs" below.
+    programs: 'workout-optimizer:programs',
     answers: 'workout-optimizer:answers',   // answers to the rules' questions, kept beside the workouts
     bodyweight: 'workout-optimizer:bodyweight', // your own body weight, one entry per date (added 2026-11-28)
     deleted: 'workout-optimizer:deleted',   // ids of finished workouts you deleted, so a restore doesn't bring them back
@@ -72,6 +75,87 @@ window.workoutStorage = (() => {
       return null;
     }
   }
+
+  // ---------- several programs (added 2026-12-17) ----------
+  // `programs` holds { version: 1, programs: [program, ...] }, newest put aside first. The program in use is the one in
+  // `program`, always. This list may also hold an older copy of it, from when it was last swapped in: that copy is
+  // never shown while the program is in use, and only matters if `program` is lost or replaced by an older app version,
+  // which knows nothing of this key. So at every moment, also between the two writes of a swap, each program is in at
+  // least one of the two places.
+  const isProgram = program => typeof program === 'object' && program !== null && !Array.isArray(program);
+  const idOf = program => program?.id ?? null;
+  const restored = program => window.workoutProgram?.restoreWorkoutVariations(program) ?? program;
+  function readShelf() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(keys.programs)); } catch { /* nothing that can be read */ }
+    const seen = new Set();
+    return (Array.isArray(saved?.programs) ? saved.programs : [])
+      .filter(program => isProgram(program) && !seen.has(idOf(program)) && seen.add(idOf(program)));
+  }
+  const shelfText = list => JSON.stringify({ version: 1, programs: list });
+  const putFirst = (list, program) => [program, ...list.filter(other => idOf(other) !== idOf(program))];
+  const replaceIn = (list, program) => list.map(other => idOf(other) === idOf(program) ? program : other);
+  // The saved programs other than the one in use.
+  function readSavedPrograms() {
+    const current = readProgram();
+    return readShelf().filter(program => !current || idOf(program) !== idOf(current)).map(restored);
+  }
+  const localDay = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // A program put aside keeps its place (program.js pause). One that can't be worked out is kept exactly as it is.
+  function paused(program, now, workouts = readWorkouts()) {
+    try { return window.workoutProgram?.pause?.(program, localDay(now), workouts) ?? program; } catch { return program; }
+  }
+
+  // Puts a saved program in use, and puts the one in use aside. fromId: the program that was in use when this was
+  // asked, so a swap made meanwhile in another tab is never undone by surprise.
+  // Throws 'unfinished-program-workout', 'program-changed'. Nothing is changed then, or when a write fails.
+  // The unit the logger starts in changes only when the two programs use different ones.
+  const swapProgram = (id, { fromId = null, now = new Date() } = {}) => withLock(() => {
+    const current = readProgram();
+    const shelf = readShelf();
+    const target = shelf.find(program => idOf(program) === id);
+    if (idOf(current) !== fromId || !target || (current && idOf(current) === id)) throw new Error('program-changed');
+    if (readDraft().workout?.programDayId) throw new Error('unfinished-program-workout');
+    const next = window.workoutProgram?.resume?.(restored(target), localDay(now)) ?? restored(target);
+    const list = replaceIn(current ? putFirst(shelf, paused(current, now)) : shelf, next);
+    const unit = ['lb', 'kg'].includes(next.unit) && next.unit !== current?.unit ? next.unit : null;
+    // The list goes first: it then holds both programs before the one in use is written over.
+    withRoom(() => writeTogether([[keys.programs, shelfText(list)], [keys.program, JSON.stringify(next)], ...(unit ? [[keys.unit, JSON.stringify(unit)]] : [])]));
+    return next;
+  });
+
+  // Saves a program that is not in use. opened: the program as the page read it (readSavedPrograms), or null for a
+  // new one. Throws 'program-changed' when it changed, was deleted or came into use meanwhile.
+  const storeProgram = (program, opened = null) => withLock(() => {
+    const here = readSavedPrograms().find(other => idOf(other) === idOf(program)) ?? null;
+    const taken = !isId(program?.id) || program.id === readProgram()?.id;
+    if (taken || JSON.stringify(here) !== JSON.stringify(opened)) throw new Error('program-changed');
+    const shelf = readShelf();
+    withRoom(() => localStorage.setItem(keys.programs, shelfText(here ? replaceIn(shelf, program) : putFirst(shelf, program))));
+    return program;
+  });
+
+  // Deletes a saved program, never the one in use. The workouts logged with it stay. Gives false when it wasn't here.
+  const deleteProgram = id => withLock(() => {
+    const current = readProgram();
+    if (current && idOf(current) === id) throw new Error('program-in-use');
+    const shelf = readShelf();
+    const left = shelf.filter(program => idOf(program) !== id);
+    if (left.length === shelf.length) return false;
+    localStorage.setItem(keys.programs, shelfText(left));
+    return true;
+  });
+
+  // Changes the program in use as it is saved now, under the lock, so a swap in another tab can't be written over.
+  // make(program, workouts) gives the changed program, or null to leave it. Gives whether anything was saved.
+  const changeProgram = (id, make) => withLock(() => {
+    const latest = readProgram();
+    if (!latest || idOf(latest) !== (id ?? null)) return false;
+    const changed = make(latest, readWorkouts());
+    if (!changed || changed === latest) return false;
+    write('program', changed);
+    return true;
+  });
 
   // Answers to the rules' questions. confirmed and setAside hold workout ids (the typo question: Yes and No).
   // oldWarmups holds false for each exercise where "Were these warm-ups?" was answered No.
@@ -154,20 +238,23 @@ window.workoutStorage = (() => {
     });
   }
 
-  // Writes several values, all or nothing. pairs: [[storage key, text or null to remove]]. If any write fails,
-  // everything written is put back as it was, so the old values have room to go back in, and the error is thrown.
+  // Writes several values, all or nothing. pairs: [[storage key, text or null to remove]]. If any write fails, what was
+  // written is put back as it was and the error is thrown. Only keys that were written are touched, and an old value is
+  // never removed on the way (2026-12-17): in a browser that refuses every write, removing first lost it for good.
+  // The values that get smaller go back first, so the larger ones have the room they had.
   function writeTogether(pairs) {
-    const before = pairs.map(([key]) => [key, localStorage.getItem(key)]);
+    const before = [];
     try {
       for (const [key, text] of pairs) {
+        const old = localStorage.getItem(key);
         if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text);
+        before.push([key, old, (old?.length ?? 0) - (text?.length ?? 0)]);
       }
     } catch (error) {
-      for (const [key] of before) {
-        try { localStorage.removeItem(key); } catch { /* the next step still tries */ }
-      }
-      for (const [key, value] of before) {
-        if (value !== null) try { localStorage.setItem(key, value); } catch { /* nothing more can be done */ }
+      for (const [key, old] of before.sort((a, b) => a[2] - b[2])) {
+        try {
+          if (old === null) localStorage.removeItem(key); else localStorage.setItem(key, old);
+        } catch { /* nothing more can be done */ }
       }
       throw error;
     }
@@ -291,11 +378,15 @@ window.workoutStorage = (() => {
       // The program sees the workouts as every page does (readWorkouts), so its turns match the agenda's.
       const shown = workouts.filter(isWorkout).map(readWorkout).filter(workout => workout.exercises.length);
       const program = typeof reprogram === 'function' ? reprogram(readProgram(), shown) : null;
+      // The same for a saved program on your own schedule: its turns must be right when it is used again.
+      const shelf = typeof reprogram === 'function' ? readShelf() : [];
+      const turned = shelf.map(saved => { try { return reprogram(saved, shown) ?? saved; } catch { return saved; } });
       writeTogether([
         [keys.workouts, JSON.stringify(workouts.filter(saved => saved?.id !== id))],
         [keys.deleted, JSON.stringify(addDeleted(readDeleted(), [id]))],
         ...(answers ? [[keys.answers, JSON.stringify(answers)]] : []),
         ...(program ? [[keys.program, JSON.stringify(program)]] : []),
+        ...(turned.some((saved, i) => saved !== shelf[i]) ? [[keys.programs, shelfText(turned)]] : []),
       ]);
       return true;
     });
@@ -345,13 +436,17 @@ window.workoutStorage = (() => {
   const BACKUP = { app: 'workout-optimizer', kind: 'backup', version: 2 };
   const MAX_BACKUP = 25 * 1024 * 1024;
 
+  // `programs` (added 2026-12-17) is optional: the saved programs other than the one in use, left out when there are
+  // none. An app from before it reads the rest of the file as it always did and passes it over.
   function exportAll(now = new Date()) {
+    const saved = readSavedPrograms();
     let answers = null;
     try { answers = JSON.parse(localStorage.getItem(keys.answers)); } catch { /* left out */ }
     return {
       ...BACKUP, exportedAt: now.toISOString(),
       workouts: readAll().filter(workout => isWorkout(workout) && typeof workout.id === 'string'),
       program: readProgram(),
+      ...(saved.length ? { programs: saved } : {}),
       answers: answers && typeof answers === 'object' && !Array.isArray(answers) ? answers : null,
       unit: readUnit(),
       bodyweight: readBodyweight(),
@@ -580,6 +675,17 @@ window.workoutStorage = (() => {
   // is always safe in a link), a real date and at least one set this app can read.
   const restorable = workout => isWorkout(workout) && typeof workout.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(workout.id) &&
     readExercises(workout.exercises).some(exercise => exercise.sets.length);
+  // A program from a file counts when it has a plain id, as this app makes them, and a list of days. program.js judges
+  // the rest when it is opened.
+  const restorableProgram = program => isProgram(program) && typeof program.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(program.id) && Array.isArray(program.days);
+  // The programs a restore adds to the saved ones: every one in the file that isn't here by id. The file's program in
+  // use is among them when it isn't taken as the one in use here.
+  function newPrograms(backup, useProgram) {
+    const here = new Set([readProgram(), ...readShelf()].filter(Boolean).map(idOf));
+    if (useProgram && backup.program) here.add(idOf(backup.program));
+    return [...(useProgram ? [] : [backup.program]), ...(backup.programs ?? [])]
+      .filter(program => restorableProgram(program) && !here.has(program.id) && here.add(program.id));
+  }
   // The id of the unfinished workout, if any. A restore never adds a workout with that id: it would hide the draft.
   // A draft the logger can't read (readDraft gives no workout for it) holds back no id.
   function draftId() {
@@ -592,7 +698,9 @@ window.workoutStorage = (() => {
   }
 
   // Reads a backup file's text. Gives { ok: false, error } or { ok: true, backup, summary }. Nothing is saved yet.
-  // summary: { workouts, newWorkouts, weighIns, newWeighIns, program (its name or null), unit, exportedAt }.
+  // summary: { workouts, newWorkouts, weighIns, newWeighIns, program (its name or null), unit, exportedAt }, and for a
+  // file with other saved programs { programs, newPrograms }: how many, and how many of those aren't here. ownVersion:
+  // what the version edited here would be called, when the file's program is used and both are kept (restoreBackup).
   function readBackup(text) {
     if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'The file is empty.' };
     if (text.length > MAX_BACKUP) return { ok: false, error: 'The file is too large to be a backup from this app.' };
@@ -605,13 +713,17 @@ window.workoutStorage = (() => {
     const weighIns = new Map();
     for (const entry of (Array.isArray(data.bodyweight) ? data.bodyweight : []).map(readWeighIn).filter(Boolean)) weighIns.set(entry.date, entry);
     const program = data.program && typeof data.program === 'object' && !Array.isArray(data.program) ? data.program : null;
+    const listed = new Set([idOf(program)]);   // each program once, also in a file that names one twice
+    const programs = (Array.isArray(data.programs) ? data.programs : []).filter(other => restorableProgram(other) && !listed.has(other.id) && listed.add(other.id));
     const answers = data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers) ? data.answers : null;
     const deleted = Array.isArray(data.deleted) ? [...new Set(data.deleted.filter(isId))].slice(-MAX_DELETED) : [];
     // The food log's part is passed through untouched; nutrition-data.js reads it (readNutrition).
     const nutrition = data.nutrition && typeof data.nutrition === 'object' && !Array.isArray(data.nutrition) ? data.nutrition : null;
-    const backup = { workouts: [...unique.values()], program, answers, unit: ['lb', 'kg'].includes(data.unit) ? data.unit : null, bodyweight: [...weighIns.values()], deleted, nutrition };
+    const backup = { workouts: [...unique.values()], program, answers, unit: ['lb', 'kg'].includes(data.unit) ? data.unit : null, bodyweight: [...weighIns.values()], deleted, nutrition, ...(programs.length ? { programs } : {}),
+      ...(typeof data.exportedAt === 'string' ? { exportedAt: data.exportedAt } : {}) };
+    const own = ownVersion(backup);
     const hasFood = Boolean(nutrition) && Object.values(nutrition).some(part => (Array.isArray(part) ? part.length : part && typeof part === 'object' && Object.values(part).some(Boolean)));
-    if (!backup.workouts.length && !program && !backup.bodyweight.length && !deleted.length && !hasFood) return { ok: false, error: 'The backup has nothing in it to restore.' };
+    if (!backup.workouts.length && !program && !programs.length && !backup.bodyweight.length && !deleted.length && !hasFood) return { ok: false, error: 'The backup has nothing in it to restore.' };
     let here = [];
     try { here = readAll(); } catch { /* treated as none */ }
     const ids = new Set([...here.map(workout => workout?.id), draftId()]);
@@ -624,6 +736,8 @@ window.workoutStorage = (() => {
       weighIns: backup.bodyweight.length, newWeighIns: backup.bodyweight.filter(entry => !dates.has(entry.date)).length,
       program: program ? String(program.name ?? 'Unnamed program') : null, unit: backup.unit,
       exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : null,
+      ...(programs.length ? { programs: programs.length, newPrograms: newPrograms(backup, true).length } : {}),
+      ...(own ? { ownVersion: own.name } : {}),
     } };
   }
 
@@ -649,12 +763,43 @@ window.workoutStorage = (() => {
     return { ...theirs, ...mine, confirmed: join('confirmed'), setAside: join('setAside'), oldWarmups: fill('oldWarmups'), stallReset: fill('stallReset') };
   }
 
+  // What of a program you edit, as text: not its place (what was skipped, when it started, when it was away).
+  const editedPart = program => {
+    const { skipped, startDate, away, earlier, ...rest } = restored(program);
+    return JSON.stringify(rest);
+  };
+  // The file's program is here too, in use or saved, and was edited since: { program: the one here, name: what it is
+  // called when both are kept }. null when there is nothing to keep apart.
+  function ownVersion(backup) {
+    if (!backup.program) return null;
+    const all = [readProgram(), ...readShelf()].filter(Boolean);
+    const program = all.find(other => idOf(other) === idOf(backup.program));
+    if (!program || editedPart(program) === editedPart(backup.program)) return null;
+    const wanted = `${program.name ?? 'Unnamed program'} (saved here)`;
+    return { program, name: window.workoutProgram?.uniqueName?.(wanted, [...all, ...(backup.programs ?? [])].map(other => other.name)) ?? wanted };
+  }
+  // That version as a program of its own, with an id of its own: the logged workouts and the place in the week stay
+  // with the file's program, so this one starts on the day it is first used, like a copy (program.js duplicate).
+  function ownCopy({ program, name }, now) {
+    const used = new Set([readProgram(), ...readShelf()].map(idOf));
+    let id = `p${now.getTime().toString(36)}`;
+    while (used.has(id)) id += 'x';
+    try { return window.workoutProgram.duplicate(restored(program), { id, name, today: localDay(now) }); } catch { return { ...program, id, name }; }
+  }
+
   // Restores a backup read by readBackup, all or nothing. Workouts and weigh-ins this browser doesn't have are added,
   // and answers are merged. useProgram: also take the file's program and unit, which is refused while a workout is
   // unfinished, because it may belong to the program being replaced. A workout you deleted, here or on the device the
   // file came from, is skipped, and the two lists of deleted ids are joined. Nothing in this browser is deleted.
+  // Programs (2026-12-17): the file's programs that aren't here by id are added to the saved ones. With useProgram the
+  // file's program comes into use and the one in use here is put aside, not lost (before, it was replaced). A saved
+  // program here that the file holds too stays as it is here. Only useProgram takes the file's version of one, its program
+  // in use: when that one is also here, in use or saved, and was edited, the version here is kept as a program of its own
+  // ("... (saved here)"), so a restore never drops an edit. A difference in its place only is not an edit: then the
+  // file's place is taken.
   // Gives { workouts, weighIns, program, skipped, deletions }: what was added, how many deleted workouts were left
-  // out, and how many deletions from the file were newly recorded here.
+  // out, and how many deletions from the file were newly recorded here. Also programs, when saved ones were added: how many;
+  // and kept, the name the version edited here was kept under.
   function restoreBackup(backup, { useProgram = false } = {}) {
     return withLock(() => {
       if (useProgram && localStorage.getItem(keys.draft) !== null) throw new Error('unfinished-workout');
@@ -680,12 +825,24 @@ window.workoutStorage = (() => {
       const stale = new Set([...gone, ...here.filter(workout => isId(workout?.id) && fileById.get(workout.id) !== JSON.stringify(workout)).map(workout => workout.id)]);
       if (backup.answers) pairs.push([keys.answers, JSON.stringify(mergeAnswers(answers, backup.answers, stale))]);
       const program = useProgram && backup.program !== null;
+      const current = readProgram();
+      const now = new Date();
+      const shelf = readShelf();
+      // The file's program, when it is only saved, was last in use on the day of the backup: nothing after it was missed.
+      const made = new Date(backup.exportedAt ?? NaN);
+      const left = made < now ? made : now;
+      const joined = newPrograms(backup, program).map(other => other === backup.program ? paused(other, left, [...here, ...added].filter(isWorkout)) : other);
+      const own = program ? ownVersion(backup) : null;
+      let keep = program && current && idOf(current) !== idOf(backup.program) ? putFirst(shelf, paused(current, now)) : shelf;
+      if (own) keep = [ownCopy(own, now), ...replaceIn(keep, backup.program)];
+      // The list goes first, so the program in use is in it before it is written over.
+      if (joined.length || keep !== shelf) pairs.push([keys.programs, shelfText([...keep, ...joined])]);
       if (program) pairs.push([keys.program, JSON.stringify(backup.program)]);
       if (program && backup.unit) pairs.push([keys.unit, JSON.stringify(backup.unit)]);
       const deletions = fileDeleted.filter(id => !deletedHere.includes(id)).length;
       if (deletions) pairs.push([keys.deleted, JSON.stringify(addDeleted(deletedHere, fileDeleted))]);
       writeTogether(pairs);
-      return { workouts: added.length, weighIns: newWeighIns.length, program, skipped, deletions };
+      return { workouts: added.length, weighIns: newWeighIns.length, program, skipped, deletions, ...(joined.length ? { programs: joined.length } : {}), ...(own ? { kept: own.name } : {}) };
     });
   }
 
@@ -791,13 +948,16 @@ window.workoutStorage = (() => {
       if ((current?.id ?? null) !== (program?.id ?? null) && readDraft().workout?.programDayId) {
         throw new Error('unfinished-program-workout');
       }
-      withRoom(() => writeTogether([[keys.program, JSON.stringify(program)], [keys.unit, JSON.stringify(unit)]]));
+      // A different program takes its place: the one in use is put aside first, never lost (2026-12-17).
+      const aside = current && idOf(current) !== idOf(program) ? [[keys.programs, shelfText(putFirst(readShelf(), paused(current, new Date())))]] : [];
+      withRoom(() => writeTogether([...aside, [keys.program, JSON.stringify(program)], [keys.unit, JSON.stringify(unit)]]));
     }),
+    readSavedPrograms, swapProgram, storeProgram, deleteProgram, changeProgram,
     saveProgram: program => write('program', program),
     clearProgram: () => localStorage.removeItem(keys.program),
     saveAnswers: answers => write('answers', answers),
     isWorkoutChange: event => event.storageArea === localStorage &&
-      [null, keys.workouts, keys.draft, keys.program, keys.answers, keys.unit, keys.bodyweight, keys.deleted].includes(event.key),
+      [null, keys.workouts, keys.draft, keys.program, keys.programs, keys.answers, keys.unit, keys.bodyweight, keys.deleted].includes(event.key),
     readUnit, updateWorkout, deleteWorkout, readDeleted, cleanNote, withExerciseNote,
     saveUnit: unit => write('unit', unit),
     hasDraft: () => localStorage.getItem(keys.draft) !== null,

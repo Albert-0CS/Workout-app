@@ -251,7 +251,17 @@ const program = [
   // The schedule.
   ['weekly slot by weekday', 'weekdayThen(programDay) === weekdayOf(number)', 'weekdayThen(programDay) === weekdayOf(number + 1)'],
   ['no slot before the start', 'if (number < start) return null;', ''],
-  ['a rotation counts from its start', 'program.cycle[(number - start) % program.cycle.length]', 'program.cycle[(number - start + 1) % program.cycle.length]'],
+  ['a rotation counts from its start', 'program.cycle[(number - start - gone) % program.cycle.length]', 'program.cycle[(number - start - gone + 1) % program.cycle.length]'],
+  // Several programs: the time one was not in use.
+  ['away: nothing is planned then', 'if (away.some(([from, until]) => number >= from && number < until)) return null;', ''],
+  ['away: the day it is used again counts', 'number >= from && number < until))', 'number >= from && number <= until))'],
+  ['away: a rotation stands still', 'number - start - gone)', 'number - start)'],
+  ['away: a workout still to do on the day it is put aside is not missed', 'dateOf(due && !settledOn(program, due, today, workouts) ? now : now + 1)', 'dateOf(now + 1)'],
+  ['away: today settled, so from tomorrow', 'dateOf(due && !settledOn(program, due, today, workouts) ? now : now + 1)', 'dateOf(due ? now : now + 1)'],
+  ['away: the first date it was put aside stays', " || openAway(program)) return program;\n    const due", ') return program;\n    const due'],
+  ['away: one never used starts when it is used', 'if (dayNumber(open.from) <= start) return', 'if (false) return'],
+  ['away: a start still to come is kept', 'dateOf(Math.max(start, now))', 'dateOf(now)'],
+  ['a copy has nothing skipped', 'startDate: today, skipped: [] }', 'startDate: today }'],
   ['a rest day in a rotation', 'return id === null ? null : dayOf(program, id);', 'return dayOf(program, id ?? program.days[0].id);'],
   ['done fills its slot', "done.has(key) ? 'done'", "false ? 'done'"],
   ['a skip is not a miss', "skipped.has(key) ? 'skipped'", "false ? 'skipped'"],

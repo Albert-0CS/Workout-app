@@ -16,7 +16,7 @@ function browser(seed = {}, navigator = {}) {
     getItem: key => data.has(key) ? data.get(key) : null,
     setItem: (key, value) => {
       if (control.failOn === key) { control.failOn = null; throw new Error('QuotaExceededError'); }
-      if (control.full?.(key, data)) throw new Error('QuotaExceededError');
+      if (control.full?.(key, data, String(value))) throw new Error('QuotaExceededError');
       data.set(key, String(value));
     },
     removeItem: key => data.delete(key),
@@ -779,6 +779,46 @@ const test = async (name, run) => { await run(); passed.push(name); };
 
   await test('the backup file name carries the date', () => {
     assert.equal(browser().storage.backupName(new Date(2026, 10, 8)), 'workout-optimizer-backup-2026-11-08.json');
+  });
+
+  // 2026-12-17: writeTogether used to remove every key it was given before putting the old values back. In a browser
+  // that refuses every write, that removed the workouts, the program, the answers and the weigh-ins for good.
+  await test('a browser that starts refusing every write loses nothing', async () => {
+    const seed = { [KEY('workouts')]: [workout('a', '2026-11-20', [set(135, 8, { rir: 1 })]), workout('b', '2026-11-22')], [KEY('program')]: PROGRAM, [KEY('weight-unit')]: '"lb"',
+      [KEY('answers')]: { confirmed: ['a'], setAside: [], oldWarmups: {}, stallReset: {} }, [KEY('deleted')]: ['x'], [KEY('bodyweight')]: [{ date: '2026-11-21', weight: 180, unit: 'lb' }] };
+    const file = JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [workout('c', '2026-11-25')], program: { ...PROGRAM, id: 'p2' }, unit: 'kg',
+      answers: { confirmed: ['c'] }, bodyweight: [{ date: '2026-11-23', weight: 181, unit: 'lb' }], deleted: ['y'] });
+    const changes = {
+      'saving the program': s => s.saveProgramAndUnit({ ...PROGRAM, name: 'Changed' }, 'kg', s.programSnapshot()),
+      'editing a workout': s => s.updateWorkout('a', { exercises: [{ exerciseId: 'barbell-back-squat', sets: [set(140, 8, { rir: 1 })] }] }),
+      'deleting a workout': s => s.deleteWorkout('b', { reprogram: program => ({ ...program, name: 'Changed' }) }),
+      'the logger saving a draft with the program': s => s.commit(null, () => ({ draft: workout('d', '2026-11-28'), program: { ...PROGRAM, name: 'Changed' } })),
+      'restoring a backup': s => s.restoreBackup(s.readBackup(file).backup, { useProgram: true }),
+    };
+    for (const [name, change] of Object.entries(changes)) {
+      for (const works of [0, 1]) {   // refused from the first write on, and from the second
+        const here = browser(seed);
+        const before = JSON.stringify([...here.data]);
+        let left = works;
+        here.control.full = () => left-- <= 0;
+        await assert.rejects(change(here.storage), /QuotaExceeded/, name);
+        for (const key of Object.keys(seed)) assert.equal(here.data.has(key), true, `${name}, refused after ${works}: ${key} is still saved`);
+        if (!works) assert.equal(JSON.stringify([...here.data]), before, `${name}: nothing could be written, so nothing changed`);
+      }
+    }
+  });
+
+  await test('a save that fails in a full browser puts the values that got larger back first', async () => {
+    const long = { ...PROGRAM, name: 'A program with a name of forty characters' };
+    const here = browser({ [KEY('program')]: long, [KEY('answers')]: { confirmed: [], setAside: [], oldWarmups: {}, stallReset: {} }, [KEY('draft')]: workout('d', '2026-11-28') });
+    const before = JSON.stringify([...here.data]);
+    const used = () => [...here.data].reduce((sum, [key, text]) => sum + key.length + text.length, 0);
+    const room = used() + 5;   // five characters to spare
+    here.control.full = (key, data, value) => used() - (data.get(key)?.length ?? 0) + value.length > room;
+    // The program gets shorter, the answers use the room it gave up, and then the draft doesn't fit.
+    await assert.rejects(here.storage.commit(here.get('draft'), () => ({ draft: workout('d', '2026-11-28', [set(150, 5), set(150, 5), set(150, 5)]), program: PROGRAM,
+      answers: { confirmed: [], setAside: [], oldWarmups: {}, stallReset: { 'barbell-back-squat': 'a' } } })), /QuotaExceeded/);
+    assert.equal(JSON.stringify([...here.data]), before, 'everything is exactly as it was');
   });
 
   console.log(`PASS: ${passed.length} backup and body-weight tests`);

@@ -328,17 +328,29 @@
     .filter(entry => !Number.isNaN(dayNumber(entry?.until)) && typeof entry.weekdays === 'object' && entry.weekdays !== null)
     .sort((a, b) => dayNumber(a.until) - dayNumber(b.until));
 
-  // The program day a date calls for on a dated schedule, or null for a rest day or a date before the start.
+  // The stretches a program was not the one in use (see pause and resume). program.away is [{ from, until }]: nothing
+  // was planned from `from` up to the day before `until`. One with no `until` is still open: the program is saved, not
+  // in use. An open one, or one that can't be read, plans nothing away here, so a program in use always has its days.
+  const awayOf = program => (Array.isArray(program?.away) ? program.away : [])
+    .filter(entry => !Number.isNaN(dayNumber(entry?.from)) && dayNumber(entry.until) > dayNumber(entry.from));
+  const openAway = program => (Array.isArray(program?.away) ? program.away : [])
+    .find(entry => entry && entry.until === undefined && !Number.isNaN(dayNumber(entry.from))) ?? null;
+
+  // The program day a date calls for on a dated schedule, or null for a rest day, a date the program was not in use or
+  // a date before the start. A rotation stands still while it is away, so it carries on where it was left.
   function slotDay(program, number) {
     const start = dayNumber(program.startDate);
     if (number < start) return null;
+    const away = awayOf(program).map(entry => [Math.max(dayNumber(entry.from), start), dayNumber(entry.until)]);
+    if (away.some(([from, until]) => number >= from && number < until)) return null;
     if (program.schedule === 'weekly') {
       // A date keeps the weekdays that were in force on it, so moving a day never rewrites what was planned before.
       const then = earlierWeeks(program).find(entry => number < dayNumber(entry.until));
       const weekdayThen = programDay => then ? then.weekdays[programDay.id] : programDay.weekday;
       return program.days.find(programDay => weekdayThen(programDay) === weekdayOf(number)) ?? null;
     }
-    const id = program.cycle[(number - start) % program.cycle.length];
+    const gone = away.reduce((days, [from, until]) => until <= number && until > from ? days + until - from : days, 0);
+    const id = program.cycle[(number - start - gone) % program.cycle.length];
     return id === null ? null : dayOf(program, id);
   }
 
@@ -541,6 +553,67 @@
     return { ...program, earlier: [...earlier.slice(0, -1), { ...last, until: dateOf(now + 1) }] };
   }
 
+  // ---------- several programs (2026-12-17) ----------
+  // One program is in use at a time. The others are saved beside it (workout-storage.js). Swapping one out must lose
+  // nothing of it, and the time it was away must not come back as missed workouts.
+
+  // A program being put aside on a date, for another one. What was planned up to then stays as it was, missed workouts
+  // included. Nothing more is planned from tomorrow, or from today when today's own workout is still to do: it was not
+  // missed, so it doesn't wait as if it were. Back on the same day it is today's again, a rotation comes back to it,
+  // and fixed weekdays go on with the day you come back (the same rule for both since 2026-12-17).
+  // On your own schedule there are no dates, so nothing changes: the next turn is simply the next turn.
+  // unstarted: the program was saved without ever being used, so it starts on the day it is first used.
+  function pause(program, today, workouts = [], { unstarted = false } = {}) {
+    const now = readDate(today, 'today');
+    if (!program || blocking(program).length || program.schedule === 'flexible' || openAway(program)) return program;
+    const due = slotDay(program, now);
+    const from = unstarted ? program.startDate : dateOf(due && !settledOn(program, due, today, workouts) ? now : now + 1);
+    return { ...program, away: [...awayOf(program), { from }] };
+  }
+
+  // A saved program being put back in use on a date. The time away is closed, so it was never planned. One that was
+  // away since before its first day starts now instead (or on its own start date, if that is still to come).
+  function resume(program, today) {
+    const now = readDate(today, 'today');
+    const open = openAway(program);
+    if (!open) return program;
+    const { away, ...rest } = program;
+    const start = dayNumber(program.startDate);
+    if (dayNumber(open.from) <= start) return { ...rest, startDate: dateOf(Math.max(start, now)) };
+    const closed = [...awayOf(program), ...(now > dayNumber(open.from) ? [{ from: open.from, until: today }] : [])];
+    return closed.length ? { ...rest, away: closed } : rest;
+  }
+
+  // A copy to change without touching the first: the same days, exercises and settings, with nothing done, skipped or
+  // missed in it. It is saved, not in use.
+  function duplicate(program, { id, name, today }) {
+    const { away, earlier, ...rest } = JSON.parse(JSON.stringify(program));
+    return pause({ ...rest, id, name, startDate: today, skipped: [] }, today, [], { unstarted: true });
+  }
+
+  // A name no other program here has: "Upper / lower", then "Upper / lower 2".
+  function uniqueName(name, taken) {
+    const used = new Set(taken.map(other => String(other ?? '').trim().toLowerCase()));
+    let candidate = name;
+    for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${name} ${n}`;
+    return candidate;
+  }
+
+  // The program as a week to look at, in the order it is trained:
+  //   { kind: 'weekly' | 'rotation' | 'flexible', cards: [{ day, when, short }], rest: [when] }
+  // when: "Monday", "Day 1" or "Workout 1". short: "Mon", "Day 1" or "1". rest: the days with nothing planned, short.
+  // Only for a program that passes check() (empty days aside).
+  const WEEK = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']];
+  function outline(program) {
+    if (program.schedule === 'flexible') {
+      return { kind: 'flexible', rest: [], cards: program.days.map((day, i) => ({ day, when: `Workout ${i + 1}`, short: String(i + 1) })) };
+    }
+    const places = program.schedule === 'weekly'
+      ? WEEK.map(([weekday, name]) => ({ day: program.days.find(day => day.weekday === weekday), when: name, short: name.slice(0, 3) }))
+      : program.cycle.map((id, i) => ({ day: dayOf(program, id), when: `Day ${i + 1}`, short: `Day ${i + 1}` }));
+    return { kind: program.schedule, cards: places.filter(place => place.day), rest: places.filter(place => !place.day).map(place => place.short) };
+  }
+
   // The template changes below never change the program they are given. Each gives back a new one,
   // or the one it was given when the day or the exercise it names isn't there.
   // They don't judge the values they are handed, and they step around damage. check() reports both.
@@ -648,6 +721,7 @@
     settings, frequencies, splits, anyDay, defaults, defaultWeekdays, newProgram, check, plans,
     canVaryWorkouts, workoutGroups, setWorkoutVariations, restoreWorkoutVariations,
     calendar, agenda, upcoming, skip, skipMissed, afterDelete, moveDay, settleMove,
+    pause, resume, duplicate, uniqueName, outline, blocking,
     addExercise, removeExercise, moveExercise, setSets, setExercise, replaceExercise, copyDay,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
