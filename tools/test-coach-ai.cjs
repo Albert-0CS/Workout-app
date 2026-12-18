@@ -674,6 +674,25 @@ test('Home loads nothing of the coach while it is off', () => {
   }
 });
 
+test('Home loads no coach files once a newer version has taken over the page (final review S2)', async () => {
+  const appended = [];
+  const slot = { hidden: true, setAttribute() {}, replaceChildren() {}, append() {} };
+  const node = () => ({ append() {}, setAttribute() {}, removeAttribute() {}, addEventListener() {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, style: {}, set textContent(v) { this.t = v; }, get textContent() { return this.t ?? ''; } });
+  const document = { querySelector: () => slot, createElement: () => ({ ...node(), set src(v) { appended.push(v); } }), head: { append: script => appended.push(script) }, visibilityState: 'visible', addEventListener() {} };
+  const store = { 'workout-optimizer:coach-ai': JSON.stringify({ on: true }), 'workout-optimizer:coach-ai-key': 'sk-test' };
+  for (const replaced of [true, false]) {
+    appended.length = 0;
+    const timers = [];
+    const navigator = { serviceWorker: { controller: { name: 'this version' } } };
+    vm.runInNewContext(read('coach-ai-home.js'), { document, navigator, window: { addEventListener() {} }, location: { search: '' }, localStorage: { getItem: name => store[name] ?? null }, URLSearchParams, setTimeout: run => timers.push(run), clearTimeout() {}, JSON, Date, Array, String, Promise });
+    assert.equal(timers.length, 1, 'the work is planned for later');
+    if (replaced) navigator.serviceWorker.controller = { name: 'a newer version' };
+    timers[0]();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(appended.length > 0, !replaced, replaced ? 'nothing loaded after the worker changed' : 'the same worker: the files load');
+  }
+});
+
 // ---------- backups and the pages ----------
 test('a backup never holds the key or anything of the AI coach, and the old keys are untouched', () => {
   const store = new Map();
@@ -688,8 +707,15 @@ test('a backup never holds the key or anything of the AI coach, and the old keys
   const after = JSON.stringify(S.exportAll(new Date(0)));
   assert.equal(after, before);
   assert.ok(!after.includes(LIVE) && !after.includes('AI-COACH') && !after.includes('coach-ai'));
-  const known = [...read('workout-storage.js').matchAll(/'(workout-optimizer:[\w-]+)'/g)].map(match => match[1]);
+  // None is one of the app's own saved keys (workout-storage.js keys). The record of what was sent is named once more
+  // there, only to be dropped when the phone is full (final review S1).
+  const source = read('workout-storage.js');
+  const own = source.slice(source.indexOf('const keys = {'), source.indexOf('};', source.indexOf('const keys = {')));
+  const known = [...own.matchAll(/'(workout-optimizer:[\w-]+)'/g)].map(match => match[1]);
+  assert.ok(known.includes('workout-optimizer:workouts'), 'the keys are read');
   for (const name of Object.values(A.keys)) assert.ok(!known.includes(name), `${name} is new`);
+  const named = [...source.matchAll(/'(workout-optimizer:coach-ai[\w-]*)'/g)].map(match => match[1]);
+  assert.deepEqual(named, [A.keys.log], 'only the record of what was sent, to drop it');
 });
 test('only the Coach page may reach the service, text is never HTML, and one file makes the request', () => {
   const csp = read('coach.html').match(/connect-src ([^;]+);/)[1];

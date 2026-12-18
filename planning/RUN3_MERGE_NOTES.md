@@ -56,3 +56,20 @@ Dry run: "96 joint actions and 4 titles would change in 105 files (and the two t
   - `s-history-nutrition` failed once on a slide timing ("moving left slides in from the left") while 3 jobs and `s-nutrition` were running. It passed alone with no change.
 - `phone-update` and `d3-sw-update` from `c50f1a1` pass at `/` and under `/Workout-app/`. One `phone-update` run at `/` failed with empty server replies while the server was busy, and passed again alone.
 - Not run: `nds-measure` and `nds-ring` (obsolete print-only probes). No screenshots were reviewed for layout; the merges brought no layout change of their own, and each step's review covered its pages at 375 and 320.
+
+## Fixes after the final review of 4755ad8 (2026-12-18)
+
+- **S1, full phone** (`workout-storage.js` `withRoom`): when a save doesn't fit, the least valuable data goes first: the AI coach's record of what it sent (`workout-optimizer:coach-ai-log`), then the oldest half of the rules coach's log, then the rest. Nothing the owner typed is dropped: chat, notes, workouts, programs and food are untouched.
+  - New test in `tools/test-programs.cjs`: a 147,000-character record and a full browser, with and without a rules log; the workout is saved and chat stays.
+  - Without the fix, it fails with `QuotaExceededError`.
+  - `tools/test-coach-ai.cjs` "the key is new" now checks the storage's own `keys` list, and that the record is the only coach key named in `workout-storage.js`.
+- **S2, stale Home** (`coach-ai-home.js`): the worker that served the page is kept at load. `work()` returns if another worker has taken over (the same test as the "+" button's `isStale`), so a newer version's coach files never load beside this page's storage code.
+  - New test in `tools/test-coach-ai.cjs`. It fails with the check removed.
+- **S3, the key** (`coach-ai-page.js:124`, `about.html:41`):
+  - Both now say the key is kept in this browser for this web address, and that any other site published at albert-0cs.github.io could read it.
+  - The $5 workspace limit and the expiry date are the stated protection. Step 2 is no longer "optional".
+  - Key screen pictures at 375 and 320: no sideways scroll (`/private/tmp/claude-501/s/432179624025/scratchpad/fix4/shots/`).
+- **Could, saved program with no id: fixed** (`workout-storage.js` `withId`, used in `readBackup` and `newPrograms`). On restore such a program gets an id made from its own content (`r` plus a hash), so restoring the same file again adds nothing. Not risky: it only adds a copy, never changes one already here. Putting such a program aside from the phone's own storage is unchanged; no version since 2026-12-01 makes one.
+  - New test in `tools/test-programs.cjs`.
+- **Going back (Could, one line):** on `c50f1a1`, a program that was away shows those days as missed workouts, since that version doesn't know `away`. Nothing is written until the owner taps Skip there.
+- Test counts: 691 in 25 suites (programs 26, AI coach 42). Restamped.

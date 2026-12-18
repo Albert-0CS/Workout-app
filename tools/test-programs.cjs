@@ -309,6 +309,43 @@ const test = async (name, run) => { await run(); passed.push(name); };
     assert.equal(other.json('program').id, 'pn');
   });
 
+  await test('a finished workout makes room by dropping the AI coach\'s record first, never what you entered (final review S1)', async () => {
+    const record = Array.from({ length: 30 }, (unused, i) => ({ id: 'l' + i, at: '2026-12-17T09:00:00.000Z', task: 'overview', request: 'x'.repeat(4900) }));
+    const rules = Array.from({ length: 4 }, (unused, i) => ({ id: 'r' + i, at: '2026-12-01T10:00:00.000Z' }));
+    for (const withRules of [false, true]) {
+    const here = seeded({ 'coach-ai-log': record, ...(withRules ? { 'coach-log': rules } : {}), 'coach-ai-chat': [{ who: 'you', text: 'Is my bench stuck?' }] });
+    const { storage } = here.tab(NEW);
+    const snapshot = await storage.saveDraft({ id: 'd1', date: '2026-12-18', exercises: [] }, null);
+    here.control.room = [...here.data.values()].join('').length + 10;
+    await storage.finish({ id: 'd1', date: '2026-12-18', exercises: [{ exerciseId: 'flat-bench-press', sets: [{ weight: 135, unit: 'lb', reps: 8 }] }] }, snapshot);
+    assert.equal(here.json('workouts').at(-1).id, 'd1', 'the workout is saved, not left as a draft');
+    assert.equal(here.json('coach-ai-log'), null, 'the AI coach\'s record went');
+    assert.deepEqual([here.json('coach-log')?.length ?? null, here.json('coach-ai-chat').length], [withRules ? 4 : null, 1], 'the rules coach\'s log and your chat stay, as there was room then');
+    }
+  });
+
+  await test('a saved program with no id is restored with one made from it, once (final review Could)', async () => {
+    const { id, ...noId } = plain(P.pause(B, '2026-11-30', [], { unstarted: true }));
+    const text = fileOf(A, [noId]);
+    const fresh = browser({ program: A });
+    const { storage } = fresh.tab(NEW);
+    const read = storage.readBackup(text);
+    assert.equal(read.summary.newPrograms, 1, 'it counts');
+    await storage.restoreBackup(read.backup, { useProgram: true });
+    const saved = storage.readSavedPrograms();
+    assert.equal(saved.length, 1);
+    assert.match(saved[0].id, /^r[0-9a-z]+$/);
+    assert.equal(saved[0].name, noId.name);
+    const before = fresh.text();
+    await storage.restoreBackup(storage.readBackup(text).backup, { useProgram: true });
+    assert.equal(fresh.text(), before, 'the same file again adds nothing');
+    // Taken not as the one in use, it is put aside like any other, with its id.
+    const other = browser({ program: A });
+    const two = other.tab(NEW).storage;
+    await two.restoreBackup(two.readBackup(fileOf({ ...noId, name: 'Old one' })).backup, { useProgram: false });
+    assert.deepEqual(two.readSavedPrograms().map(p => [p.name, /^r/.test(p.id)]), [['Old one', true]]);
+  });
+
   await test('damaged saved programs are passed over, and nothing throws', () => {
     for (const bad of ['text', [], { programs: 'x' }, { programs: [null, 3, [], B, B] }]) {
       const { storage } = seeded({ programs: bad }).tab(NEW);

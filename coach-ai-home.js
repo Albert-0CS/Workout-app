@@ -8,6 +8,11 @@
   if (!slot || new URLSearchParams(location.search).get('preview')) return;
   const el = (tag, className, ...children) => { const node = document.createElement(tag); if (className) node.className = className; node.append(...children.filter(Boolean)); return node; };
   const saved = name => { try { return JSON.parse(localStorage.getItem(`workout-optimizer:${name}`)); } catch { return null; } };
+  // The offline worker that served this page (final review S2): the coach's files are loaded late, so if a newer version
+  // took over meanwhile they would be that version's, beside this page's storage code. Then the row keeps its saved lines
+  // and the next visit to Home does the work. The same test as the "+" button's (app-navigation.js isStale).
+  const servedBy = typeof navigator !== 'undefined' && navigator.serviceWorker ? navigator.serviceWorker.controller : null;
+  const isStale = () => Boolean(servedBy) && navigator.serviceWorker.controller !== servedBy;
   const isOn = () => saved('coach-ai')?.on === true && Boolean(localStorage.getItem('workout-optimizer:coach-ai-key'));
   const files = [['weeklySets', 'weekly-sets.js'], ['workoutCoach', 'coach.js'], ['workoutEquipment', 'equipment.js'], ['coachAi', 'coach-ai.js'], ['coachAiData', 'coach-ai-data.js'],
     ['coachAiClient', 'coach-ai-client.js'], ['coachAiProgram', 'coach-ai-program.js'], ['coachAiTasks', 'coach-ai-tasks.js']];
@@ -89,7 +94,7 @@
   let timer = 0;
   let running = false;
   async function work() {
-    if (running || document.visibilityState !== 'visible' || !isOn()) return;
+    if (running || document.visibilityState !== 'visible' || !isOn() || isStale()) return;
     running = true;
     try {
       await load();

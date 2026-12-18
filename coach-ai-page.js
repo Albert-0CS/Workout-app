@@ -121,10 +121,10 @@
     });
     const step = (...text) => el('li', {}, ...text);
     return el('section', { class: 'coach-card', 'aria-labelledby': 'coach-key-title' }, el('h2', { id: 'coach-key-title' }, replacing ? 'Replace your key' : 'Add your key'),
-      el('p', { id: 'coach-key-note' }, 'A key is a long password that lets this app use your own Anthropic credit. It is kept on this phone only, never in a backup. Anyone holding this phone unlocked could read it.'),
+      el('p', { id: 'coach-key-note' }, 'A key is a long password that lets this app use your own Anthropic credit. It is kept in this browser on this phone, never in a backup. Any other site published at albert-0cs.github.io could read it too, and so could anyone holding this phone unlocked. So give it a $5 spend limit and an expiry date, as below.'),
       el('ol', { class: 'coach-steps' },
         step('Make an account at the ', outside('https://platform.claude.com', 'Claude Console'), ' and buy $5 of credit under ', outside('https://platform.claude.com/spending/billing', 'Billing'), '.'),
-        step('Optional but wise: make a ', outside('https://platform.claude.com/settings/workspaces', 'workspace'), ' for this app and set its monthly ', outside('https://platform.claude.com/spending/spend-limits', 'spend limit'), ' to $5.'),
+        step('Make a ', outside('https://platform.claude.com/settings/workspaces', 'workspace'), ' for this app and set its monthly ', outside('https://platform.claude.com/spending/spend-limits', 'spend limit'), ' to $5. Then a key that gets out can cost at most $5 a month.'),
         step('Create a ', outside('https://platform.claude.com/keys/api-keys', 'key'), ' in that workspace, with an expiry date. Copy it and paste it here.')),
       el('p', { class: 'coach-muted' }, 'Saving sends one tiny check with none of your data.'), form);
   }
@@ -350,7 +350,7 @@
     return [spending(state),
       el('section', { class: 'coach-card', 'aria-labelledby': 'coach-tasks' }, el('h2', { id: 'coach-tasks' }, 'What it does'), ...switches),
       replacing ? keyForm() : el('section', { class: 'coach-card', 'aria-labelledby': 'coach-key-row' }, el('h2', { id: 'coach-key-row' }, 'Your key'), el('p', {}, state.keyText),
-        el('p', { class: 'coach-muted' }, 'On this phone only, never in a backup. Anyone holding this phone unlocked could read it. If you lose the phone, delete the key in the Console.'),
+        el('p', { class: 'coach-muted' }, 'Kept in this browser on this phone, never in a backup. Any other site published at albert-0cs.github.io could read it, and so could anyone holding this phone unlocked. If you lose the phone, delete the key in the Console.'),
         el('div', { class: 'coach-actions' }, replace, twice('Delete key', 'Tap again to delete', () => { client.deleteKey(); view = 'chat'; draw(); toast('Key deleted from this phone.'); $('#coach-key')?.focus(); }))),
       sentList(),
       el('section', { class: 'coach-card', 'aria-labelledby': 'coach-off' }, el('h2', { id: 'coach-off' }, 'Turn it off'), el('p', { class: 'coach-muted' }, 'Nothing more is sent. Your key, chat and overviews stay on this phone until you clear them.'),

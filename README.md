@@ -24,7 +24,7 @@ node tools/serve.cjs            # then open http://127.0.0.1:8000/
 node tools/verify-project.cjs   # every unit test and structural check; must print PASS
 ```
 
-`serve.cjs` sends `Cache-Control: no-cache`, so the browser never mixes edited and cached files. Keep the same host and port: saved data belongs to that address. Add `?preview=sample` to Home for labelled sample numbers. `verify-project.cjs` runs 688 unit tests in 25 suites plus the offline worker's test, and checks the 211 profiles and every local reference, the offline fingerprint, the font and the food list. A GitHub Action (`.github/workflows/verify.yml`) runs the same on every push to `main` and every pull request. It reports; it does not stop publishing: GitHub Pages publishes `main` on its own, so run the checks before pushing. After changing any file the offline worker saves, run `node tools/stamp-offline.cjs`.
+`serve.cjs` sends `Cache-Control: no-cache`, so the browser never mixes edited and cached files. Keep the same host and port: saved data belongs to that address. Add `?preview=sample` to Home for labelled sample numbers. `verify-project.cjs` runs 691 unit tests in 25 suites plus the offline worker's test, and checks the 211 profiles and every local reference, the offline fingerprint, the font and the food list. A GitHub Action (`.github/workflows/verify.yml`) runs the same on every push to `main` and every pull request. It reports; it does not stop publishing: GitHub Pages publishes `main` on its own, so run the checks before pushing. After changing any file the offline worker saves, run `node tools/stamp-offline.cjs`.
 
 ## How it is built
 

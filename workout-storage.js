@@ -680,10 +680,18 @@ window.workoutStorage = (() => {
   const restorableProgram = program => isProgram(program) && typeof program.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(program.id) && Array.isArray(program.days);
   // The programs a restore adds to the saved ones: every one in the file that isn't here by id. The file's program in
   // use is among them when it isn't taken as the one in use here.
+  // A program with no id at all (none made by any version since 2026-12-01) is given one from its own content, so it is
+  // restored like the others, and the same file restored again finds it here (final review, 2026-12-18).
+  const contentId = program => {
+    let hash = 2166136261;
+    for (const char of JSON.stringify(program)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+    return `r${hash.toString(36)}`;
+  };
+  const withId = program => (isProgram(program) && (program.id === undefined || program.id === null) && Array.isArray(program.days) ? { ...program, id: contentId(program) } : program);
   function newPrograms(backup, useProgram) {
     const here = new Set([readProgram(), ...readShelf()].filter(Boolean).map(idOf));
     if (useProgram && backup.program) here.add(idOf(backup.program));
-    return [...(useProgram ? [] : [backup.program]), ...(backup.programs ?? [])]
+    return [...(useProgram ? [] : [backup.program]), ...(backup.programs ?? [])].map(withId)
       .filter(program => restorableProgram(program) && !here.has(program.id) && here.add(program.id));
   }
   // The id of the unfinished workout, if any. A restore never adds a workout with that id: it would hide the draft.
@@ -714,7 +722,7 @@ window.workoutStorage = (() => {
     for (const entry of (Array.isArray(data.bodyweight) ? data.bodyweight : []).map(readWeighIn).filter(Boolean)) weighIns.set(entry.date, entry);
     const program = data.program && typeof data.program === 'object' && !Array.isArray(data.program) ? data.program : null;
     const listed = new Set([idOf(program)]);   // each program once, also in a file that names one twice
-    const programs = (Array.isArray(data.programs) ? data.programs : []).filter(other => restorableProgram(other) && !listed.has(other.id) && listed.add(other.id));
+    const programs = (Array.isArray(data.programs) ? data.programs : []).map(withId).filter(other => restorableProgram(other) && !listed.has(other.id) && listed.add(other.id));
     const answers = data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers) ? data.answers : null;
     const deleted = Array.isArray(data.deleted) ? [...new Set(data.deleted.filter(isId))].slice(-MAX_DELETED) : [];
     // The food log's part is passed through untouched; nutrition-data.js reads it (readNutrition).
@@ -831,7 +839,8 @@ window.workoutStorage = (() => {
       // The file's program, when it is only saved, was last in use on the day of the backup: nothing after it was missed.
       const made = new Date(backup.exportedAt ?? NaN);
       const left = made < now ? made : now;
-      const joined = newPrograms(backup, program).map(other => other === backup.program ? paused(other, left, [...here, ...added].filter(isWorkout)) : other);
+      const fileProgramId = idOf(withId(backup.program));
+      const joined = newPrograms(backup, program).map(other => other === backup.program || (fileProgramId !== null && idOf(other) === fileProgramId && !isId(backup.program?.id)) ? paused(other, left, [...here, ...added].filter(isWorkout)) : other);
       const own = program ? ownVersion(backup) : null;
       let keep = program && current && idOf(current) !== idOf(backup.program) ? putFirst(shelf, paused(current, now)) : shelf;
       if (own) keep = [ownCopy(own, now), ...replaceIn(keep, backup.program)];
@@ -892,20 +901,32 @@ window.workoutStorage = (() => {
     const log = [...readCoachLog(), ...records].map(record => changes[record.id] ? { ...record, ...changes[record.id] } : record);
     localStorage.setItem(keys.coachLog, JSON.stringify(log.slice(-MAX_COACH_LOG)));
   });
-  // A workout comes before the coach's log. When a draft or a finished workout doesn't fit, the oldest half of the
-  // log is dropped and the write tried again, then the whole log. Only a full browser is answered this way.
+  // A workout comes before the coaches' logs. When a draft or a finished workout doesn't fit, the least valuable goes
+  // first and the write is tried again: the AI coach's record of what it sent (2026-12-18, final review S1; read only,
+  // and coach-ai-client.js drops it itself when it can't be written), then the oldest half of the rules coach's log, then
+  // the rest of it. Nothing you typed or logged is ever dropped. Only a full browser is answered this way.
   const isFull = error => /quota/i.test(`${error?.name} ${error?.message}`) || error?.code === 22 || error?.code === 1014;
+  const aiLog = 'workout-optimizer:coach-ai-log';
+  const makeRoom = [
+    () => { if (localStorage.getItem(aiLog) === null) return false; localStorage.removeItem(aiLog); return true; },
+    () => {
+      if (localStorage.getItem(keys.coachLog) === null) return false;
+      const kept = readCoachLog();
+      try { localStorage.setItem(keys.coachLog, JSON.stringify(kept.slice(Math.ceil(kept.length / 2)))); } catch { localStorage.removeItem(keys.coachLog); }
+      return true;
+    },
+    () => { if (localStorage.getItem(keys.coachLog) === null) return false; localStorage.removeItem(keys.coachLog); return true; },
+  ];
   function withRoom(run) {
-    for (let attempt = 0; ; attempt++) {
+    let step = 0;
+    for (;;) {
       try {
         return run();
       } catch (error) {
-        const log = localStorage.getItem(keys.coachLog);
-        if (!isFull(error) || log === null || attempt > 1) throw error;
-        if (attempt === 0) {
-          const kept = readCoachLog();
-          try { localStorage.setItem(keys.coachLog, JSON.stringify(kept.slice(Math.ceil(kept.length / 2)))); } catch { localStorage.removeItem(keys.coachLog); }
-        } else localStorage.removeItem(keys.coachLog);
+        if (!isFull(error)) throw error;
+        let dropped = false;
+        while (!dropped && step < makeRoom.length) dropped = makeRoom[step++]();
+        if (!dropped) throw error;
       }
     }
   }
