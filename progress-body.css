@@ -1,6 +1,6 @@
 /* The Body section of the Progress tab (history.html?view=body, since 2026-12-09): the rules nutrition-progress.js,
-   nutrition-photos.js and progress-body-ui.js need, copied from nutrition.css (which history.html does not load), plus
-   the sheet's and the toast's rise (P4, P8). Tokens come from styles.css. */
+   nutrition-photos.js and progress-body-ui.js need; the sheet, toast and field rules are a copy of
+   nutrition.css's (which history.html does not load). Tokens come from styles.css. */
 .history-page { --dock-height: 0px; }
 .food-message { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
 .button-link { border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
@@ -12,7 +12,7 @@
 .note.is-warning { color: var(--amber); }
 
 /* Fields: 16 px, so an iPhone never zooms on a tap (showcase review item 2). */
-.field { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
+.field { display: grid; align-content: start; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
 .field input, .field select { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
 .field input[aria-invalid="true"] { border-color: var(--error); }
 .field input[type="date"] { appearance: none; -webkit-appearance: none; min-width: 0; }
@@ -100,12 +100,6 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 .progress-more { display: grid; gap: var(--space-3); }
 .progress-more summary { display: flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-control); cursor: pointer; }
 .progress-more[open] summary { margin-bottom: var(--space-1); }
-/* The line chart's look, as classes: chart.js sets it as style attributes, which the Content Security Policy refuses
-   until chart.js sets them through the style object (progress-body-ui.js wraps the call meanwhile). */
-.wo-line-trend { fill: none; stroke: var(--primary); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.wo-line-gap { stroke: var(--primary); stroke-width: 1.5; stroke-dasharray: 3 5; opacity: .45; }
-.wo-line-dot { fill: var(--muted); stroke: var(--surface); stroke-width: 1; }
-
 /* Progress photos. */
 .photo-add { display: grid; gap: var(--space-2); }
 .photo-add .choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -139,13 +133,7 @@ dialog.photo-viewer::backdrop { background: #000d; }
   .progress-card { padding: var(--space-3); }
 }
 
-/* Sheets and the photo view rise in, the toast lifts in (P4, P8: 160 to 200 ms, the app's easing). */
+/* The sheet's and the toast's motion is styles.css's (P4, P8); only the photo view is this page's own. */
 @media (prefers-reduced-motion: no-preference) {
-  dialog.sheet[open] { animation: body-sheet-rise 200ms var(--ease); }
-  dialog.sheet[open]::backdrop { animation: body-fade 200ms var(--ease); }
-  dialog.photo-viewer[open] { animation: body-fade 180ms var(--ease); }
-  .toast:not([data-empty]) { animation: body-toast-rise 180ms var(--ease); }
+  dialog.photo-viewer[open] { animation: motion-fade var(--motion-rise) var(--ease); }
 }
-@keyframes body-sheet-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes body-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes body-toast-rise { from { transform: translate(-50%, 10px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }

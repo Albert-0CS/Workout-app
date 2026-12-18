@@ -324,12 +324,7 @@ test('the History page, its scripts and the figure\'s pictures are saved for off
     assert.ok(shell.includes(file), file);
   }
   const page = fs.readFileSync(path.join(root, 'history.html'), 'utf8');
-  // The Progress tab's new files (track P, 2026-12-09) join shellFiles at the merge (service-worker.js is track D3's):
-  // listed here until then, and said on every run. Empty this list when the worker lists them.
-  const notYetInShell = ['progress-body.css', 'progress-data.js', 'progress-workout-stats.js', 'progress-muscles.js', 'progress-nutrition.js', 'progress-body-ui.js', 'progress-page.js',
-    'nutrition-progress.js', 'muscle-stimulus.js', 'muscle-stimulus.css'].filter(file => !shell.includes(file));
-  if (notYetInShell.length) console.log('NOTE: not yet in the offline list (service-worker.js shellFiles, at the merge): ' + notYetInShell.join(', '));
-  for (const [, src] of page.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)) assert.ok(shell.includes(src) || notYetInShell.includes(src), 'history.html loads ' + src);
+  for (const [, src] of page.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)) assert.ok(shell.includes(src), 'history.html loads ' + src);
 });
 
 // ---------- the program builder's sets-per-muscle check (planSets, 2026-12-05) ----------

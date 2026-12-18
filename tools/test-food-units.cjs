@@ -13,6 +13,7 @@ const O = require(path.join(root, 'nutrition-online.js'));
 const L = require(path.join(root, 'nutrition-local.js'));
 const build = require(path.join(__dirname, 'build-usda-foods.cjs'));
 const oldMain = require(path.join(__dirname, 'fixtures', 'old-app', 'nutrition-data-b616afe.js'));
+const oldPhone = require(path.join(__dirname, 'fixtures', 'old-app', 'nutrition-data-c262570.js'));
 const oldEarlier = require(path.join(__dirname, 'fixtures', 'old-app', 'nutrition-data-2dcf8ed.js'));
 
 const passed = [];
@@ -163,6 +164,46 @@ test('an entry keeps the unit you typed as a note; it shows "1.5 cups (237 g)"; 
   const plain = entryOf(egg, { amount: 120, unit: 'g' });
   assert.equal('shown' in plain, false);
   assert.equal('gPerMl' in plain.per, false);
+});
+
+test('switching the unit without typing keeps the unit chosen and the exact amount; the phone\'s older copy still reads it', () => {
+  // 100 g, switched to lb: the field shows 0.22, which alone is 99.8 g, so the note was dropped (review of 2026-12-17).
+  const lb = choice(rice, 'lb');
+  const kept = N.keptAmount(lb, 0.22, 100, 'g');
+  assert.deepEqual(kept, { amount: 100, unit: 'g', servingIndex: 0, shown: { amount: 0.22, unit: 'lb', of: 100 } });
+  const e = entryOf(rice, kept);
+  assert.deepEqual([e.amount, e.unit, e.kcal, e.shown], [100, 'g', 130, { amount: 0.22, unit: 'lb', of: 100 }]);
+  assert.equal(N.amountText(e), '0.22 lb (100 g)');
+  assert.deepEqual(N.entryStart(e, N.entryUnits(e, rice)), { choice: N.entryUnits(e, rice).find(c => c.key === 'lb'), value: 0.22, exact: 100 });
+  // Every unit, from every whole gram: the unit always stays, and so does the amount.
+  for (const food of [rice, egg, milk]) for (const unit of N.foodUnits(food).filter(c => c.kind === 'measure' && c.unit !== food.base)) for (let g = 25; g <= 600; g += 1.7) {
+    const exact = N.round1(g);
+    const field = unit.toBase === 1 || unit.unit === 'ml' || unit.unit === 'g' ? N.round1(exact / unit.toBase) : Math.round(exact / unit.toBase * 100) / 100;
+    const made = entryOf(food, N.keptAmount(unit, field, exact, food.base));
+    assert.deepEqual([made.amount, made.shown?.unit, made.shown?.amount], [exact, unit.unit, field], `${exact} ${food.base} in ${unit.unit}`);
+  }
+  // It goes where the note goes: the food's last amount, meals, Copy yesterday, an edit.
+  const used = N.usedFood(rice, kept, NOW);
+  assert.deepEqual(used.lastAmount.shown, kept.shown);
+  assert.deepEqual(N.startUnit(used, N.foodUnits(used)), { choice: choice(rice, 'lb'), value: 0.22, exact: 100 });
+  assert.deepEqual(N.mealItemFromEntry(e).shown, kept.shown);
+  assert.deepEqual(N.copyEntries([e], { day: '2026-12-09', now: NOW, makeId: () => 'c' })[0].shown, kept.shown);
+  assert.deepEqual(N.reamount(e, 100, 'g', NOW, { shown: kept.shown }).shown, kept.shown);
+  // Not once the amount is another, and not a note that says something else.
+  assert.equal(N.shownOf({ ...e, amount: 120 }), null);
+  assert.equal(N.shownOf({ ...e, shown: { amount: 0.5, unit: 'lb', of: 100 } }), null);
+  assert.equal(N.shownOf({ ...e, shown: { amount: 0.22, unit: 'lb' } }), null, 'a note saved before is judged as before');
+  // A switch that converts exactly has the plain note, as typed ones have.
+  assert.deepEqual(N.keptAmount(choice(rice, 'oz'), 3.53, 100, 'g').shown, N.shownOf({ ...e, shown: { amount: 3.53, unit: 'oz' } }) ? { amount: 3.53, unit: 'oz' } : { amount: 3.53, unit: 'oz', of: 100 });
+  // The older copies read the entry, its food and its meal, and show grams.
+  const meal = N.makeMeal({ id: 'm', name: 'Bowl', items: [N.mealItemFromEntry(e)], now: NOW });
+  for (const old of [oldPhone, oldMain]) {
+    assert.equal(old.checkEntry(e), true);
+    assert.equal(old.checkMeal(meal), true);
+    assert.equal(old.readNutrition({ entries: [e], foods: [used], meals: [meal] }).total, 0);
+    assert.equal(old.amountText(e), '100 g');
+  }
+  assert.equal(oldPhone.reamount(e, 150, 'g', NOW).kcal, 195);
 });
 
 test('the note goes through copyPer, saved meals, logging a meal and Copy yesterday; a stale one is dropped', () => {

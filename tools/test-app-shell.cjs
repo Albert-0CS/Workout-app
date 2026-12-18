@@ -67,16 +67,11 @@ const pageChecks = (file, want) => {
 };
 // The app's own pages are the HTML files in the offline worker's saved set (review D1-2 S3). Each must carry the brief's
 // exact line; only exercise profiles may use the looser one, and no other root page may exist with or without one.
-const shellPages = [...read('service-worker.js').matchAll(/'([\w-]+\.html)'/g)].map(m => m[1]).filter(file => fs.existsSync(path.join(root, file)));
-// FOR THE LEAD, at merge: these pages belong to other tracks, which add the policy in their own worktrees. In this
-// worktree they do not have it yet, so they are checked only when they carry it. Empty this list once merged, so every
-// main page must carry the line.
-const pendingAtMerge = new Set(['index.html', 'workout.html', 'nutrition.html', 'history.html', 'library.html', 'about.html']);
+const shellPages = [...read('service-worker.js').matchAll(/'([\w-]+\.html)'/g)].map(m => m[1]);
 const policed = [];
 test('the main pages carry the brief\'s exact policy and theme-color, with no inline style or script', () => {
-  assert.ok(shellPages.includes('program.html') && shellPages.includes('offline.html'), 'the worker\'s list names the pages');
+  for (const page of ['index.html', 'workout.html', 'nutrition.html', 'history.html', 'program.html', 'library.html', 'offline.html', 'about.html']) assert.ok(shellPages.includes(page), `${page} is in the worker's list`);
   for (const file of shellPages) {
-    if (pendingAtMerge.has(file) && cspOf(read(file)) === null) continue;
     pageChecks(file, policy);
     assert.ok(!/\sstyle="/.test(read(file)), `${file}: no style attribute`);
     policed.push(file);

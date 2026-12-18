@@ -61,8 +61,8 @@
 
 /* Motion (P8): the chevron turns and the opened text rises in; none of it under reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-  .about-chevron { transition: transform 200ms var(--ease); }
-  .about-more[open] .about-more-body { animation: about-rise 200ms var(--ease) both; }
-  .about-link-button { transition: transform 120ms var(--ease); }
+  .about-chevron { transition: transform var(--motion-quick) var(--ease); }
+  .about-more[open] .about-more-body { animation: about-rise var(--motion-rise) var(--ease) both; }
+  .about-link-button { transition: transform var(--motion-press) var(--ease); }
 }
 @keyframes about-rise { from { opacity: 0; transform: translateY(-6px); } }

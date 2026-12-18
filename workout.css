@@ -73,7 +73,7 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
 .focus-option input:checked + span { border-color: var(--primary); background: var(--primary); color: var(--bg); }
 .focus-option:hover input:checked + span { border-color: var(--primary-hover); background: var(--primary-hover); }
 @media (prefers-reduced-motion: no-preference) {
-  .focus-option span { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
+  .focus-option span { transition: background-color var(--motion-quick) var(--ease), border-color var(--motion-quick) var(--ease), color var(--motion-quick) var(--ease); }
 }
 .setup-continue { min-height: 52px; font-size: 1rem; }
 .setup-continue:disabled { opacity: .6; cursor: default; }
@@ -294,8 +294,8 @@ html:has(.exercise-sheet[open]) { overflow: hidden; }
 .confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
 .confirm-actions .button { flex: 1 1 140px; min-height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
-  .exercise-sheet[open] { animation: sheet-rise 220ms cubic-bezier(.22, 1, .36, 1); }
-  .exercise-sheet[open]::backdrop, .logger-confirm[open]::backdrop { animation: fade-in 180ms ease; }
+  .exercise-sheet[open] { animation: sheet-rise var(--motion-rise) var(--ease); }
+  .exercise-sheet[open]::backdrop, .logger-confirm[open]::backdrop { animation: fade-in var(--motion-rise) var(--ease); }
 }
 @keyframes sheet-rise { from { opacity: 0; transform: translateY(24px); } }
 @keyframes fade-in { from { opacity: 0; } }
@@ -587,8 +587,8 @@ html:has(.share-card[open]) { overflow: hidden; }
 .share-actions .button[hidden] { display: none; }
 #share-title:focus { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .share-card[open] { animation: sheet-rise 220ms cubic-bezier(.22, 1, .36, 1); }
-  .share-card[open]::backdrop { animation: fade-in 180ms ease; }
+  .share-card[open] { animation: sheet-rise var(--motion-rise) var(--ease); }
+  .share-card[open]::backdrop { animation: fade-in var(--motion-rise) var(--ease); }
 }
 .summary-actions .button[hidden] { display: none; }
 

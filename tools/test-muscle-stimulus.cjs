@@ -316,7 +316,7 @@ test('motion only without reduced motion; the module paints the turntable\'s fig
   const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, '');
   assert.ok(!/transition|animation/.test(outside), 'every transition sits inside prefers-reduced-motion: no-preference');
   assert.ok(/transition: opacity/.test(css), 'the colors fade in');
-  assert.ok(/\[data-leaving\] \{ opacity: 0; transition-duration: 200ms; \}/.test(css), 'and the old colors fade out');
+  assert.ok(/\[data-leaving\] \{ opacity: 0; transition-duration: var\(--motion-rise\); \}/.test(css), 'and the old colors fade out');
   assert.ok(!/nowrap/.test(css), 'legend words may wrap at large text sizes');
   assert.equal(S.settings.floor, 0.22);
   const js = fs.readFileSync(path.join(root, 'muscle-stimulus.js'), 'utf8');

@@ -13,9 +13,9 @@
 /* The colors fade in when a period is painted (P3); when it changes, the new colors fade in over the old, then the old
    layer fades out (200 ms), so a muscle the new period did not train fades away. Reduced motion: at once. */
 @media (prefers-reduced-motion: no-preference) {
-  .rotation-frame .stimulus-layer { transition: opacity 400ms var(--ease, ease-out); }
+  .rotation-frame .stimulus-layer { transition: opacity var(--motion-slow) var(--ease, ease-out); }
   .rotation-frame .stimulus-layer[data-entering] { opacity: 0; }
-  .rotation-frame .stimulus-layer[data-leaving] { opacity: 0; transition-duration: 200ms; }
+  .rotation-frame .stimulus-layer[data-leaving] { opacity: 0; transition-duration: var(--motion-rise); }
 }
 
 /* The legend: a grey "No sets" chip, then the ramp, words under both, and one sentence. */

@@ -178,7 +178,8 @@
       ] };
     });
     const grouping = state.period === 'year' ? 'month' : state.period === 'month' ? 'week' : 'day';
-    const plot = el('div', { class: 'stats-chart-plot progress-draw-in' });
+    // One element for every redraw: chart.js grows the bars in once per container (P3), never again on a new time frame.
+    const plot = state.plot ??= el('div', { class: 'stats-chart-plot' });
     plot.dataset.metric = metric.color;
     // A tap on a bar (or Enter on it) lists that period's workouts under the graph.
     const sessionStatus = el('p', { class: 'stats-session-status', role: 'status' });
@@ -205,9 +206,6 @@
         ariaLabel: `${metric.label} by ${grouping}, ${PERIODS[state.period].label.toLowerCase()}.`,
         emptyText: 'No workouts logged in this time frame yet', onSelect: showSessions,
       });
-      // The bars grow in once, the first time the graph is drawn (P3); never again on a redraw.
-      if (state.drawn) plot.classList.remove('progress-draw-in');
-      if (box.offsetParent !== null) state.drawn = true;
     };
     return el('figure', { class: 'stats-chart' },
       el('div', { class: 'chart-toolbar' }, el('h3', {}, metric.label),

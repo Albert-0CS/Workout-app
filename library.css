@@ -156,13 +156,13 @@
 /* Motion (P8), only when it is welcome: the filter panel and the empty state rise in, the download bar fills
    smoothly, and the finished card settles. Reduced motion shows every end state at once. */
 @media (prefers-reduced-motion: no-preference) {
-  .library :is(.button, .exercise-tags button) { transition: transform 120ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease); }
-  .library-empty:not([hidden]) { animation: library-rise 200ms var(--ease) both; }
-  :is(.offline-guides-progress, .offline-guides-panel, .offline-guides-message):not([hidden]) { animation: library-rise 180ms var(--ease) both; }
-  .offline-guides-bar span { transition: transform 250ms var(--ease); }
-  .offline-guides[data-state="done"] h2::before { animation: library-pop 260ms var(--ease) both; }
+  .library :is(.button, .exercise-tags button) { transition: transform var(--motion-press) var(--ease), background-color var(--motion-quick) var(--ease), border-color var(--motion-quick) var(--ease); }
+  .library-empty:not([hidden]) { animation: library-rise var(--motion-rise) var(--ease) both; }
+  :is(.offline-guides-progress, .offline-guides-panel, .offline-guides-message):not([hidden]) { animation: library-rise var(--motion-rise) var(--ease) both; }
+  .offline-guides-bar span { transition: transform var(--motion-slow) var(--ease); }
+  .offline-guides[data-state="done"] h2::before { animation: library-pop var(--motion-rise) var(--ease) both; }
   @media (max-width: 650px) {
-    .library-filters:not([hidden]) { animation: library-rise 200ms var(--ease) both; }
+    .library-filters:not([hidden]) { animation: library-rise var(--motion-rise) var(--ease) both; }
   }
 }
 @keyframes library-rise { from { opacity: 0; transform: translateY(8px); } }

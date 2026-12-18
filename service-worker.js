@@ -5,9 +5,9 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '67bd5ce449';
+const shellVersion = '4e726ab21f';
 // The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
-const shellStamped = '2026-12-13';
+const shellStamped = '2026-12-17';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -77,6 +77,8 @@ const shellFiles = [
   'workout-why.js', 'workout-sheets.js', 'workout-summary.js',
   // Progress: Body | Workout | Nutrition and the stimulus figure (2026-12-09).
   'muscle-stimulus.js', 'muscle-stimulus.css',
+  'progress-body.css', 'progress-data.js', 'progress-workout-stats.js', 'progress-muscles.js',
+  'progress-nutrition.js', 'progress-body-ui.js', 'progress-page.js',
   // The one way to start a workout (2026-12-08): Home loads it, and the tab bar's "+" fetches it on other pages.
   'start-flow.js',
   // 2e: the Open Food Facts client. Its answers are never saved here: the fetch handler leaves other origins alone.

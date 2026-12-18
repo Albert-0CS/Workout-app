@@ -41,26 +41,37 @@
   // photo view) it moves inside it, so its message and Undo can be seen and tapped there.
   let undoAction = null;
   let toastTimer = 0;
+  let leaveTimer = 0;
   function placeToast() {
     const open = [sheet, ...document.querySelectorAll('dialog')].find(dialog => dialog.open);
     const home = open || document.body;
     if (toastBox.parentElement !== home) home.append(toastBox);
   }
   function clearToast() {
+    clearTimeout(leaveTimer);
+    toastBox.classList.remove('is-leaving');
     toastBox.setAttribute('data-empty', '');
     toastText.textContent = '';
     undoButton.hidden = true;
     undoAction = null;
+  }
+  // Its time up, the message leaves with the app's short exit (.is-leaving in styles.css), as on the Nutrition tab.
+  function toastTimeUp() {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { clearToast(); return; }
+    toastBox.classList.add('is-leaving');
+    leaveTimer = setTimeout(clearToast, 140);
   }
   function toast(text, undo = null, label = 'Undo') {
     placeToast();
     undoAction = undo;
     undoButton.hidden = !undo;
     undoButton.textContent = label;
+    clearTimeout(leaveTimer);
+    toastBox.classList.remove('is-leaving');
     toastBox.removeAttribute('data-empty');
     toastText.textContent = text;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(clearToast, 6000);
+    toastTimer = setTimeout(toastTimeUp, 6000);
   }
   undoButton.addEventListener('click', async () => {
     const run = undoAction;
@@ -110,13 +121,23 @@
     const name = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
     return `[data-${name}${node.dataset[key] ? `="${CSS.escape(node.dataset[key])}"` : ''}]`;
   };
+  // A double tap on Save never lands on what is under the closed sheet (as on the Nutrition tab): a real tap is ignored for
+  // about a third of a second after the sheet closes. Taps made by script are never held.
+  let quietUntil = 0;
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || Date.now() >= quietUntil) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('mousedown', event => { if (event.isTrusted && Date.now() < quietUntil) event.preventDefault(); }, true);
   sheet.addEventListener('close', () => {
     dirty = false;
     placeToast();
+    quietUntil = Date.now() + 350;
     const back = opener;
     opener = null;
     if (!back) return;
-    if (back.isConnected) back.focus();
+    if (back.isConnected) back.focus({ preventScroll: true });
     const selector = selectorOf(back);
     refocus = selector ? { selector, until: Date.now() + 4000 } : null;
   });
@@ -128,7 +149,7 @@
       const active = document.activeElement;
       if (active && active !== document.body && active.isConnected) return;
       const again = progressBox.querySelector(refocus.selector);
-      if (again) { again.focus(); refocus = null; }
+      if (again) { again.focus({ preventScroll: true }); refocus = null; }
     }).observe(progressBox, { childList: true, subtree: true });
   }
 
@@ -243,28 +264,6 @@
     const box = $('[data-progress]');
     if (box) put(box, h('p', { class: 'food-message', role: 'status', text: 'The app was updated in another window. Reload to continue.' }));
   });
-
-  // chart.js's line chart sets its line and dot look as style attributes, which the page's Content Security Policy
-  // refuses (the trend line would not show, and the console would say so). Until chart.js sets them through the style
-  // object (Needs at merge, D1), the call is wrapped: for its own duration only, a style attribute on an SVG element goes
-  // in through the style object instead. Nothing else on the page is touched.
-  const chart = window.WorkoutChart;
-  if (chart?.renderLine && !chart.renderLine.cspSafe) {
-    const draw = chart.renderLine;
-    const plain = SVGElement.prototype.setAttribute;
-    const safe = function (container, options) {
-      const own = Object.prototype.hasOwnProperty.call(SVGElement.prototype, 'setAttribute');
-      SVGElement.prototype.setAttribute = function (name, value) {
-        if (String(name).toLowerCase() === 'style') { this.style.cssText = String(value); return; }
-        return Element.prototype.setAttribute.call(this, name, value);
-      };
-      try { return draw.call(this, container, options); } finally {
-        if (own) SVGElement.prototype.setAttribute = plain; else delete SVGElement.prototype.setAttribute;
-      }
-    };
-    safe.cspSafe = true;
-    chart.renderLine = safe;
-  }
 
   // Only what nutrition-progress.js and nutrition-photos.js use (the same names nutrition.js gave them). refreshDay:
   // there is no day screen here.

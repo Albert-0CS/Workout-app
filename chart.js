@@ -11,8 +11,11 @@
 //   current: index | null,              // the bar for today's period: it keeps the color, others go neutral (optional)
 //   selected: index | null,             // highlighted bar (optional)
 //   onSelect: index => {},              // click / Enter on a bar (optional)
+//   include: number | null,             // a value the axis must reach even when every bar is lower, such as a target (optional)
 //   animate: false,                     // skip the draw-in on the first drawing (optional; renderLine takes it too)
 // })
+// After a render, container.woChartY(value) is the value's y in the chart's own viewBox, for a page that lays a line over
+// the bars (the calorie target on Progress).
 (() => {
   const ns = 'http://www.w3.org/2000/svg';
   const svgEl = (tag, attrs = {}, text) => {
@@ -70,7 +73,8 @@
     const withUnit = text => (unit ? `${text} ${unit}` : text);
     const values = bars.map(bar => bar.value || 0);
     const hasData = values.some(Boolean);
-    const ticks = niceTicks(Math.max(...values, 0));
+    const include = Number.isFinite(options.include) ? options.include : 0;
+    const ticks = niceTicks(Math.max(...values, 0, include));
     const top = ticks[ticks.length - 1];
 
     const width = Math.round(Math.max(260, container.clientWidth || 600));
@@ -209,6 +213,7 @@
     highlight();
     enter(container, wrapper, options);
     container.woChartShow = show;
+    container.woChartY = yOf;
     container.replaceChildren(wrapper);
     return index => { selected = index; highlight(); };
   }

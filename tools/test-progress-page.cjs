@@ -218,6 +218,40 @@ test('history.html: the CSP line, theme colour, the three sections and the Body 
   assert.ok(/\.field input, \.field select \{[^}]*font-size: 1rem/.test(read('progress-body.css')), 'Body fields are 16 px');
 });
 
+// chart.js runs on a stand-in page: just enough DOM to read the axis it draws.
+function chartAxis(options) {
+  const make = () => ({ attrs: {}, kids: [], style: { setProperty() {} }, dataset: {}, classList: { add() {}, toggle() {} }, setAttribute(key, value) { assert.notEqual(key, 'style', 'no style attribute (CSP)'); this.attrs[key] = value; },
+    append(...kids) { this.kids.push(...kids); }, replaceChildren(...kids) { this.kids = kids; }, addEventListener() {}, contains: () => false, textContent: '' });
+  const document = { createElement: make, createElementNS: make, querySelector: () => ({}), addEventListener() {}, removeEventListener() {}, head: make() };
+  const window = {};
+  require('node:vm').runInNewContext(read('chart.js'), { window, document, Intl });
+  const box = Object.assign(make(), { clientWidth: 343 });
+  window.WorkoutChart.render(box, { bars: [420, 0, 0].map(value => ({ label: 'x', value })), format: String, animate: false, ...options });
+  const svg = box.kids[0].kids[0];
+  const ticks = svg.kids.filter(node => node.attrs.class === 'wo-chart-axis').map(node => Number(node.textContent));
+  return { ticks, top: ticks.at(-1), y: box.woChartY, svg };
+}
+test('chart.js include: the axis reaches a target above every bar; without it the axis is as before (review 1, M2)', () => {
+  assert.deepEqual(chartAxis({}).ticks, [0, 200, 400, 600]);
+  assert.deepEqual(chartAxis({ include: null }).ticks, [0, 200, 400, 600], 'no target');
+  assert.deepEqual(chartAxis({ include: 300 }).ticks, [0, 200, 400, 600], 'a value under the bars changes nothing');
+  const reached = chartAxis({ include: 2300 });
+  assert.ok(reached.top >= 2300, 'the axis reaches 2,300: ' + reached.ticks);
+  const grid = reached.svg.kids.filter(node => /grid|baseline/.test(node.attrs.class)).map(node => node.attrs.y1);
+  assert.ok(reached.y(2300) >= grid.at(-1) && reached.y(2300) < grid[0], 'the line lies inside the plot');
+  assert.equal(reached.y(reached.top), grid.at(-1));
+  const page = read('progress-nutrition.js');
+  assert.equal(page.match(/format, include: target,/g)?.length, 2, 'both Progress graphs pass their target');
+  assert.ok(!/niceTicks|chartIncludes/.test(page), 'the page draws no axis of its own');
+  assert.ok(!/SVGElement\.prototype/.test(read('progress-body-ui.js')), 'no patch on the browser (review 2, S4)');
+});
+
+test('links to the workouts name the Workout section; only the tab bar opens the last section used', () => {
+  for (const file of fs.readdirSync(root).filter(name => name.endsWith('.html'))) assert.ok(!/href="history\.html"/.test(read(file)), file + ': history.html needs ?view=');
+  assert.equal(read('workout.html').match(/href="history\.html\?view=workout"/g)?.length, 2);
+  for (const file of ['assisted-dip.html', 'assisted-pull-up.html']) assert.ok(read(file).includes('href="history.html?view=workout"'), file);
+});
+
 test('the Nutrition tab sends ?view=progress to Body on Progress and no longer loads the Body files', () => {
   const page = read('nutrition.js');
   assert.ok(/get\('view'\) === 'progress'\) \{ location\.replace\('history\.html\?view=body'\); return; \}/.test(page));

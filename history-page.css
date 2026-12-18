@@ -210,18 +210,14 @@ a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
 
 /* Motion (P3, P6, P8): inside no-preference only, so reduced motion shows every final state at once. */
 @media (prefers-reduced-motion: no-preference) {
-  .progress-panel.is-entering-forward { animation: progress-in-forward 220ms var(--ease); }
-  .progress-panel.is-entering-back { animation: progress-in-back 220ms var(--ease); }
-  .week-rest, .nw-stats-body { transition: grid-template-rows 240ms var(--ease); }
-  .week-more-chevron, .nw-chevron { transition: transform 220ms var(--ease); }
-  .progress-draw-in .wo-chart-bar { transform-box: fill-box; transform-origin: bottom; animation: progress-bar-grow 420ms var(--ease) both; }
-  .progress-draw-in .wo-chart-bar:nth-of-type(2n) { animation-delay: 30ms; }
-  .progress-draw-in .wo-chart-bar:nth-of-type(3n) { animation-delay: 60ms; }
-  .week-muscle-bar i { transform-origin: left; transform: scaleX(0); transition: transform 420ms var(--ease); }
+  .progress-panel.is-entering-forward { animation: progress-in-forward var(--motion-rise) var(--ease); }
+  .progress-panel.is-entering-back { animation: progress-in-back var(--motion-rise) var(--ease); }
+  .week-rest, .nw-stats-body { transition: grid-template-rows var(--motion-slow) var(--ease); }
+  .week-more-chevron, .nw-chevron { transition: transform var(--motion-slow) var(--ease); }
+  .week-muscle-bar i { transform-origin: left; transform: scaleX(0); transition: transform var(--motion-fill) var(--ease); }
   [data-week].is-filled .week-muscle-bar i { transform: none; }
   .history-page .button:active:not(:disabled), .nw-stats-toggle:active, .history-page .row:active { transform: scale(.97); }
-  .history-page .button, .history-page .row { transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease); }
+  .history-page .button, .history-page .row { transition: background-color var(--motion-quick) var(--ease), border-color var(--motion-quick) var(--ease), color var(--motion-quick) var(--ease), transform var(--motion-press) var(--ease); }
 }
 @keyframes progress-in-forward { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 @keyframes progress-in-back { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
-@keyframes progress-bar-grow { from { transform: scaleY(0); } to { transform: none; } }

@@ -260,6 +260,19 @@
   // An entry's (or meal item's) display note, when it still describes the stored amount (D177): a known unit, the entry
   // in g or ml, and the note converting to the stored amount. Anything else (an older copy changed the amount, a copy
   // without gPerMl) gives null, and the entry shows in g or ml as before.
+  // of (2026-12-17): the unit was switched and nothing typed, so the exact g or ml was kept and the note is that amount
+  // rounded as the field shows it (to 0.01, to 0.1 in g or ml: "0.22 lb" for 100 g). It holds only while the stored amount is still exactly of.
+  // Notes without it are judged as before; older copies ignore it and show g or ml.
+  const noteHolds = (shown, amount, toBase) => Math.abs(round1(shown.amount * toBase) - amount) <= unitSettings.shownSlack;
+  const noteKept = (shown, amount, toBase) => isAmount(shown.of) && shown.of === amount
+    && Math.abs(shown.amount - amount / toBase) <= (['g', 'ml'].includes(shown.unit) ? 0.0501 : 0.0051) + 0.05 / toBase;
+  // What the amount step stores when only the unit was switched: exact, in the base unit, and value, the number on screen.
+  function keptAmount(choice, value, exact, base) {
+    const amount = round1(exact);
+    if (choice.unit === base) return { amount, unit: base, servingIndex: 0, shown: null };
+    const shown = { amount: value, unit: choice.unit };
+    return { amount, unit: base, servingIndex: 0, shown: noteHolds(shown, amount, choice.toBase) ? shown : { ...shown, of: amount } };
+  }
   function shownOf(record) {
     const shown = record?.shown;
     const per = record?.per;
@@ -267,7 +280,8 @@
     if (!isAmount(shown.amount) || shown.amount <= 0 || shown.amount > unitSettings.mostShown || shown.unit === per.base) return null;
     const choice = unitChoices({ base: per.base, servings: [], gPerMl: per.gPerMl }).find(item => item.key === shown.unit);
     if (!choice || !isAmount(record.amount)) return null;
-    return Math.abs(round1(shown.amount * choice.toBase) - record.amount) <= unitSettings.shownSlack ? { amount: shown.amount, unit: shown.unit } : null;
+    if (noteHolds(shown, record.amount, choice.toBase)) return { amount: shown.amount, unit: shown.unit };
+    return noteKept(shown, record.amount, choice.toBase) ? { amount: shown.amount, unit: shown.unit, of: shown.of } : null;
   }
   // "1.5 cups", "0.25 cup", "3 oz": plural only above 1.
   const unitText = (amount, unit) => `${round1(amount) === amount ? fmtCount(amount) : amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${!isMeasure(unit) ? unit : amount <= 1 ? measures[unit].name : measures[unit].names}`;
@@ -278,7 +292,7 @@
     const shown = shownOf(entry);
     if (shown) {
       const choice = choices.find(item => item.key === shown.unit);
-      if (choice) return { choice, value: shown.amount };
+      if (choice) return { choice, value: shown.amount, ...(shown.of ? { exact: shown.of } : {}) };
     }
     if (entry.unit === 'serving') {
       const choice = choices.find(item => item.kind === 'serving' && item.label === (entry.servingLabel || '1 serving') && (entry.per.base === 'serving' || item.size === entry.per.servingSize))
@@ -443,7 +457,7 @@
   // A food after it is logged: its last amount, when, and how often. shown: the unit typed, when not g, ml or a serving
   // (D175), so the next time opens on "1.5 cups" again; older copies of the app ignore it.
   const usedFood = (food, { amount, unit, servingIndex = 0, shown = null }, now) => ({
-    ...food, lastAmount: { amount, unit, servingIndex: unit === 'serving' ? servingIndex : 0, ...(shown ? { shown: { amount: shown.amount, unit: shown.unit } } : {}) },
+    ...food, lastAmount: { amount, unit, servingIndex: unit === 'serving' ? servingIndex : 0, ...(shown ? { shown: { amount: shown.amount, unit: shown.unit, ...(shown.of ? { of: shown.of } : {}) } } : {}) },
     lastUsedAt: now, useCount: (food.useCount || 0) + 1,
   });
 
@@ -455,7 +469,10 @@
     const shown = last?.shown;
     if (last && last.unit === food.base && shown && isMeasure(shown.unit)) {
       const choice = choices.find(item => item.key === shown.unit);
-      if (choice && isAmount(shown.amount) && shown.amount > 0 && Math.abs(round1(shown.amount * choice.toBase) - last.amount) <= unitSettings.shownSlack) return { choice, value: shown.amount };
+      if (choice && isAmount(shown.amount) && shown.amount > 0) {
+        if (noteHolds(shown, last.amount, choice.toBase)) return { choice, value: shown.amount };
+        if (noteKept(shown, last.amount, choice.toBase)) return { choice, value: shown.amount, exact: shown.of };
+      }
     }
     const start = startAmount(food);
     if (start.unit === 'serving') {
@@ -2729,7 +2746,7 @@
     photoBytes, mbText, photoStorageText, photoWarn, photoWarnText, photoFileName, photoZipName, photoMeta, photoMetaText, exportBytes, exportSizeText, checkPhotoMeta,
     readPhotoMeta, photoImportPlan, photoImportText, comparePoses, poseOrder, photoTrendKg, photoTrendText,
     // Units (D175 to D180).
-    measures, unitSettings, volumeOf, densityOf, unitChoices, foodUnits, readUnitAmount, storedAmount, shownOf, unitText, entryStart, entryUnits, startUnit, copyPer,
+    measures, unitSettings, volumeOf, densityOf, unitChoices, foodUnits, readUnitAmount, storedAmount, keptAmount, shownOf, unitText, entryStart, entryUnits, startUnit, copyPer,
     // Editing a food as you log it, Save as my food, meal totals and small wins (2026-12-09).
     unitGap, readOwnCopy, ownCopy, editedFood, isCopiedFrom, slotTotals, winCrossed,
   };

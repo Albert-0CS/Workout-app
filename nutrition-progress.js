@@ -37,6 +37,10 @@
     state.today = D.dayKey();
     if (!state.loaded) put(box, h('p', { class: 'note', text: 'Reading your progress…' }));
     window.foodPhotos?.refresh();
+    const failed = text => put(box, h('p', { class: 'food-message', role: 'status', 'data-progress-failed': true, text }));
+    // A database that neither opens nor fails (another tab holding it, a browser fault): said after a while. If it answers
+    // later, the cards replace this.
+    const slow = state.loaded ? 0 : setTimeout(() => { if (mine === ticket) failed('Your progress is taking too long to open. Close other tabs with this app, then reload the page. Your weigh-ins are not affected.'); }, 8000);
     try {
       const [measurements, goal, target, profile, fatGoal] = await Promise.all([S.allMeasurements(), S.readSetting('goal'), S.targetFor(state.today, { count: false }), S.readSetting('profile'),
         S.readSetting('fatGoal')]);
@@ -47,7 +51,9 @@
     } catch (error) {
       if (mine !== ticket) return;
       console.warn('Progress could not be read.', error);
-      put(box, h('p', { class: 'food-message', 'data-progress-failed': true, text: 'Your progress could not be read in this browser. Reload the page to try again. Your weigh-ins are not affected.' }));
+      failed('Your progress could not be read in this browser. Reload the page to try again. Your weigh-ins are not affected.');
+    } finally {
+      clearTimeout(slow);
     }
   }
   // A weigh-in saved on Home in another tab, or after the phone wakes: draw again from what is stored.

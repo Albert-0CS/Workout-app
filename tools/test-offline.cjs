@@ -233,6 +233,19 @@ async function testGuides() {
     assert.deepEqual(one.files.sort(), ['b.html', 'b.webp'], 'shared.webp stays: c still uses it');
     assert.deepEqual(guides.giveBack(small, [], 6e6), { pages: [], files: [], bytes: 0 });
   }
+  // 2026-12-17: guides an earlier run saved count too, so the reserve is found even when this run saved nothing; this
+  // run's go first. A guide not wholly saved is never counted.
+  {
+    const all = Object.fromEntries(small.guides.flatMap(guide => [...guide.slice(1), guide[0]]).map(file => [file, small.files[file][1]]));
+    const pages = small.guides.map(guide => guide[0]);
+    assert.deepEqual(guides.savedOrder(small, all, []), pages, 'in the order saved');
+    assert.deepEqual(guides.savedOrder(small, all, [pages[0]]), [...pages.slice(1), pages[0]], 'this run\'s last, so given back first');
+    assert.ok(guides.giveBack(small, guides.savedOrder(small, all, []), 1).bytes >= 1);
+    const { [pages[2]]: gone, ...part } = all;
+    assert.deepEqual(guides.savedOrder(small, part, []), pages.slice(0, 2));
+    assert.equal(guides.readSaved({ format: 1, complete: false, files: all, gaveBack: 3 }).gaveBack, 3, 'the count stays for the next visit');
+    assert.equal('gaveBack' in guides.readSaved({ format: 1, files: all, gaveBack: 'x' }), false);
+  }
   assert.equal(guides.roomFor(23e6, {}), null);
 
   // The worker: a never-opened profile and its picture, saved by Download all guides, open with no signal.
@@ -300,6 +313,42 @@ async function testGuides() {
       assert.ok(shell.has(new URL(asset, scope).href), `${page}: missing offline dependency ${asset}`);
     }
   }
+
+  // Every script and stylesheet a saved page loads is in the saved set, or the page is broken with no signal (the logger
+  // and Progress both were, before 2026-12-17). Three ways in: the page's own tags, files a saved stylesheet names, and
+  // files a saved script fetches later by name (the tab bar's "+", history.js's imports, chart.js's stylesheet).
+  const local = reference => !/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(reference);
+  const bare = reference => reference.split(/[?#]/)[0].replace(/^\.\//, '');
+  const inShell = file => shell.has(new URL(file, scope).href);
+  // Not in the shell on purpose: the worker itself, and files with a cache of their own.
+  const elsewhere = new Set(['service-worker.js', ...['barcodeFiles', 'foodDataFiles'].flatMap(name => vm.runInNewContext(worker.match(new RegExp(`const ${name} = (\\[[^\\]]*\\]);`))[1]))]);
+  const shellNames = [...shell.keys()].map(url => url.slice(scope.length));
+  const savedPages = shellNames.filter(name => name.endsWith('.html'));
+  assert.ok(savedPages.length >= 8, `${savedPages.length} saved pages`);
+  let tagged = 0, onDemand = 0;
+  for (const page of savedPages) {
+    const markup = fs.readFileSync(path.join(root, page), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const wanted = [...markup.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g), ...[...markup.matchAll(/<link\b[^>]*>/g)]
+      .filter(([tag]) => /\brel="(?:stylesheet|preload|manifest)"/.test(tag)).map(([tag]) => tag.match(/\bhref="([^"]+)"/))].map(match => match[1]);
+    for (const reference of wanted.filter(local)) { tagged++; assert.ok(inShell(bare(reference)), `${page} loads ${reference}, which is not in shellFiles: the page would break offline`); }
+  }
+  for (const file of shellNames.filter(name => name.endsWith('.css'))) {
+    for (const [, reference] of fs.readFileSync(path.join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\(("|')data:.*?\1\)/g, '').matchAll(/(?:url\(|@import\s+(?!url\())['"]?([^'")\s]+)/g)) {
+      if (!local(reference)) continue;
+      const target = path.posix.join(path.posix.dirname(file), bare(reference));
+      assert.ok(inShell(target), `${file} uses ${target}, which is not in shellFiles`);
+    }
+  }
+  for (const file of shellNames.filter(name => name.endsWith('.js'))) {
+    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    for (const [, reference] of text.matchAll(/['"`]((?:\.\/)?(?:[\w-]+\/)*[\w.-]+\.(?:js|css))['"`]/g)) {
+      const name = bare(reference);
+      if (elsewhere.has(name) || !fs.existsSync(path.join(root, name))) continue;
+      onDemand++;
+      assert.ok(inShell(name), `${file} names ${name}, which is not in shellFiles: loading it later would fail offline`);
+    }
+  }
+  assert.ok(tagged >= 70 && onDemand >= 7, `the scan found its references (${tagged} in pages, ${onDemand} by name in scripts)`);
 
   const manifest = await (await get('manifest.webmanifest', 'cors', 'manifest')).json();
   assert.equal(manifest.scope, './');

@@ -136,9 +136,14 @@
     if (stage && turntable) {
       if (!stage.querySelector('[data-rotation-frame]')) turntable.build(stage, []);
       // muscle-stimulus.js paints the stage itself (a canvas per view) and answers with a promise.
+      const neutral = () => {
+        for (const layer of stage.querySelectorAll('.stimulus-layer')) layer.remove();   // an earlier frame's colors
+        turntable.paint(stage, []);
+      };
       if (S?.paint && result) {
-        try { Promise.resolve(S.paint(stage, result)).catch(error => { console.warn(error); turntable.paint(stage, []); }); } catch (error) { console.warn(error); turntable.paint(stage, []); }
-      } else turntable.paint(stage, []);
+        const failed = error => { console.warn(error); neutral(); };
+        try { Promise.resolve(S.paint(stage, result)).catch(failed); } catch (error) { failed(error); }
+      } else neutral();
     }
     drawLegend(result);
   }

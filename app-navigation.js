@@ -1,7 +1,7 @@
 (() => {
   // The tab bar (changed 2026-12-08): Home, Nutrition, Progress, Program and Library, and a round "+" that starts a
   // workout through start-flow.js. Log left the bar: "+" is the one way in, and the logger marks no tab.
-  // Progress is history.html (workout history and stats, with its Workouts | Nutrition switch).
+  // Progress is history.html (Body | Workout | Nutrition).
   const destinations = [
     ['index.html', 'Home', 'house'],
     ['nutrition.html', 'Nutrition', 'fork-knife'],

@@ -1439,8 +1439,9 @@
     let count = choice.kind === 'serving' ? start.value : 1;
     // The exact amount of food in g or ml, kept while you only switch units (review 2, S2): the field shows it rounded,
     // and until you type, what is logged is this, never the rounded number read back. written: what the app wrote.
-    let exact = null;
-    let written = null;
+    // start.exact: an entry or food whose unit was switched that way before opens on the same exact amount.
+    let exact = choice.kind === 'measure' && start?.exact > 0 ? start.exact : null;
+    let written = exact !== null ? typedText(start.value) : null;
     const amountInput = numberInput(choice.kind === 'measure' ? typedText(start.value) : '', 'decimal', { 'data-grams': true, 'data-amount': true });
     amountInput.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); onSubmit(); } });
     const select = h('select', { class: 'unit-select', 'data-unit': true }, choices.map(item => h('option', { value: item.key, text: optionText(item, base) })),
@@ -1473,7 +1474,7 @@
       const typed = D.readUnitAmount(amountInput.value, choice);
       if (typed.error) return { error: typed.error };
       const stored = exact !== null && amountInput.value === written && D.round1(exact) > 0
-        ? { amount: D.round1(exact), unit: base, servingIndex: 0, shown: choice.unit === base ? null : { amount: typed.value, unit: choice.unit } }
+        ? D.keptAmount(choice, typed.value, exact, base)
         : D.storedAmount(choice, typed.value, base);
       const totals = D.totalsFor(perFor(choice), stored.amount, stored.unit);
       return totals ? { ...stored, choice, totals, baseAmount: exact !== null && amountInput.value === written ? exact : typed.value * choice.toBase } : { error: 'That amount gives numbers too large to save.' };
@@ -1527,7 +1528,7 @@
     const where = () => {
       if (choice.kind === 'serving') return { key: choice.key, value: count };
       const typed = D.readUnitAmount(amountInput.value, choice);
-      return typed.error ? null : { key: choice.key, value: typed.value };
+      return typed.error ? null : { key: choice.key, value: typed.value, ...(exact !== null && amountInput.value === written ? { exact } : {}) };
     };
     return { nodes: [unitField, stepper, amountField, parts, live, gapNote], read, where, focusGrams: () => (choice.kind === 'measure' ? amountInput : select).focus(), choice: () => choice };
   }
@@ -1553,7 +1554,7 @@
     const id = newId();
     const saved = state.foods.some(item => item.id === food.id);
     const choices = D.foodUnits(food);
-    const opening = start ? { choice: choices.find(item => item.key === start.key), value: start.value } : D.startUnit(food, choices);
+    const opening = start ? { choice: choices.find(item => item.key === start.key), value: start.value, exact: start.exact } : D.startUnit(food, choices);
     const log = async () => {
       const now = controls.read();
       if (now.error) { controls.focusGrams(); return; }

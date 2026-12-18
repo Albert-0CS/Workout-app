@@ -82,6 +82,9 @@
 .row:hover { border-color: var(--primary-border); }
 .row-main { min-width: 0; }
 .row-name { display: block; font-weight: var(--weight-text); overflow-wrap: anywhere; }
+/* A long USDA name is cut to two lines on the day only (2026-12-17); the saved name, the button's name and the sheet it
+   opens keep all of it. */
+.entries .row-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .row-sub { display: block; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .row-nums { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .row-nums span { display: block; }
@@ -155,7 +158,6 @@ dialog.sheet::backdrop { background: #000a; }
 .note.is-warning { color: var(--amber); }
 .empty-state { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--muted); }
 /* Open Food Facts (2e): the add sheet's online row, the results' status and credit, the check screen's marks. */
-.online-row { display: grid; }
 .online-search { justify-content: flex-start; gap: var(--space-2); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border-color: var(--border); background: var(--surface-raised); text-align: left; overflow-wrap: anywhere; }
 .online-search .app-icon { --icon-size: 20px; color: var(--primary); }
 .online-status { color: var(--text); overflow-wrap: anywhere; }
@@ -268,34 +270,6 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 .style-compare thead th { color: var(--muted); font-size: .8125rem; font-weight: var(--weight-text); }
 .style-compare td:last-child { font-weight: var(--weight-text); }
 
-/* Day | Progress (2d, D27), and the Progress view: weight, goal, body fat, measurements. The line charts are
-   chart.js's renderLine (its axis and tip use chart.css). */
-.view-switch, .range-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); margin-top: var(--space-3); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface); }
-.range-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0; background: var(--surface-raised); }
-.view-switch .button, .range-switch .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); }
-.range-switch .button { font-size: .8125rem; white-space: nowrap; }
-.view-switch .button[aria-pressed="true"], .range-switch .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
-.progress { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
-.progress-card { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
-.progress-head h2 { font-size: 1rem; font-weight: var(--weight-title); }
-.progress-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.progress-big span { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.progress-big small { color: var(--muted); font-size: var(--font-label); }
-.progress-line { font-weight: var(--weight-text); text-wrap: pretty; }
-.progress-mass { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-weight: var(--weight-text); font-variant-numeric: tabular-nums; }
-.progress-form { display: grid; gap: var(--space-2); }
-.progress-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.progress-status:empty { display: none; }
-.progress-chart { min-width: 0; }
-.progress-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.progress-site { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.progress-site-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.progress-site-head h3 { font-size: .9375rem; font-weight: var(--weight-title); }
-.progress-site-value { font-weight: var(--weight-text); font-variant-numeric: tabular-nums; }
-.progress-more { display: grid; gap: var(--space-3); }
-.progress-more summary { display: flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-control); cursor: pointer; }
-.progress-more[open] summary { margin-bottom: var(--space-1); }
-.method-choice .choice-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .field input[type="date"] { appearance: none; -webkit-appearance: none; min-width: 0; }
 
 @media (max-width: 700px) {
@@ -311,10 +285,6 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
   /* Each macro on two lines (the number, then its unit or "/ target g"), so the three bars sit level whatever the
      numbers, as on Home below 360 px. */
   .macro-nums small { display: block; }
-  .progress-form-fields { grid-template-columns: minmax(0, 1fr); }
-  /* "3 months" on one line at 320 px (review 2026-12-03, optional 12). */
-  .range-switch .button { padding-inline: 0; font-size: .75rem; }
-  .progress-card { padding: var(--space-3); }
 }
 
 /* The calendar strip on the day screen (2026-12-04): Home's strip (styles.css), above the date row. */
@@ -357,32 +327,6 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
   .extra-nums small { display: block; }
 }
 
-/* ---------- progress photos (2d, second commit) ---------- */
-.photo-add { display: grid; gap: var(--space-2); }
-.photo-add .choice-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.photo-add .choice-row .button { min-height: 44px; }
-.photo-section { display: grid; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.photo-section h3 { font-size: .9375rem; font-weight: var(--weight-title); }
-.photo-panel { display: grid; gap: var(--space-3); min-width: 0; }
-.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.photo-grid:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: var(--radius-md); }
-.photo-ask { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); }
-.photo-thumb { display: grid; gap: var(--space-1); width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted); font: inherit; font-size: .75rem; text-align: left; cursor: pointer; }
-.photo-thumb img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--radius-md); background: var(--surface-raised); }
-.photo-thumb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.photo-caption { overflow-wrap: anywhere; }
-.photo-compare-pickers, .photo-compare-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.photo-compare .field select { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-2); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
-.photo-half { display: grid; gap: var(--space-1); min-width: 0; margin: 0; }
-.photo-half img { aspect-ratio: auto; object-fit: contain; }
-.photo-half figcaption { display: grid; font-size: .8125rem; }
-.photo-half-date { color: var(--text); font-weight: var(--weight-title); }
-.photo-half-weight { color: var(--muted); font-variant-numeric: tabular-nums; }
-.photo-export .button-primary { justify-self: start; }
-dialog.photo-viewer { width: min(720px, 100%); max-width: 100%; max-height: 100%; margin: auto; padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
-dialog.photo-viewer::backdrop { background: #000d; }
-.photo-viewer-inner { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
-.photo-viewer-frame img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; border-radius: var(--radius-md); background: #000; }
 /* ---------- 2026-12-09: editing a food as you log it, meal totals, motion (P1 to P3, P15) ---------- */
 /* Fields at 16 px or more, so an iPhone never zooms on them; the day's hidden date picker too (focused when showPicker is
    not there). */
@@ -396,15 +340,13 @@ dialog.photo-viewer::backdrop { background: #000d; }
 @media (prefers-reduced-motion: no-preference) {
   /* P1: a short pulse on what changed: a meal's totals, a new row, the water circle, a saved food's name; P2: the
      protein line when its target is reached. 150 to 250 ms. */
-  .slot-totals.is-bumped { animation: food-bump 220ms ease-out; }
-  .entries .row.is-new { animation: food-glow 240ms ease-out; }
-  .extras .goal-ring.is-bumped { animation: food-bump 220ms ease-out; }
-  #sheet-title.is-saved { animation: food-bump 220ms ease-out; transform-origin: left center; }
-  .macro.is-won { animation: food-bump 240ms ease-out; }
-  .macro.is-won .bar { animation: food-glow 240ms ease-out; }
-  .leave-confirm { animation: food-rise 180ms ease-out; }
-  /* The message leaves the way it came (D1's toast exit; styles.css takes this over at the merge). */
-  .toast.is-leaving { opacity: 0; transform: translateY(6px); transition: opacity 140ms ease-in, transform 140ms ease-in; }
+  .slot-totals.is-bumped { animation: food-bump var(--motion-rise) var(--ease); }
+  .entries .row.is-new { animation: food-glow var(--motion-slow) var(--ease); }
+  .extras .goal-ring.is-bumped { animation: food-bump var(--motion-rise) var(--ease); }
+  #sheet-title.is-saved { animation: food-bump var(--motion-rise) var(--ease); transform-origin: left center; }
+  .macro.is-won { animation: food-bump var(--motion-rise) var(--ease); }
+  .macro.is-won .bar { animation: food-glow var(--motion-slow) var(--ease); }
+  .leave-confirm { animation: food-rise var(--motion-rise) var(--ease); }
 }
 @keyframes food-bump { 0% { transform: scale(1); } 45% { transform: scale(1.06); } 100% { transform: scale(1); } }
 @keyframes food-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); } 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 55%, transparent); } 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent); } }

@@ -28,7 +28,7 @@
     return node;
   };
   const ready = Boolean(H && D && P && Chart && window.nutritionStorage?.readHistoryLog);
-  const state = { offset: 0, macro: 'protein', log: null, error: null, read: 0, shown: false, stats: false, drawnIn: false };
+  const state = { offset: 0, macro: 'protein', log: null, error: null, read: 0, shown: false, stats: false };
   const macroNames = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
   const plural = (count, word) => `${D.fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
   const kcalText = n => `${D.fmtInt(n)} kcal`;
@@ -150,10 +150,10 @@
     const bars = barsOf(week, 'kcal', 'kcal');
     const format = n => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 });
     chartBox.nwDraw = () => {
-      Chart.render(chartBox, { bars, unit: 'kcal', format, include: target ? [target] : [],
+      Chart.render(chartBox, { bars, unit: 'kcal', format, include: target,
         ariaLabel: `Calories each day, ${words}${target ? `, against your target of ${kcalText(target)}` : ''}. Days with nothing logged are left out of the average.`,
         emptyText: `Nothing logged ${words}` });
-      return drawTarget(chartBox, bars, target, format);
+      return drawTarget(chartBox, bars, target);
     };
     chartBox.nwKey = shown => { $('[data-nw-key="calories"]').textContent = keyText(target, shown, 'calorie target', kcalText); };
   }
@@ -184,10 +184,10 @@
     const bars = barsOf(week, key, 'g');
     const format = n => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
     chartBox.nwDraw = () => {
-      Chart.render(chartBox, { bars, unit: 'g', format, include: target ? [target] : [],
+      Chart.render(chartBox, { bars, unit: 'g', format, include: target,
         ariaLabel: `${name} each day in grams, ${words}${target ? `, against your target of ${target} g` : ''}. Days with nothing logged are left out of the average.`,
         emptyText: `Nothing logged ${words}` });
-      return drawTarget(chartBox, bars, target, format);
+      return drawTarget(chartBox, bars, target);
     };
     chartBox.nwKey = shown => { $('[data-nw-key="macros"]').textContent = keyText(target, shown, `${name.toLowerCase()} target`, n => `${D.fmtInt(n)} g`); };
   }
@@ -199,62 +199,20 @@
     return `Dashed line: your ${what}, ${text(target)}.`;
   }
 
-  // The target line, laid over chart.js's bars on the chart's own scale. The axis must reach the target, or the line
-  // would vanish exactly when the days are furthest under it (review 1, M2): each graph passes include: [target] to
-  // chart.js (the option lands with the merge); until chart.js has it, the axis is drawn again here to the same steps
-  // chart.js uses, and the bars set to it. Gives whether the line was drawn, or 'empty' with no bar to draw against.
-  const chartIncludes = () => /\binclude\b/.test(String(Chart.render));
-  function niceTicks(max) {
-    if (!(max > 0)) return [0, 1];
-    const rough = max / 4;
-    const magnitude = 10 ** Math.floor(Math.log10(rough));
-    const stepSize = [1, 2, 2.5, 5, 10].map(m => m * magnitude).find(s => s >= rough);
-    const ticks = [];
-    for (let t = 0; t < max + stepSize * 0.001; t += stepSize) ticks.push(Math.round(t * 1000) / 1000);
-    if (ticks.at(-1) < max) ticks.push(ticks.at(-1) + stepSize);
-    return ticks;
-  }
-  const ns = 'http://www.w3.org/2000/svg';
-  const svgNode = (tag, attrs, text) => {
-    const node = document.createElementNS(ns, tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  function drawTarget(chartBox, bars, target, format) {
+  // The target line, laid over chart.js's bars on the chart's own scale. Each graph passes include: target, so the axis
+  // reaches it even when every day is under it (review 1, M2). Gives whether the line was drawn, or 'empty' with no bar
+  // to draw against.
+  function drawTarget(chartBox, bars, target) {
+    if (target === null) return false;
+    if (!bars.some(bar => bar.value > 0)) return 'empty';
     const svg = chartBox.querySelector('svg.wo-chart-svg');
-    if (!svg || target === null || svg.querySelector('.wo-chart-target')) return target !== null;
-    const max = Math.max(...bars.map(bar => bar.value || 0), 0);
-    if (!(max > 0)) return 'empty';
     const base = svg.querySelector('.wo-chart-baseline');
-    const grids = svg.querySelectorAll('.wo-chart-grid');
-    if (!base || !grids.length) return false;
-    const y0 = Number(base.getAttribute('y1'));
-    const yTop = Number(grids[grids.length - 1].getAttribute('y1'));
-    const plot = y0 - yTop;
-    const x1 = Number(base.getAttribute('x1'));
-    const x2 = Number(base.getAttribute('x2'));
-    const ticks = niceTicks(Math.max(max, target));
-    const top = ticks.at(-1);
-    if (!chartIncludes() && niceTicks(max).at(-1) < top) {
-      // chart.js drew the axis for the bars alone: draw it again to reach the target, and the bars to that axis.
-      for (const node of svg.querySelectorAll('.wo-chart-grid, .wo-chart-axis')) node.remove();
-      const firstBar = svg.querySelector('.wo-chart-bar');
-      ticks.forEach((tick, i) => {
-        const y = y0 - (tick / top) * plot;
-        if (i) svg.insertBefore(svgNode('line', { class: 'wo-chart-grid', x1, x2, y1: y, y2: y }), firstBar);
-        svg.insertBefore(svgNode('text', { class: 'wo-chart-axis', x: x1 - 8, y: y + 4, 'text-anchor': 'end' }, format(tick)), firstBar);
-      });
-      svg.querySelectorAll('.wo-chart-bar').forEach((rect, i) => {
-        const value = bars[i]?.value || 0;
-        const h = value ? Math.max(3, (value / top) * plot) : 2;
-        rect.setAttribute('y', y0 - h);
-        rect.setAttribute('height', h);
-      });
-    }
-    const y = y0 - (target / top) * plot;
+    const y = chartBox.woChartY(target);
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    const attrs = { class: 'nw-target-line', x1: base.getAttribute('x1'), x2: base.getAttribute('x2'), y1: y, y2: y, 'aria-hidden': 'true' };
+    for (const [key, value] of Object.entries(attrs)) line.setAttribute(key, value);
     // Under the hit areas, so a tap on the line still reads the day.
-    svg.insertBefore(svgNode('line', { class: 'nw-target-line', x1, x2, y1: y, y2: y, 'aria-hidden': 'true' }), svg.querySelector('.wo-chart-hit'));
+    svg.insertBefore(line, svg.querySelector('.wo-chart-hit'));
     return true;
   }
 
@@ -314,16 +272,14 @@
     });
   }
 
-  // Charts size to their box: drawn once shown and again when the width changes. The bars grow in the first time (P3).
+  // Charts size to their box: drawn once shown and again when the width changes. The bars grow in the first time (P3, chart.js).
   function drawCharts() {
     if (!state.shown || !model || box.hidden) return;
     for (const chartBox of document.querySelectorAll('[data-nw-chart]')) {
       if (!chartBox.nwDraw || chartBox.offsetParent === null) continue;
-      chartBox.classList.toggle('progress-draw-in', !state.drawnIn);
       const shown = chartBox.nwDraw();
       chartBox.nwKey?.(shown);
     }
-    state.drawnIn = true;
   }
   let width = 0;
   if ('ResizeObserver' in window) new ResizeObserver(() => {

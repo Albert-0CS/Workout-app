@@ -1,20 +1,18 @@
 # Workout Optimizer
 
-A private strength-training and nutrition log that works offline on a phone. It is for people who lift with a program and want to know **why** the bar goes up: every target it sets comes with its reason, and nothing changes without asking. There is no account, no server and no tracking; everything stays in the phone's browser, with a backup file you keep.
+A private strength-training and nutrition log that works offline on a phone. It is for people who lift with a program and want to know **why** the bar goes up: every target it sets comes with its reason, and it asks before it backs off, swaps an exercise or changes your program. There is no account, no server of its own and no tracking; everything stays in the phone's browser, with a backup file you keep.
 
 It is a web app installed to the Home Screen (published on GitHub Pages: <https://albert-0cs.github.io/Workout-app/>), written in plain HTML, CSS and JavaScript: no build step and nothing to install. The one third-party library, the ZXing barcode reader, is bundled in `vendor/`.
 
-<!-- For the lead: retake the three screenshots after the merge (Home is trimmed in this release), at 390 x 844 and device scale 2. -->
-
 | Home: today's workout | The logger: one exercise at a time | An exercise profile |
 | --- | --- | --- |
-| ![Home with today's program workout, its targets and the calendar strip](docs/readme/home.webp) | ![The logger: Barbell Back Squat open, its sets as a table with last time beside each, the tick to log a set](docs/readme/logger.webp) | ![The Barbell Back Squat profile: the movement picture and the anatomy figure you turn with a finger](docs/readme/profile.webp) |
+| ![Home: the calendar strip and the next program workout with its targets](docs/readme/home.webp) | ![The logger: Barbell Back Squat open, Why this target, and its sets as a table with last time beside each and the tick to log a set](docs/readme/logger.webp) | ![The Barbell Back Squat profile: the movement picture and the anatomy figure you turn with a finger](docs/readme/profile.webp) |
 
 **What it does**
 
-- **Programs and the logger.** 17 splits (weekly, rotation or your own schedule). The logger starts each set on its target with last time beside it; a tick logs it, a one-tap "reps left" rating follows, and a rest timer runs. Done / Now / Up next keeps the whole workout in view.
+- **Programs and the logger.** 15 ready-made splits, or your own (weekly, rotation or your own schedule). The logger starts each set on its target with last time beside it; a tick logs it, a one-tap "reps left" rating follows, and a rest timer runs. Done / Now / Up next keeps the whole workout in view.
 - **Progress.** One tab with **Body | Workout | Nutrition**. Body has the weight trend, body fat, measurements and progress photos; Workout has the history, personal bests, stats and sets per muscle for the week; Nutrition has calories, macros and statistics over time. A stimulus figure shades each muscle by the work it got in the week: each working set counts fully for the muscles it mainly trains and a quarter for the muscles that assist.
-- **Nutrition.** A food log with 7,700 generic foods on the phone (USDA), Open Food Facts brands and barcode scans only when you ask, units that convert without changing what is stored, calorie and macro targets with the reason for each number, water, steps, weigh-ins, body fat, measurements and progress photos.
+- **Nutrition.** A food log with 7,700 generic foods on the phone (USDA), Open Food Facts brands and barcode scans only when you ask, units that convert without changing what is stored, calorie and macro targets with the reason for each number, water and steps. A database food can be saved as your own.
 - **The library.** 211 exercises, each with a movement picture and an anatomy figure (amber for main muscles, cyan for helpers, violet for the joint action).
 
 ## Run it and test it
@@ -26,7 +24,7 @@ node tools/serve.cjs            # then open http://127.0.0.1:8000/
 node tools/verify-project.cjs   # every unit test and structural check; must print PASS
 ```
 
-`serve.cjs` sends `Cache-Control: no-cache`, so the browser never mixes edited and cached files. Keep the same host and port: saved data belongs to that address. Add `?preview=sample` to Home for labelled sample numbers. `verify-project.cjs` runs 472 unit tests in 17 suites plus the offline worker's test, and checks the 211 profiles and every local reference, the offline fingerprint, the font and the food list. <!-- For the lead: recount after the merge (add the PASS lines' numbers). --> A GitHub Action (`.github/workflows/verify.yml`) runs the same on every push to `main` and every pull request. It reports; it does not stop publishing: GitHub Pages publishes `main` on its own, so run the checks before pushing. After changing any file the offline worker saves, run `node tools/stamp-offline.cjs`.
+`serve.cjs` sends `Cache-Control: no-cache`, so the browser never mixes edited and cached files. Keep the same host and port: saved data belongs to that address. Add `?preview=sample` to Home for labelled sample numbers. `verify-project.cjs` runs 607 unit tests in 22 suites plus the offline worker's test, and checks the 211 profiles and every local reference, the offline fingerprint, the font and the food list. A GitHub Action (`.github/workflows/verify.yml`) runs the same on every push to `main` and every pull request. It reports; it does not stop publishing: GitHub Pages publishes `main` on its own, so run the checks before pushing. After changing any file the offline worker saves, run `node tools/stamp-offline.cjs`.
 
 ## How it is built
 
@@ -67,11 +65,11 @@ Every page reads and writes through the two storage modules only, and asks the p
 
 ## Five decisions and why
 
-1. **No account and no server.** Body data and food logs are sensitive; keeping them on the phone removes the biggest privacy risk and every running cost. The price is backups, so the app makes a backup file and reminds you when something changed since the last one.
+1. **No account and no server of its own.** Body data and food logs are sensitive; keeping them on the phone removes the biggest privacy risk and every running cost. The price is backups, so the app makes a backup file and reminds you when something changed since the last one.
 2. **Rules, not a model, decide the targets.** A rule can be explained in one sentence on screen and tested; the coach (`coach.js`) is also rules only, off by default, and every change it suggests says why and can be refused.
 3. **Saved data never changes shape.** Fields are only ever added, never renamed; older copies of the code are frozen in `tools/fixtures/old-app/` and tested against every new record, so an update or going back a version never loses a workout.
 4. **Offline first, with a fingerprinted set.** The phone is used in gyms with no signal. The worker serves the app's own files from a saved set at once; its name is a fingerprint of those files, so a phone can never mix old and new code, and `verify-project.cjs` fails until it is stamped.
-5. **Whole sets in every count, and plain words.** A muscle's weekly set count is the sets where it was a main muscle; sets where it only assisted are listed beside it, never added in as half sets, because a number you cannot explain is not useful. Only the stimulus figure's shading weights assisting work (a quarter of a set), and its list still shows whole sets. The same goes for words: "reps left" rather than "RIR", "weight lifted" rather than "volume".
+5. **Whole sets in every count, and plain words.** A muscle's weekly set count is the sets where it was a main muscle; sets where it only assisted are never added in as half sets (the program builder lists them separately), because a number you cannot explain is not useful. Only the stimulus figure's shading weights assisting work (a quarter of a set), and its list still shows whole sets. The same goes for words: "reps left" rather than "RIR", "weight lifted" rather than "volume".
 
 ## More
 

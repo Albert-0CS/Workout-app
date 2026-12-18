@@ -62,7 +62,9 @@
     const files = {};
     for (const [file, hash] of Object.entries(record.files)) if (fileName.test(file) && hashText.test(hash)) files[file] = hash;
     const guides = Array.isArray(record.guides) ? record.guides.filter(guide => Array.isArray(guide) && guide.every(file => fileName.test(file))) : [];
-    return { files, guides, complete: record.complete === true };
+    // gaveBack: how many guides the last run took off again for room, so the card still says it on the next visit.
+    const gaveBack = Number.isInteger(record.gaveBack) && record.gaveBack > 0 ? { gaveBack: record.gaveBack } : {};
+    return { files, guides, complete: record.complete === true, ...gaveBack };
   }
 
   // What is saved against what the list holds now. saved: readSaved's answer. present: the files really in the cache
@@ -141,13 +143,22 @@
     return { enough: free >= bytes + settings.reserveBytes, free };
   }
 
+  // The order giveBack takes from (2026-12-17): the guides earlier runs saved, then this run's, each in the order saved, so
+  // the room is found even when this run saved little or nothing. files: the record's, in the order they were saved.
+  const savedOrder = (list, files, finished) => {
+    const done = new Set(finished);
+    const pages = new Set(list.guides.filter(guide => guide.every(file => Object.hasOwn(files, file))).map(guide => guide[0]));
+    return [...Object.keys(files).filter(file => pages.has(file) && !done.has(file)), ...finished];
+  };
+  const spaceWords = (count, result) => `This phone ran out of space. ${guidesWord(count)} ${count === 1 ? 'was' : 'were'} taken off again to leave room for app updates; ${result.whole} of ${result.total} open with no signal. Free some space, then continue.`;
+
   // Whether the record still says "complete" after a run (review 1, S1): a download that once finished stays complete
   // through an update that is stopped or left part way, so the next visit offers (or quietly runs) the update again
   // instead of calling it a partial download. Only a finished run makes a first download complete.
   const completeAfter = ({ finished, wasComplete }) => Boolean(finished || wasComplete);
 
   // After a stop for space (review 1, S2): the guides saved last, newest first, to take off again until reserve bytes
-  // are free, so the app's own update can still install. order: the pages finished in this run, in order. A file
+  // are free, so the app's own update can still install. order: every whole guide's page, the last saved last. A file
   // another kept guide uses stays. Gives { pages, files, bytes }.
   function giveBack(list, order, reserve = settings.reserveBytes) {
     const byPage = new Map(list.guides.map(guide => [guide[0], guide]));
@@ -173,7 +184,7 @@
   const cardControls = ({ button, busy, anySaved }) => ({ start: !busy && Boolean(button), cancel: Boolean(busy), manage: !busy && Boolean(anySaved) });
 
   const cacheName = scopePath => `workout-optimizer:${scopePath}:${settings.cacheVersion}`;
-  const pure = { settings, checkManifest, readSaved, plan, sizeText, describe, progressText, roomFor, completeAfter, giveBack, cardControls, cacheName };
+  const pure = { settings, checkManifest, readSaved, plan, sizeText, describe, progressText, roomFor, completeAfter, giveBack, savedOrder, cardControls, cacheName };
   if (typeof module === 'object' && module.exports) {
     module.exports = pure;
     return;
@@ -201,7 +212,8 @@
   const base = new URL('./', location.href);
   const name = cacheName(base.pathname);
   const savedKey = new URL(settings.savedFile, base).href;
-  const supported = window.isSecureContext && 'caches' in window && 'serviceWorker' in navigator && !!window.crypto?.subtle;
+  // Opened as a file (no server), there is nothing to save and nothing to ask for.
+  const supported = /^https?:$/.test(location.protocol) && window.isSecureContext && 'caches' in window && 'serviceWorker' in navigator && !!window.crypto?.subtle;
   // While saving (review 1, S4): the download runs in this page, so leaving the Library or locking the phone stops it.
   const keepOpen = 'Keep this page open until it finishes. Leaving the Library or locking the phone stops it; what is saved stays.';
 
@@ -263,7 +275,7 @@
   }
   let recordWrite = Promise.resolve();
   function writeRecord(cache, complete = saved.complete) {
-    const body = JSON.stringify({ format: settings.format, savedAt: new Date().toISOString(), complete, guides: list?.guides ?? saved.guides, files: saved.files });
+    const body = JSON.stringify({ format: settings.format, savedAt: new Date().toISOString(), complete, guides: list?.guides ?? saved.guides, files: saved.files, ...(saved.gaveBack ? { gaveBack: saved.gaveBack } : {}) });
     recordWrite = recordWrite.catch(() => {}).then(() => cache.put(savedKey, new Response(body, { headers: { 'Content-Type': 'application/json' } })));
     return recordWrite;
   }
@@ -333,7 +345,9 @@
         start({ automatic: true });
         return;
       }
-      show(describe(result, { stopped, failed }));
+      const words = describe(result, { stopped, failed });
+      if (saved.gaveBack && ['partial', 'none'].includes(result.kind)) words.message ??= spaceWords(saved.gaveBack, result);
+      show(words);
     } catch {
       show({ meta: 'The saved guides could not be read' });
     }
@@ -396,6 +410,7 @@
       }
     }
     delete startButton.dataset.ignoreRoom;
+    delete saved.gaveBack;
     const totalGuides = result.work.length;
     const totalBytes = result.bytes;
     let doneGuides = 0;
@@ -470,17 +485,18 @@
     let gaveBack = 0;
     try {
       cache ??= await caches.open(name);
-      // Out of space: give back the guides saved last until about reserveBytes are free (review 1, S2).
+      // Out of space: give back the guides saved last, earlier runs' too, until about reserveBytes are free (review 1, S2).
       if (stopped === 'space') {
-        const back = giveBack(list, finishedPages);
+        const back = giveBack(list, savedOrder(list, saved.files, finishedPages));
         for (const file of back.files) {
           await cache.delete(new URL(file, base).href).catch(() => {});
           delete saved.files[file];
         }
         gaveBack = back.pages.length;
+        if (gaveBack) saved.gaveBack = gaveBack;
       }
       const finished = !stopped && !failed && plan(list, saved).work.length === 0;
-      await writeRecord(cache, completeAfter({ finished, wasComplete: saved.complete }));
+      await writeRecord(cache, completeAfter({ finished, wasComplete: saved.complete && !gaveBack }));
       saved = await readRecord(cache);
     } catch {
       // The record could not be written (no space): what was saved is still served; the next visit checks again.
@@ -488,7 +504,7 @@
     running = null;
     const after = plan(list, saved);
     const words = describe(after, { stopped, failed });
-    if (gaveBack) words.message = `This phone ran out of space. ${guidesWord(gaveBack)} ${gaveBack === 1 ? 'was' : 'were'} taken off again to leave room for app updates; ${after.whole} of ${after.total} open with no signal. Free some space, then continue.`;
+    if (gaveBack) words.message = spaceWords(gaveBack, after);
     show(words);
     showNote();
     if (automatic && !stopped && after.kind === 'complete') return;

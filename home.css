@@ -88,7 +88,7 @@
 /* A press: the card darkens a step, and with motion allowed it also presses in a little (P6, P8, P9). */
 .home-preview:has(.home-preview-link:active) { background: var(--surface-raised); }
 @media (prefers-reduced-motion: no-preference) {
-  .home-preview { transition: transform 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease); }
+  .home-preview { transition: transform var(--motion-press) var(--ease), background-color var(--motion-quick) var(--ease), border-color var(--motion-quick) var(--ease); }
   .home-preview:has(.home-preview-link:active) { transform: scale(.98); }
 }
 
@@ -188,7 +188,7 @@
 .home-food-bar.is-empty { visibility: hidden; }
 /* P3: a bar fills from where it was to the new value when the numbers land (from empty on the first read). */
 @media (prefers-reduced-motion: no-preference) {
-  .home-food-bar i { transition: width 450ms var(--ease); }
+  .home-food-bar i { transition: width var(--motion-fill) var(--ease); }
 }
 .home-food-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .home-food-macro { display: grid; align-content: start; gap: var(--space-1); min-width: 0; }
@@ -232,7 +232,7 @@
 .home-food-extra-buttons { grid-row: 1; grid-column: 3; }
 /* P1: the water number gives a short bump when an add lands. */
 @media (prefers-reduced-motion: no-preference) {
-  .home-food-extra .is-bumped { animation: home-bump 200ms var(--ease); transform-origin: left center; }
+  .home-food-extra .is-bumped { animation: home-bump var(--motion-rise) var(--ease); transform-origin: left center; }
   @keyframes home-bump { 50% { transform: scale(1.06); } }
 }
 /* Below 360 px "139.6 / 274 g" no longer fits a third of the card, so each macro is laid out on two lines in every

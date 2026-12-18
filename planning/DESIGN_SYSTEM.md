@@ -30,7 +30,9 @@ Tokens (`:root` in `styles.css`), used only inside `@media (prefers-reduced-moti
 | `--motion-fill` | 600 ms | a bar, ring or chart filling to its value |
 | `--ease` / `--ease-exit` | `cubic-bezier(.22, 1, .36, 1)` / `cubic-bezier(.4, 0, 1, 1)` | in / out |
 
-Built in, no work needed: `dialog.sheet` and `dialog.start-sheet` rise 24 px and fade in, `dialog.menu` drops 8 px, and they leave the same way where the browser supports `overlay` (Chrome, Edge; elsewhere they close at once); `.toast` rises when it gets its words; every `.button` (the primary keeps its own), `.app-tab` and tag has a pressed state; a `.goal-ring` glides from its last value when the same ring gets a new `--fill`; `WorkoutChart` charts draw in once per container, the first time a quarter of the chart is on screen (bars grow up from the axis, lines wipe in; `animate: false` skips it); program setup's steps slide in with `.swap-in` from the side they come from. Every animation uses fill mode `backwards`, so nothing it sets stays on an element afterwards. Calendar days and split rows press in too. On an iPhone `:active` only shows because `app-navigation.js` adds a passive `touchstart` listener. With reduced motion a press brightens the control instead of scaling it. Hover styles that would stick after a tap sit inside `@media (hover: hover)` (program setup so far). A sheet's fade is 100 ms, shorter than its 200 ms rise.
+Built in, no work needed: `dialog.sheet` and `dialog.start-sheet` rise 24 px and fade in, `dialog.menu` drops 8 px, and they leave the same way where the browser supports `overlay` (Chrome, Edge; elsewhere they close at once); `.toast` rises when it gets its words; every `.button` (the primary keeps its own), `.app-tab` and tag has a pressed state; a `.goal-ring` glides from its last value when the same ring gets a new `--fill`; `WorkoutChart` charts draw in once per container, the first time a quarter of the chart is on screen (bars grow up from the axis, lines wipe in; `animate: false` skips it; keep one container and render into it again, or it plays every time); program setup's steps slide in with `.swap-in` from the side they come from. Every animation uses fill mode `backwards`, so nothing it sets stays on an element afterwards. Calendar days and split rows press in too. On an iPhone `:active` only shows because `app-navigation.js` adds a passive `touchstart` listener. With reduced motion a press brightens the control instead of scaling it. Hover styles that would stick after a tap sit inside `@media (hover: hover)` (program setup so far). A sheet's fade is 100 ms, shorter than its 200 ms rise.
+
+The pages' own transitions use the same tokens (2026-12-17): Home, Progress, About, the Library, the stimulus figure and Nutrition throughout; the logger's pop-ups and rating row too, while its tick, finish banner and completion checklist keep the owner's approved timings.
 
 Utility classes for every track (add the class when the thing appears or its numbers land):
 
@@ -50,7 +52,7 @@ Remove `.just-changed` / `.confirm-pop` after `animationend` so they can play ag
 
 One family, Plus Jakarta Sans, from `assets/type/PlusJakartaSans.woff2` (preloaded on Home, Progress, Program, Library, the logger and Nutrition; the TTF stays in the offline set as the fallback for this release), until the owner picks a family from `planning/font-preview.html`. Weights (2026-12-08): `--weight-title` 700 for titles, headings and large display numbers, `--weight-text` 400 for everything else, `--weight-control` 600 only for buttons and tab labels. No other weight is used.
 
-Home stat glyphs and charts share `data-metric` colors. Weight lifted and volume are teal, workouts blue, sets violet, reps amber, and strength and personal bests coral. Keep the week streak glyph neutral. Use those colors for data ink and marks. Charts continue to use `WorkoutChart`.
+Progress's stat glyphs and charts (Home's until 2026-12-09) share `data-metric` colors. Weight lifted and volume are teal, workouts blue, sets violet, reps amber, and strength and personal bests coral. Keep the week streak glyph neutral. Use those colors for data ink and marks. Charts continue to use `WorkoutChart`.
 
 ## Adding interfaces
 
@@ -63,9 +65,9 @@ Home stat glyphs and charts share `data-metric` colors. Weight lifted and volume
 
 Give the Start workout or Resume workout action the strongest emphasis. Place it in `.workout-feature` with a filled barbell or moon icon in the top corner. Use Your next workout for the baseline unscheduled state. A draft shows Workout in progress, its workout name, start date, exercise count, and logged set count. For scheduled and rest-day states, follow the Home workout panel notes below.
 
-Group Last workout and Exercise history in tonal cards below the workout panel. Put them side by side on desktop and stack them on phones. Give Recent stats metric tiles, aligned numerals and the shared bar chart. Keep the Exercise library entry last.
+Since 2026-12-09 Home is today only: the Workout card (the one filled button), then two previews, **Nutrition today** and **Last workout**. A preview is one card that opens its tab: the title link covers the card, a › sits at its right, and a quiet button such as Add food sits above that link. Its rows are always there, with dashes before the numbers, so nothing below moves. Exercise history and Your data come last. The first-open welcome sits under the title until Got it. No graphs on Home: stats, weight and personal bests are on Progress.
 
-The Home view is in `index.html`, `home.css`, and `home.js`. It reads workouts and drafts through `workoutStorage` and uses the existing labeled `?preview=sample` mode for sample stats. Coordinate edits to the Home view files with the intelligence workstream if it needs to surface information there.
+The Home view is in `index.html`, `home.css`, and `home.js`. It reads workouts and drafts through `workoutStorage` and uses the existing labeled `?preview=sample` mode for sample workouts. Coordinate edits to the Home view files with the intelligence workstream if it needs to surface information there.
 
 ## Interface layout · November 25, 2026
 
@@ -107,11 +109,15 @@ Keep `.workout-feature-actions` ahead of `.workout-preview`. **View exercises** 
 
 Since 2026-12-08 the card sits under Home's h1 **Today**, with **Workout** as its h2 at the top and the state's title as an h3 below it; the secondary text link for a program workout is **Start an empty workout**, the same words as the start sheet.
 
+### Progress
+
+`history.html` has three sections behind one switch, **Body | Workout | Nutrition** (three equal `aria-pressed` buttons), and opens on the one used last. Switching slides the section in from the side the switch moved toward. Workout runs Show, **Muscles trained**, **Stats**, **All workouts**. The muscle figure uses one violet ramp (`--chart-sets`): more sets, deeper color; amber and cyan stay the roles on exercise profiles. A list beside or under a figure says the same in words, as whole sets. Nutrition shows one week with the target as a dashed line. Detail that is not needed at a glance (all-time totals, the full muscle list, nutrition statistics) sits in a closed disclosure.
+
 ### Split picker
 
 Use **Which split fits your schedule?** before choosing training days. `.program-frequency` groups **1× a week**, **2× a week**, **3× a week** and **Custom**. The frequency tells users how often a muscle is trained. Use `.program-split-picker` for the native radio group, `.program-split-option` for the full-width row, `.program-split-name` for the preset and `.program-split-detail` for its workout frequency and day names. Keep a visible radio indicator, teal selection, and **Continue** below the options.
 
-Render all 17 options from `workoutProgram.splits`. Any split can use **On your own schedule** at the schedule step. Fixed weekdays and rotations show the controls relevant to their cadence. [Preset catalog](<../../Vision Board/2 Roadmap/Phase 3 Programs/Programs - Split Templates.md>)
+Render every option from `workoutProgram.splits` (15 on December 17, 2026) and **Your own split**. Any split can use **On your own schedule** at the schedule step. Fixed weekdays and rotations show the controls relevant to their cadence. [Preset catalog](<../../Vision Board/2 Roadmap/Phase 3 Programs/Programs - Split Templates.md>)
 
 ### Muscle buttons in the template builder
 
