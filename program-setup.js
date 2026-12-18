@@ -1,6 +1,10 @@
-// Program setup and the template builder (program.html). The rules are in program.js. This file only draws them.
-// Steps: split (by how often a muscle is trained, or Custom), schedule, the short questions, then the builder.
-// With a program already saved, the page opens on the builder: "Edit program".
+// The Program page (program.html). The rules are in program.js. This file only draws them.
+//   list:  one box per saved program, the one in use first (program.html, or ?list=1)
+//   week:  a program as a week, one small card a day (?program=<id>)
+//   day:   one day of it. An exercise's controls show when it is tapped (?program=<id>&day=<day id>)
+//   new:   split, schedule, the short questions, then the same week and day views to fill it in (?new=1)
+// With no program at all the page opens on the first step of a new one. With one, the one in use, program.html opens
+// its week, and "Programs" above it leads to the list.
 (() => {
   const { workoutStorage: storage, workoutProgram: P } = window;
   const main = document.querySelector('[data-setup]');
@@ -62,22 +66,35 @@
     main.querySelector('.program-lead').textContent = 'This browser cannot access saved programs.';
     return;
   }
-  const state = {
-    step: 'split', editing: false, replacing: false, problems: [],
+  // What a new program's setup starts on.
+  const freshSetup = () => ({
     frequency: 3, splitId: 'full-body-3',
     custom: { name: '', schedule: 'weekly', days: [{ name: '', muscles: [], restAfter: 0 }, { name: '', muscles: [], restAfter: 0 }] },
     own: false, weekdays: [1, 3, 5], startDate: todayIso(),
     unit, repRange: [8, 12], customRange: false, usualEffort: 1, steps: stepsFor(unit),
-    program: null, picker: null, openSettings: new Set(), moved: null, unitNote: null, original: null, originalSnapshot,
     // The coach question in step 3. Until it is answered in this setup it shows the stored switch, read again on
     // every drawing, and nothing is written: a stale value can never overwrite a switch turned elsewhere.
-    // Only an answer given here is written, when the new program is saved.
+    // Only an answer given here is written, when the new program is started.
     coach: null,
-    brokenProgram: false,
-    setsOpen: false,   // the builder's Sets per muscle list, open or closed across redraws
+  });
+  const state = {
+    step: 'list', problems: [], ...freshSetup(),
+    // What is being worked on: mode 'new', 'active' (the program in use) or 'saved' (another one), the program as it
+    // is on the page, and the day open in it.
+    mode: null, program: null, dayId: null, openExercise: null, picker: null, moved: null, unitNote: null,
+    // As it was read: original is its template (no skips), opened the whole program, originalSnapshot the stored text.
+    original: null, opened: null, originalSnapshot,
+    setsOpen: false,     // the Sets per muscle list and the Program settings, open or closed across redraws
+    manageOpen: false,
   };
   let programDirty = false;
   let savingProgram = false;
+
+  // Shown above the tab bar while a saved program has changes that aren't saved yet.
+  const saveBar = el('div', { class: 'program-save', role: 'group', 'aria-label': 'Unsaved changes', hidden: true },
+    el('p', {}, 'Not saved'),
+    el('button', { class: 'button', type: 'button', 'data-key': 'discard', onclick: () => discard() }, 'Discard'),
+    el('button', { class: 'button button-primary', type: 'button', 'data-key': 'save', onclick: () => commitProgram() }, 'Save changes'));
 
   function warnBeforeLeaving(event) {
     event.preventDefault();
@@ -87,6 +104,9 @@
   function setProgramDirty(dirty) {
     if (programDirty === dirty) return;
     programDirty = dirty;
+    saveBar.hidden = !dirty || state.mode === 'new' || !['week', 'day'].includes(state.step);
+    if (dirty) say('');
+    tell(dirty && !saveBar.hidden ? 'Not saved. Save changes is at the end of the page.' : '');
     if (dirty) window.addEventListener('beforeunload', warnBeforeLeaving);
     else window.removeEventListener('beforeunload', warnBeforeLeaving);
   }
@@ -98,7 +118,8 @@
   }
 
   main.addEventListener('input', event => {
-    if (state.step !== 'builder' || event.target.closest('.program-exercise-settings')) setProgramDirty(true);
+    if (event.target.closest('.program-picker, .program-coach')) return;
+    setProgramDirty(true);
   });
 
   function stepsFor(chosenUnit) {
@@ -110,32 +131,146 @@
   const dayCount = () => isCustom() ? state.custom.days.length : preset().days.length;
   const baseSchedule = () => isCustom() ? state.custom.schedule : preset().schedule;
 
+  // ---------- moving between the views ----------
+  // Every view is an entry in the browser's history, so Back goes from a day to its week to the list. work says what an
+  // entry is about: moving inside one piece of work keeps its unsaved changes, and leaving it asks first.
+  const stepOrder = ['list', 'split', 'schedule', 'questions', 'week', 'day'];
+  const workNow = () => state.mode === 'new' ? 'new' : state.mode ? `program:${state.program.id ?? ''}` : null;
+  const addressOf = () => state.step === 'list' ? 'program.html?list=1' : state.mode === 'new' ? 'program.html?new=1'
+    : `program.html?program=${encodeURIComponent(state.program.id ?? '')}${state.step === 'day' ? `&day=${encodeURIComponent(state.dayId)}` : ''}`;
+  // What the page is about, for the browser's tab and its history: each view is an entry of its own there.
+  function nameThePage() {
+    const { step, mode, program } = state;
+    const day = step === 'day' ? program.days.find(other => other.id === state.dayId)?.name : null;
+    document.title = [day, step === 'list' ? 'Programs' : mode === 'new' ? 'New program' : program.name, 'Workout Optimizer'].filter(Boolean).join(' · ');
+  }
+  const entryOf = () => ({ step: state.step, dayId: state.dayId, work: workNow() });
+
   function render(focus) {
-    const steps = { split: splitStep, schedule: scheduleStep, questions: questionsStep, builder: builderStep, confirm: confirmStep };
-    // A stored program that fails its check opens setup: its Coach section (switch and export) shows on the first step.
-    const coachToo = state.step === 'split' && state.brokenProgram ? [coachSection()] : [];
-    main.replaceChildren(...steps[state.step]().flat().filter(Boolean), ...coachToo);
+    const steps = { list: listStep, split: splitStep, schedule: scheduleStep, questions: questionsStep, week: weekStep, day: dayStep };
+    for (const kept of [statusLine, spoken, saveBar]) kept.classList.remove('swap-in');   // kept across redraws, and must not slide again
+    main.replaceChildren(...steps[state.step]().flat().filter(Boolean), statusLine, spoken, saveBar);
+    saveBar.hidden = !programDirty || state.mode === 'new' || !['week', 'day'].includes(state.step);
     const target = focus ? main.querySelector(focus) : null;
     // A button that has just been turned off can't take focus, so it goes to the next one in its row.
-    const usable = target?.disabled ? target.closest('.program-exercise-actions')?.querySelector('button:not(:disabled)') : target;
+    const usable = target?.disabled ? target.closest('.program-exercise-edit')?.querySelector('button:not(:disabled)') : target;
     if (usable) usable.focus();
   }
-  const stepOrder = ['split', 'schedule', 'questions', 'builder', 'confirm'];
-  function go(step) {
-    if (step !== 'split') setProgramDirty(true);
-    const forward = stepOrder.indexOf(step) >= stepOrder.indexOf(state.step);
-    state.step = step;
+  // Draws a step that has just been come to. focus: where focus goes, the title unless said otherwise.
+  function arrive(before, focus = 'h1') {
+    const moving = before !== null;   // null: the page just opened, or the same view is read again
+    const forward = stepOrder.indexOf(state.step) >= stepOrder.indexOf(before);
     state.problems = [];
     state.picker = null;
-    render('h1');
+    state.openExercise = null;
+    if (state.step !== 'list') say('');
+    nameThePage();
+    render(focus);
     // A new step slides in from the side it comes from (P8; review D1-1 S7): from the right going on, from the left
     // going back. Only a change of step moves, not a redraw inside one; styles.css runs it only without reduced motion.
-    for (const child of main.children) {
+    if (moving) for (const child of main.children) {
       child.style.setProperty('--swap-from', forward ? '16px' : '-16px');
       child.classList.add('swap-in');
     }
-    window.scrollTo(0, 0);
+    // Back from a day, its card is where you were.
+    if (focus === 'h1') window.scrollTo(0, 0);
+    else main.querySelector(focus)?.scrollIntoView({ block: 'center' });
   }
+  function go(step, { dayId = null, focus, replace = false } = {}) {
+    if (['schedule', 'questions'].includes(step)) setProgramDirty(true);
+    const before = state.step;
+    Object.assign(state, { step, dayId });
+    if (step === 'list') Object.assign(state, { mode: null, program: null });
+    history[replace ? 'replaceState' : 'pushState']({ ...entryOf(), inside: !replace || Boolean(history.state?.inside) }, '', addressOf());
+    arrive(before, focus);
+  }
+  // A Back button on the page: the browser's own Back when this page made the entry, so the history never piles up.
+  // step: where it leads when there is nothing behind it (the page was opened there by a link).
+  function back(step) {
+    if (history.state?.inside) return history.back();
+    if (step === 'list' && !discardProgramEdits()) return;
+    go(step, { replace: true });
+  }
+  window.addEventListener('popstate', event => {
+    const entry = event.state ?? {};
+    const here = workNow();
+    const inside = here !== null && entry.work === here;
+    // Leaving a piece of work with changes in it asks first. Staying puts the entry back.
+    if (!inside && !discardProgramEdits()) {
+      history.pushState({ ...entryOf(), inside: true }, '', addressOf());
+      return;
+    }
+    // A step of a setup that is over: its program was started or saved, or the setup was left. It is passed over, and
+    // where that setup began is the list now.
+    if (!inside && entry.work === 'new') {
+      if (entry.inside) return history.back();
+      if (anyProgram()) return go('list', { replace: true });
+    }
+    if (!inside) return openAddress();
+    const before = state.step;
+    const from = state.dayId;
+    Object.assign(state, { step: entry.step, dayId: entry.dayId ?? null });
+    arrive(before, before === 'day' && state.step === 'week' ? byKey(`open-${from}`) : 'h1');
+  });
+
+  // Opens what the address asks for: a program, a new one, or the list.
+  function openAddress(focus = 'h1', moving = true) {
+    const before = moving ? state.step : null;
+    const params = new URLSearchParams(location.search);
+    const id = params.get('program');
+    const { active, saved } = readPrograms();
+    const found = id === null ? null : [active, ...saved].find(program => program && (program.id ?? '') === id);
+    if (found && !P.blocking(found).length) {
+      load(found, found === active ? 'active' : 'saved');
+      const day = found.days.find(other => other.id === params.get('day'));
+      Object.assign(state, { step: day ? 'day' : 'week', dayId: day?.id ?? null });
+    } else if ((params.has('new') && !setupOver) || (!active && !saved.length)) startNew();
+    else if (active && !saved.length && !params.has('list') && !params.has('new') && id === null && !P.blocking(active).length) {
+      load(active, 'active');
+      Object.assign(state, { step: 'week', dayId: null });
+    }
+    else Object.assign(state, { step: 'list', mode: null, program: null, dayId: null });
+    history.replaceState({ ...entryOf(), inside: Boolean(history.state?.inside) }, '', addressOf());
+    arrive(before, focus);
+  }
+  function load(program, mode) {
+    const again = state.mode === mode && (state.program?.id ?? null) === (program.id ?? null);
+    Object.assign(state, { mode, program, opened: program, original: template(program), originalSnapshot: storage.programSnapshot(),
+      unit: program.unit, moved: null, unitNote: null, manageOpen: again && state.manageOpen });
+    setProgramDirty(false);
+  }
+  let setupOver = false;   // the last new program was started or saved, so going back must not open its setup again
+  function startNew() {
+    setupOver = false;
+    Object.assign(state, freshSetup(), { step: 'split', mode: 'new', program: null, dayId: null, opened: null, original: null,
+      originalSnapshot: storage.programSnapshot(), moved: null, unitNote: null });
+  }
+  const readPrograms = () => {
+    try { return { active: storage.readProgram(), saved: storage.readSavedPrograms() }; } catch { return { active: null, saved: [] }; }
+  };
+
+  // One status line for the whole page, kept in place so a screen reader reads each new message. It stays above the tab
+  // bar (program.css), where the save bar was, and goes after a while.
+  const statusLine = el('p', { class: 'program-status', role: 'status', 'data-program-status': true });
+  // For a screen reader only: that there are changes, and where to save them. The save bar shows it to everyone else.
+  const spoken = el('p', { class: 'program-sr', role: 'status', 'data-program-spoken': true });
+  let telling;
+  function tell(message) {
+    clearTimeout(telling);
+    spoken.textContent = '';
+    if (message) telling = setTimeout(() => { spoken.textContent = message; }, 70);
+  }
+  let speech;
+  function say(message) {
+    clearTimeout(speech);
+    statusLine.textContent = '';
+    if (!message) return;
+    speech = setTimeout(() => {
+      statusLine.textContent = message;
+      speech = setTimeout(() => { statusLine.textContent = ''; }, 8000);
+    }, 70);
+  }
+
   const heading = (text, count) => [count ? el('p', { class: 'program-step-count' }, `Step ${count} of 4`) : null, el('h1', { tabindex: '-1' }, text)];
   const problemList = () => state.problems.length
     ? el('ul', { class: 'program-problems', role: 'alert', tabindex: '-1' }, ...[...new Set(state.problems)].map(message => el('li', {}, message))) : null;
@@ -145,8 +280,8 @@
 
   // ---------- the coach (moved here from Home on 2026-12-03, the owner's direction) ----------
   // Off unless turned on. Its switch and its log stay in this browser and are not in a backup. A new program asks
-  // in step 3 and writes the answer when the program is saved; an existing program has a Coach section in the
-  // builder that saves at once. The coach only acts in program workouts, so without a program there is no switch.
+  // in step 3 and writes the answer when the program is saved; with a program in use the list
+  // of programs has a Coach section that saves at once. The coach only acts in program workouts, so without a program there is no switch.
   const coachChoices = (on, pick) => {
     const choice = (value, label, detail) => el('label', { class: 'program-split-option' },
       el('input', { type: 'radio', name: 'coach-mode', value, checked: on === (value === 'on'), 'data-key': `coach-${value}`, onchange: () => pick(value) }),
@@ -157,7 +292,7 @@
   };
   const coachNotice = () => el('div', { class: 'program-coach-notice' },
     el('p', {}, 'By itself, the coach can only change a target in three ways: one step lighter, one more rep at the same weight, or one step heavier early when every set was easy. Each change says why, with a button to use the rule\'s target instead.'),
-    el('p', {}, 'A back-off, a swap or a wider rep range it only asks about. Nothing is sent anywhere.'));
+    el('p', {}, 'A back-off, a swap or a wider rep range it only asks about. Nothing is sent anywhere, unless you turn on the AI coach.'));
   const cardCount = n => `${n} ${n === 1 ? 'card' : 'cards'}`;
   let coachMessage = '';
   function downloadCoachLog() {
@@ -194,12 +329,13 @@
       el('h2', { id: 'coach-title' }, 'Coach'),
       coachChoices(on, pick),
       coachNotice(),
+      el('p', {}, el('a', { class: 'history-link', href: 'coach.html' }, 'Open the AI Coach')),
       el('div', { class: 'program-coach-actions' },
         el('button', { class: 'button', type: 'button', 'data-coach-export': true, 'data-key': 'coach-export', disabled: !logged, onclick: downloadCoachLog }, 'Export coach log'),
         el('span', { class: 'program-hint' }, logged ? `${cardCount(logged)} logged, newest 500 kept.` : 'No cards logged yet.')),
       el('p', { class: 'program-coach-status', role: 'status' }, coachMessage));
   }
-  // The Coach section is updated in place (its switch, Export button, count and status line), so the builder around
+  // The Coach section is updated in place (its switch, Export button, count and status line), so the list around
   // it and the focus stay as they are, and the status line stays the same live region, which a screen reader reads
   // when its words change. speak: the message is new (a switch turned or a log exported here), so it is said again
   // even when the words are the same as last time.
@@ -264,11 +400,11 @@
       actions(primary('Continue', () => {
         if (state.weekdays.length !== dayCount()) state.weekdays = P.defaultWeekdays(dayCount());
         go('schedule');
-      }), state.replacing ? quiet('Back to current program', () => {
-        if (discardProgramEdits()) location.reload();
-      }) : el('a', { class: 'button button-quiet', href: 'index.html' }, 'Skip for now')),
+      }), anyProgram() ? quiet('Back to Programs', () => back('list')) : el('a', { class: 'button button-quiet', href: 'index.html' }, 'Skip for now')),
     ];
   }
+
+  const anyProgram = () => { const { active, saved } = readPrograms(); return Boolean(active || saved.length); };
 
   function customEditor() {
     const custom = state.custom;
@@ -333,7 +469,7 @@
         if (!state.own && weekly && state.weekdays.length !== count) state.problems.push(`Pick ${count} training ${count === 1 ? 'day' : 'days'}. You have ${state.weekdays.length}.`);
         if (!state.own && !/^\d{4}-\d{2}-\d{2}$/.test(state.startDate)) state.problems.push('Pick a start date.');
         if (state.problems.length) render('.program-problems'); else go('questions');
-      }), quiet('Back', () => go('split'))),
+      }), quiet('Back', () => back('split'))),
     ];
   }
 
@@ -378,8 +514,8 @@
         state.problems = P.check(fresh).filter(problem => problem.code !== 'day-empty').map(problem => problem.message);
         if (state.problems.length) return render('.program-problems');
         state.program = fresh;
-        go('builder');
-      }), quiet('Back', () => go('schedule'))),
+        go('week');
+      }), quiet('Back', () => back('schedule'))),
     ];
   }
 
@@ -396,7 +532,10 @@
       steps: { barbell: stepOf('barbell'), dumbbell: stepOf('dumbbell'), smith: stepOf('smith') },
       custom: isCustom() ? { ...state.custom, key } : undefined,
     });
-    if (!old) return fresh;
+    // Two programs on one split would have one name, so the second gets a number. You can rename it.
+    const { active, saved } = readPrograms();
+    if (!old) return { ...fresh, name: P.uniqueName(fresh.name, [active, ...saved].filter(Boolean).map(program => program.name)) };
+    fresh.name = old.splitId === fresh.splitId && !isCustom() ? old.name : P.uniqueName(fresh.name, [active, ...saved].filter(Boolean).map(program => program.name));
     // Custom days get new ids each time, so they are matched by place. Preset days are matched by id.
     const before = (day, i) => isCustom() && old.splitId === 'custom' ? old.days[i] : old.days.find(other => other.id === day.id);
     // A day moved to another weekday in the builder stays there, as long as the same weekdays are still picked.
@@ -411,12 +550,191 @@
         exercises: (before(day, i)?.exercises ?? []).map(entry => ({ ...entry })) })) };
   }
 
-  // ---------- step 4: the builder ----------
-  function scheduleLine(program, slots) {
-    const places = slots.map(slot => String(program.days.indexOf(slot) + 1));
-    const place = slots.length === 1 ? `Workout ${places[0]} of ${program.days.length}` : `Workouts ${listNames.format(places)} of ${program.days.length}`;
-    return program.schedule === 'rotation' ? `${place} in the rotation` : `${place}, in order, whenever you train`;
+  // ---------- words the views share ----------
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const dayMonth = text => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(text + 'T12:00:00'));
+  const setsOf = day => day.exercises.reduce((sum, entry) => sum + entry.sets, 0);
+  const per = { weekly: 'a week', rotation: 'a round', flexible: 'a round' };
+  const readSaved = () => { try { return storage.readWorkouts(); } catch { return []; } };
+  function scheduleWords(program) {
+    const { kind, cards } = P.outline(program);
+    if (kind === 'weekly') return `${plural(cards.length, 'day')} a week · ${cards.map(card => card.short).join(', ')}`;
+    if (kind === 'rotation') return `${plural(cards.length, 'workout')} every ${program.cycle.length} days`;
+    return `${plural(cards.length, 'workout')}, on your own schedule`;
   }
+  const sizeWords = program => `${plural(new Set(program.days.flatMap(day => day.exercises.map(entry => entry.exerciseId))).size, 'exercise')} · ${plural(program.days.reduce((sum, day) => sum + setsOf(day), 0), 'set')} ${per[program.schedule]}`;
+  // What comes up in the program in use: "Today: Upper", "Missed: Push, Monday", "Next: Lower, Thursday".
+  function nextWords(program, workouts) {
+    let agenda;
+    try { agenda = P.agenda({ program, workouts, date: todayIso() }); } catch { return ''; }
+    if (agenda.kind !== 'program') return '';
+    const { open, next } = agenda;
+    const on = date => (date ? `, ${longDate(date)}` : '');
+    if (open) return open.missed ? `Missed: ${open.name}${on(open.date)}` : open.date ? `Today: ${open.name}` : `Next: ${open.name}`;
+    return next ? `Next: ${next.name}${on(next.date)}` : '';
+  }
+  const shortList = (words, most) => words.length > most ? `${words.slice(0, most).join(', ')} +${words.length - most}` : words.join(', ');
+  // The muscles a day trains: the main muscles of its exercises, most sets first. An empty day says what it is meant to
+  // train. Muscles only, never joint actions.
+  function dayMuscles(day) {
+    const sets = new Map();
+    for (const entry of day.exercises) {
+      for (const tag of catalog.get(entry.exerciseId)?.tags ?? []) {
+        if (tag.key.startsWith('muscle-group:') && tag.muscleRole !== 'secondary') sets.set(tag.label, (sets.get(tag.label) ?? 0) + entry.sets);
+      }
+    }
+    if (sets.size) return [...sets].sort((a, b) => b[1] - a[1]).map(([label]) => label);
+    return day.muscles.length >= everyMuscle.length ? ['All muscles'] : day.muscles.map(muscleLabel);
+  }
+  const rangeOf = (program, id) => {
+    const own = program.exercises[id];
+    return Array.isArray(own?.repRange) ? own.repRange : program.repRange;
+  };
+  const backLink = (label, step) => el('button', { class: 'button button-quiet program-back', type: 'button', 'data-key': 'back', onclick: () => back(step) },
+    el('span', { 'aria-hidden': 'true' }, '‹'), label);
+
+  // ---------- the question sheet ----------
+  // A small sheet (styles.css .start-sheet) with one question. choices: [{ label, value, primary }]. Gives the value
+  // picked, or null when it is closed. Focus goes back to what opened it.
+  const GUARD_MS = 400;   // the second tap of a double tap must not answer (as start-flow.js)
+  function ask(title, lines, choices) {
+    return new Promise(resolve => {
+      const opener = document.activeElement;
+      const opened = performance.now();
+      let picked = null;
+      const sheet = el('dialog', { class: 'start-sheet program-sheet', 'aria-labelledby': 'program-sheet-title' },
+        el('h2', { id: 'program-sheet-title', tabindex: '-1' }, title), ...lines.filter(Boolean).map(line => el('p', {}, line)),
+        el('div', { class: 'start-sheet-actions' }, ...choices.map(({ label, value, primary: main }) => el('button', {
+          class: `button${main ? ' button-primary' : ''}`, type: 'button', 'data-choice': value ?? 'close',
+          onclick: () => { if (performance.now() - opened < GUARD_MS) return; picked = value; sheet.close(); } }, label))));
+      sheet.addEventListener('click', event => {
+        if (event.target !== sheet || (event.clientX === 0 && event.clientY === 0) || performance.now() - opened < GUARD_MS) return;
+        const box = sheet.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) sheet.close();
+      });
+      sheet.addEventListener('close', () => {
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        setTimeout(() => sheet.remove(), 400);   // after its way out
+        resolve(picked);
+      });
+      document.body.append(sheet);
+      sheet.showModal();
+      sheet.querySelector('h2').focus();
+    });
+  }
+  const FAILED = {
+    'program-changed': 'Your programs changed while this page was open. Reload the page to see the latest.',
+    'program-in-use': 'This program came into use while this page was open, so it was not deleted. Reload the page to see the latest.',
+    'unfinished-program-workout': 'Finish or discard your current program workout before swapping programs.',
+  };
+  const failure = error => FAILED[error?.message] ?? 'That could not be saved in this browser. It may be out of space. Nothing was changed.';
+  const problem = message => { state.problems = [message]; render('.program-problems'); };
+
+  // The program workout being done now, or null. Programs can't be swapped until it is finished or discarded: its
+  // targets and its place belong to the program in use. An empty workout, outside the program, doesn't stand in the way.
+  const unfinished = () => { try { const { workout } = storage.readDraft(); return workout?.programDayId ? workout : null; } catch { return null; } };
+  async function blocked(more) {
+    const workout = unfinished();
+    if (!workout) return false;
+    const pick = await ask('Finish your workout first', [
+      `${workout.name || 'A workout'}${workout.programName ? ` from ${workout.programName}` : ''} is still open, so programs can't be swapped yet. Finish or discard it, then swap.`, more,
+    ], [{ label: 'Go to workout', value: 'go', primary: true }, { label: 'Not now', value: null }]);
+    if (pick === 'go') location.href = 'workout.html';
+    return true;
+  }
+  // The question before another program comes into use. With none in use there is nothing to swap, so nothing is asked.
+  async function sureToSwap(program, verb) {
+    const { active } = readPrograms();
+    if (!active) return true;
+    const next = nextWords(P.resume(program, todayIso()), readSaved());
+    return await ask('Swapping programs, are you sure?', [
+      `${program.name} becomes your program. ${active.name} is saved with its place, so you can swap back.`,
+      next ? `${next}.` : null,
+      'Finished workouts stay under the program they were logged with.',
+    ], [{ label: `${verb} ${program.name}`, value: 'yes', primary: true }, { label: `Keep ${active.name}`, value: null }]) === 'yes';
+  }
+  let busy = false;
+  // Runs one change to the saved programs at a time, then shows the list with what was done.
+  async function act(run, message) {
+    if (busy) return;
+    busy = true;
+    try {
+      await run();
+    } catch (error) {
+      busy = false;
+      return problem(failure(error));
+    }
+    busy = false;
+    setProgramDirty(false);
+    if (history.state?.inside && state.step === 'week') {
+      // Back to the list this program was opened from, and the message with it.
+      window.addEventListener('popstate', () => setTimeout(() => say(message)), { once: true });
+      return history.back();
+    }
+    go('list', { replace: true });
+    say(message);
+  }
+  async function swapTo(program) {
+    if (programDirty) return problem('Save or discard your changes first.');
+    // As Start program: a program in use has something on every day, or no edit to it could be saved.
+    if (!passes(program, false, 'Add exercises to it, then swap.')) return;
+    if (await blocked()) return;
+    const { active } = readPrograms();
+    if (!await sureToSwap(program, 'Swap to')) return;
+    await act(() => storage.swapProgram(program.id ?? null, { fromId: active ? active.id ?? null : null }), `${program.name} is your program now.`);
+  }
+  async function deleteSaved(program) {
+    const count = readSaved().filter(workout => (workout.programId ?? null) === (program.id ?? null) && workout.programDayId).length;
+    const pick = await ask(`Delete ${program.name}?`, [
+      'Its days, exercises and settings are deleted from this browser. This can\'t be undone.',
+      count ? `The ${plural(count, 'workout')} you logged with it ${count === 1 ? 'stays' : 'stay'} in Progress.` : null,
+    ], [{ label: `Delete ${program.name}`, value: 'yes' }, { label: 'Keep it', value: null, primary: true }]);
+    if (pick === 'yes') await act(() => storage.deleteProgram(program.id ?? null), `${program.name} was deleted.`);
+  }
+  const newId = () => `p${Date.now().toString(36)}`;
+  async function duplicate(program) {
+    if (programDirty) return problem('Save or discard your changes first.');
+    const { active, saved } = readPrograms();
+    const copy = P.duplicate(program, { id: newId(), today: todayIso(), name: P.uniqueName(`${program.name} copy`, [active, ...saved].filter(Boolean).map(other => other.name)) });
+    await act(() => storage.storeProgram(copy), `${copy.name} was saved. ${program.name} is unchanged.`);
+  }
+
+  // ---------- the list ----------
+  function programBox(program, inUse, workouts) {
+    const name = String(program.name ?? 'Unnamed program');
+    const chip = inUse ? el('span', { class: 'program-chip' }, 'Active') : null;
+    if (P.blocking(program).length) {
+      return el('li', { class: 'program-box is-broken', 'data-program': program.id ?? '' },
+        el('div', { class: 'program-box-head' }, el('h2', {}, name), chip),
+        el('p', {}, `Something in it can't be read, so it can't be opened.${inUse ? ' Start a new program, or swap to a saved one.' : ''}`),
+        inUse ? null : el('button', { class: 'button', type: 'button', 'aria-label': `Delete ${name}`, onclick: () => deleteSaved(program) }, 'Delete'));
+    }
+    const mine = workouts.filter(workout => (workout.programId ?? null) === (program.id ?? null) && workout.programDayId);
+    const last = mine.reduce((latest, workout) => workout.date > latest ? workout.date : latest, '');
+    const empty = program.days.filter(day => !day.exercises.length).length;
+    const now = inUse ? nextWords(program, workouts) : mine.length ? `${plural(mine.length, 'workout')} logged, last on ${dayMonth(last)}` : 'No workouts logged yet';
+    return el('li', { class: `program-box${inUse ? ' is-active' : ''}`, 'data-program': program.id ?? '' },
+      el('div', { class: 'program-box-head' },
+        el('h2', {}, el('button', { class: 'program-open', type: 'button', 'data-key': `program-${program.id ?? ''}`, onclick: () => { load(program, inUse ? 'active' : 'saved'); go('week'); } }, name)),
+        chip, el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›')),
+      el('p', {}, scheduleWords(program)),
+      el('p', {}, sizeWords(program), empty ? ` · ${plural(empty, 'day')} still empty` : null),
+      now ? el('p', { class: 'program-box-now' }, now) : null);
+  }
+  function listStep() {
+    const { active, saved } = readPrograms();
+    const workouts = readSaved();
+    return [
+      heading('Programs'),
+      !active ? el('p', { class: 'program-lead' }, 'No program is in use. Open one to use it.') : null,
+      el('ul', { class: 'program-list' }, active ? programBox(active, true, workouts) : null, ...saved.map(program => programBox(program, false, workouts))),
+      problemList(),
+      el('button', { class: `button program-new${saved.length || active ? '' : ' button-primary'}`, type: 'button', 'data-key': 'new', onclick: () => { startNew(); go('split'); } }, 'New program'),
+      active ? coachSection() : null,
+    ];
+  }
+
+  // ---------- the week ----------
   const change = (program, focus) => {
     if (program !== state.program) setProgramDirty(true);
     state.program = program;
@@ -425,219 +743,81 @@
   };
   const defaultStep = program => ({ ...P.defaults(program.unit).steps.barbell });
 
-  function addToDay(program, day, exerciseId) {
-    const { step, guessed } = E.startingStep(program, exerciseName(exerciseId));
-    // A machine or cable starts on a guess, so its settings open for you to set the real jump.
-    if (guessed && !program.exercises[exerciseId]) state.openSettings.add(`${day.id}--${exerciseId}`);
-    return P.addExercise(program, day.id, exerciseId, { step });
-  }
-  // The whole-split swap: the new exercise takes the old one's place on every day that has it.
-  function swapIn(program, day, fromId, toId) {
-    const { step, guessed } = E.startingStep(program, exerciseName(toId));
-    if (guessed && !program.exercises[toId]) state.openSettings.add(`${day.id}--${toId}`);
-    return P.replaceExercise(program, fromId, toId, { step });
-  }
-  // The saved workouts, and the one in progress: a workout being done today settles today's slot as a finished one does.
-  function inHand() {
-    const workouts = storage.readWorkouts();
-    const doing = storage.readDraft(workouts).workout;
-    return doing?.programDayId ? [...workouts, doing] : workouts;
-  }
-
-  // Moves a day to another weekday. In a program that has started, the new weekdays apply from today, or from
-  // tomorrow when today's workout is already done or skipped. Earlier dates keep their weekdays (see program.js).
-  function moveTo(day, weekday) {
-    let workouts = [];
-    let current = state.program;
+  // Which days to point out in the program in use: a missed one that waits, today's own, or on your own schedule the
+  // next one. Gives { day id: word }.
+  function markedDays(program) {
+    if (state.mode !== 'active') return {};
     try {
-      workouts = inHand();
-      // Today's workout may have been skipped on Home since this page opened. Saving keeps those skips, so the move sees them.
-      const stored = storage.readProgram();
-      if (state.editing && stored?.id === current.id && Array.isArray(stored.skipped)) current = { ...current, skipped: stored.skipped };
-    } catch { /* with nothing to read, the move applies from today */ }
-    let moved = P.moveDay(current, day.id, weekday, todayIso(), workouts);
-    // A program that isn't saved yet has no history to keep, so its days simply have their new weekdays.
-    if (!state.editing) moved = (({ earlier, ...rest }) => rest)(moved);
-    state.moved = moved.earlier?.at(-1)?.until ?? null;
-    state.weekdays = moved.days.map(other => other.weekday);
-    change(moved, byKey(`weekday-${day.id}`));
+      const agenda = P.agenda({ program, workouts: readSaved(), date: todayIso() });
+      if (agenda.kind !== 'program') return {};
+      if (agenda.schedule === 'flexible') return { [agenda.open.dayId]: 'Next' };
+      const { open, today } = agenda;
+      return { ...(open?.missed ? { [open.dayId]: 'Missed' } : {}), ...(today.dayId ? { [today.dayId]: today.status === 'done' ? 'Done today' : 'Today' } : {}) };
+    } catch {
+      return {};
+    }
+  }
+  // One day as a small card: when, its name, its muscles, one line an exercise. The whole card opens the day.
+  function dayCard(program, { day, when, short }, marked) {
+    const mark = marked[day.id] ?? null;
+    const muscles = dayMuscles(day);
+    return el('li', { class: `program-card${mark ? ' is-marked' : ''}`, 'data-day': day.id },
+      el('div', { class: 'program-card-head' },
+        el('h2', {}, el('button', { class: 'program-open', type: 'button', 'data-key': `open-${day.id}`, onclick: () => go('day', { dayId: day.id }) },
+          el('span', { class: 'program-card-when' }, el('span', { 'aria-hidden': 'true' }, short), el('span', { class: 'program-sr' }, `${when}, `)), ' ', day.name)),
+        mark ? el('span', { class: 'program-chip' }, mark) : null,
+        el('span', { class: 'program-card-sets' }, day.exercises.length ? plural(setsOf(day), 'set') : null),
+        el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›')),
+      el('p', { class: 'program-card-muscles' }, shortList(muscles, 4)),
+      day.exercises.length ? el('ul', { class: 'program-lines' }, ...day.exercises.map(entry => {
+        const range = rangeOf(program, entry.exerciseId);
+        return el('li', {}, el('span', { class: 'program-line-name' }, exerciseName(entry.exerciseId)), ' ',
+          el('span', { class: 'program-line-plan' }, `${entry.sets} × ${range[0]}–${range[1]}`));
+      })) : el('p', { class: 'program-card-empty' }, 'Add exercises'));
   }
 
-  function exerciseRow(program, day, entry, index) {
-    const id = entry.exerciseId;
-    const name = exerciseName(id);
-    const own = program.exercises[id] ?? {};
-    const range = Array.isArray(own.repRange) ? own.repRange : program.repRange;
-    const key = `${day.id}--${id}`;
-    const perDumbbell = equipmentOf(id) === 'dumbbell';
-    const jumpText = own.step === null ? 'bodyweight' : own.step ? `${own.step.value} ${own.step.unit} jumps${perDumbbell ? ' per dumbbell' : ''}` : 'jump not set';
-    const icon = (symbol, label, disabled, run, part) => el('button', { class: 'button', type: 'button', 'aria-label': label, disabled, 'data-key': `${key}-${part}`,
-      onclick: () => change(run(state.program), byKey(`${key}-${part}`)) }, symbol);
-    const whole = value => Number.isInteger(Number(value)) ? Number(value) : NaN;
-    const quietly = (event, changes) => {
-      setProgramDirty(true);
-      state.program = P.setExercise(state.program, id, changes(event.target.closest('details')));
-      // The list of problems is about the program as it was, so it goes until the next check.
-      state.problems = [];
-      main.querySelector('.program-problems')?.remove();
-      // The settings belong to the exercise, so every day that has it shows the change.
-      const now = state.program.exercises[id];
-      for (const row of main.querySelectorAll('.program-exercise')) {
-        if (row.dataset.exercise !== id) continue;
-        const sets = Number(row.dataset.sets);
-        row.querySelector('.program-exercise-detail').textContent = `${sets} ${sets === 1 ? 'set' : 'sets'} · ${now.repRange[0]}–${now.repRange[1]} reps · ${now.step === null ? 'bodyweight' : `${now.step.value} ${now.step.unit} jumps${perDumbbell ? ' per dumbbell' : ''}`}`;
-        for (const [selector, value] of [['[data-reps="from"]', now.repRange[0]], ['[data-reps="to"]', now.repRange[1]], ['[data-jump]', now.step?.value]]) {
-          const input = row.querySelector(selector);
-          if (input && input !== event.target && Number.isFinite(value)) input.value = String(value);
-        }
-        for (const button of row.querySelectorAll('[data-stack]')) button.setAttribute('aria-pressed', String(Number(button.dataset.stack) === now.step?.value));
-      }
-    };
-    // A machine, a plate-loaded machine or a cable: how much its weight goes up by, as one-tap answers (asked for in
-    // the Template Builder note). A plate-loaded machine offers pairs of plates.
-    const kind = equipmentOf(id);
-    const stack = E.hasStack(kind) && own.step !== null;
-    const stackChoices = stack ? [el('p', { class: 'program-muscle-label', id: `${key}-stack` }, E.jumpQuestion(kind)),
-      el('div', { class: 'program-chips', role: 'group', 'aria-labelledby': `${key}-stack` }, ...E.jumpsFor(kind, program.unit).map(value =>
-        el('button', { class: 'button', type: 'button', 'aria-pressed': String(own.step?.value === value), 'data-stack': String(value), 'data-key': `${key}-stack-${value}`,
-          onclick: () => change(P.setExercise(state.program, id, { step: { value, unit: program.unit } }), byKey(`${key}-stack-${value}`)) }, `${value} ${program.unit}`)))] : [];
-    const bothReps = details => ({ repRange: [whole(details.querySelector('[data-reps="from"]').value), whole(details.querySelector('[data-reps="to"]').value)] });
-    const settings = el('details', { class: 'program-exercise-settings', open: state.openSettings.has(key),
-      ontoggle: event => { if (event.target.open) state.openSettings.add(key); else state.openSettings.delete(key); } },
-    el('summary', { 'data-key': `${key}-settings` }, `Reps and weight jump for ${name}`),
-    el('p', { class: 'program-inline program-field' },
-      el('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: String(range[0]), 'aria-label': `Fewest reps for ${name}`, 'data-reps': 'from',
-        onchange: event => quietly(event, bothReps) }), 'to',
-      el('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: String(range[1]), 'aria-label': `Most reps for ${name}`, 'data-reps': 'to',
-        onchange: event => quietly(event, bothReps) }), 'reps'),
-    ...stackChoices,
-    own.step === null ? null : el('label', { class: 'program-field' }, el('span', {}, stack ? 'Or type your own' : perDumbbell ? 'Weight jump per dumbbell' : 'Smallest weight jump'),
-      el('span', { class: 'program-inline' }, el('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: String(own.step?.value ?? ''), 'data-jump': '',
-        onchange: event => quietly(event, () => ({ step: { value: Number(event.target.value), unit: program.unit } })) }), program.unit)),
-    el('label', { class: 'program-check' }, el('input', { type: 'checkbox', checked: own.step === null, 'data-key': `${key}-bodyweight`,
-      onchange: event => change(P.setExercise(state.program, id, { step: event.target.checked ? null : defaultStep(program) }), byKey(`${key}-bodyweight`)) }), 'Bodyweight, with no weight to add'),
-    el('p', { class: 'program-hint' }, 'These belong to the exercise, so they are the same on every day that has it.'));
-    return el('li', { class: 'program-exercise', 'data-exercise': id, 'data-sets': String(entry.sets) },
-      el('div', { class: 'program-exercise-row' },
-        el('div', { class: 'program-exercise-main' },
-          el('span', { class: 'program-exercise-name' }, name),
-          el('span', { class: 'program-exercise-detail' }, `${entry.sets} ${entry.sets === 1 ? 'set' : 'sets'} · ${range[0]}–${range[1]} reps · ${jumpText}`)),
-        el('div', { class: 'program-exercise-actions' },
-          icon('−', `One set fewer of ${name}`, entry.sets <= 1, latest => P.setSets(latest, day.id, id, entry.sets - 1), 'fewer'),
-          icon('+', `One more set of ${name}`, entry.sets >= 20, latest => P.setSets(latest, day.id, id, entry.sets + 1), 'more'),
-          icon('↑', `Move ${name} up`, index === 0, latest => P.moveExercise(latest, day.id, id, index - 1), 'up'),
-          icon('↓', `Move ${name} down`, index === day.exercises.length - 1, latest => P.moveExercise(latest, day.id, id, index + 1), 'down'),
-          el('button', { class: 'button button-quiet', type: 'button', 'aria-label': `Remove ${name} from ${day.name}`,
-            onclick: () => change(P.removeExercise(state.program, day.id, id), byKey(`add-${day.id}`)) }, 'Remove'),
-          el('button', { class: 'button button-quiet', type: 'button', 'aria-label': `Swap ${name} for another exercise, on every day that has it`, 'data-key': `${key}-swap`,
-            onclick: () => openPicker(day, `${key}-swap`, id) }, 'Swap'))),
-      settings);
+  function weekStep() {
+    const program = state.program;
+    const fresh = state.mode === 'new';
+    const { kind, cards, rest } = P.outline(program);
+    const marked = markedDays(program);
+    const agenda = fresh && kind !== 'flexible' ? P.agenda({ program, date: program.startDate }) : null;
+    const first = agenda?.open ?? agenda?.next;
+    return [
+      fresh ? null : backLink('Programs', 'list'),
+      fresh ? heading('Build your week', 4) : el('div', { class: 'program-title' }, heading(program.name), state.mode === 'active' ? el('span', { class: 'program-chip' }, 'Active') : null),
+      el('p', { class: 'program-summary' }, fresh ? `${program.name}. Tap a day to add its exercises.` : `${scheduleWords(program)} · ${plural(program.days.reduce((sum, day) => sum + setsOf(day), 0), 'set')}`),
+      state.mode === 'saved' ? el('button', { class: 'button button-primary program-swap', type: 'button', 'data-key': 'swap', onclick: () => swapTo(program) }, readPrograms().active ? 'Swap to this program' : 'Use this program') : null,
+      state.unitNote ? el('p', { class: 'program-hint', role: 'status' }, `You changed to ${state.unitNote}, so each exercise's weight jump was set again. Check the ones you had changed.`) : null,
+      el('ol', { class: 'program-cards' }, ...cards.map(card => dayCard(program, card, marked))),
+      rest.length ? el('p', { class: 'program-rest' }, `Rest: ${rest.join(', ')}`) : null,
+      fresh ? [workoutMode(program), nameField(program)] : null,
+      setsCheck(program),
+      fresh ? [
+        first ? el('p', { class: 'program-hint' }, `First workout: ${first.name}, ${longDate(first.date)}.`) : null,
+        first?.date < todayIso() ? el('p', { class: 'program-hint' }, 'Workouts scheduled before today stay pending until you do or skip them.') : null,
+      ] : null,
+      problemList(),
+      fresh ? actions(primary('Start program', startProgram), el('button', { class: 'button', type: 'button', 'data-key': 'later', onclick: saveForLater }, 'Save for later'), quiet('Back', () => back('questions')))
+        : manage(program),
+    ];
   }
 
-  // swapFrom: the exercise being swapped out. The picker then starts on its main muscles, so the nearest matches come first.
-  function openPicker(day, origin, swapFrom = null) {
-    const mainMuscles = (catalog.get(swapFrom)?.tags ?? []).filter(tag => tag.key.startsWith('muscle-group:') && tag.muscleRole !== 'secondary').map(tag => tag.key.slice('muscle-group:'.length));
-    state.picker = {
-      dayId: day.id, muscle: mainMuscles.length ? 'similar' : '', mainMuscles, query: '',
-      equipment: '', resultsOpen: Boolean(swapFrom), origin, swapFrom,
-    };
-    render(byKey('picker-search'));
-  }
-  function closePicker() {
-    const { origin } = state.picker;
-    state.picker = null;
-    render(byKey(origin));
-  }
-
-  function pickerPanel(program, day) {
-    const picker = state.picker;
-    const resultCount = el('span', { 'aria-live': 'polite' });
-    const matches = el('div', { class: 'program-picker-matches', role: 'region', 'aria-label': 'Matching exercises', tabindex: '0' });
-    const results = el('details', { class: 'program-picker-disclosure', open: picker.resultsOpen,
-      ontoggle: event => { picker.resultsOpen = event.target.open; } }, el('summary', {}, resultCount), matches);
-    const works = (exercise, muscle, primary) => exercise.tags.some(tag => tag.key === `muscle-group:${muscle}` && (tag.muscleRole !== 'secondary') === primary);
-    const swapFrom = picker.swapFrom;
-    const pick = exercise => {
-      if (!swapFrom) return change(addToDay(state.program, day, exercise.id), byKey(`pick-${exercise.id}`));
-      const swapped = swapIn(state.program, day, swapFrom, exercise.id);
-      state.picker = null;
-      change(swapped, byKey(`${day.id}--${exercise.id}-swap`));
-    };
-    const result = exercise => {
-      const added = !swapFrom && day.exercises.some(entry => entry.exerciseId === exercise.id);
-      return el('li', {}, el('button', { class: 'program-picker-result', type: 'button', 'aria-disabled': String(added), 'data-key': `pick-${exercise.id}`,
-        onclick: () => { if (!added) pick(exercise); } },
-      el('span', { class: 'program-exercise-main' }, el('span', { class: 'program-exercise-name' }, exercise.name), el('span', { class: 'program-exercise-detail' }, exercise.muscles)),
-      el('span', { class: 'program-picker-add' }, added ? 'Added' : swapFrom ? 'Swap in' : 'Add')));
-    };
-    const fill = (showResults = false) => {
-      const words = plain(picker.query);
-      const chosen = picker.muscle === 'similar' ? picker.mainMuscles : picker.muscle ? [picker.muscle] : [];
-      const pool = [...catalog.values()].filter(exercise => exercise.id !== swapFrom && plain(exercise.name).includes(words) && (!picker.equipment || equipmentOf(exercise.id) === picker.equipment));
-      const main = chosen.length ? pool.filter(exercise => chosen.some(muscle => works(exercise, muscle, true))) : pool;
-      const also = chosen.length ? pool.filter(exercise => !main.includes(exercise) && chosen.some(muscle => works(exercise, muscle, false))) : [];
-      const group = (title, list) => list.length ? [title ? el('h4', { class: 'program-picker-group' }, title) : null, el('ul', { class: 'program-picker-results' }, ...list.map(result))] : [];
-      const shown = [...group(chosen.length ? 'Primary muscle' : '', main), ...group('Secondary muscle', also)].filter(Boolean);
-      const count = main.length + also.length;
-      resultCount.textContent = `${count} matching ${count === 1 ? 'exercise' : 'exercises'}`;
-      matches.replaceChildren(...(shown.length ? shown : [el('p', { class: 'program-day-empty' }, 'No exercises match these filters.')]));
-      if (showResults) {
-        results.open = picker.resultsOpen = true;
-        matches.scrollTop = 0;
-      }
-    };
-    fill();
-    const filter = key => event => { picker[key] = event.target.value; fill(true); };
-    const option = (key, value, label) => el('option', { value, selected: picker[key] === value }, label);
-    const muscles = [...muscleLabels.keys()].sort((a, b) => muscleLabel(a).localeCompare(muscleLabel(b)));
-    const title = swapFrom ? `Swap ${exerciseName(swapFrom)} for another exercise` : `Add exercise to ${day.name}`;
-    return el('section', { class: 'program-picker', 'aria-label': title },
-      el('h3', {}, title),
-      swapFrom ? el('p', { class: 'program-hint' }, 'The swap applies to every day. If the replacement is already on a day, it keeps its existing sets.') : null,
-      catalogFailed ? el('p', { class: 'program-day-empty', role: 'status' }, 'The exercise library could not be loaded. Reload the page to try again.') : [
-        el('div', { class: 'program-picker-controls' },
-          field('Search exercises', el('input', { type: 'search', value: picker.query, 'data-key': 'picker-search', oninput: filter('query') })),
-          field('Find exercises by muscle', el('select', { onchange: filter('muscle') },
-            option('muscle', '', 'Any muscle'),
-            picker.mainMuscles.length ? option('muscle', 'similar', 'Same primary muscles') : null,
-            ...muscleSections.map(({ id, label }) => el('optgroup', { label },
-              ...muscles.filter(muscle => window.exerciseTagSection(`muscle-group:${muscle}`) === id)
-                .map(muscle => option('muscle', muscle, muscleLabel(muscle))))))),
-          field('Equipment', el('select', { onchange: filter('equipment') },
-            option('equipment', '', 'Any equipment'),
-            ...Object.entries(EQUIPMENT_LABELS).map(([kind, label]) => option('equipment', kind, label))))),
-        results,
-      ],
-      el('div', { class: 'program-actions' }, el('button', { class: 'button', type: 'button', onclick: closePicker }, swapFrom ? 'Cancel' : 'Done adding')));
-  }
-
-  function daySection(program, slots) {
-    const [day] = slots;
-    const picking = state.picker?.dayId === day.id;
-    const others = P.workoutGroups(program).map(([other]) => other).filter(other => other.id !== day.id && other.exercises.length);
-    const headingId = `day-${day.id}`;
-    const weekdayPicker = (slot, index) => field(slots.length === 1 ? 'Trains on' : `Training day ${index + 1}`,
-      el('select', { 'data-key': `weekday-${slot.id}`, 'aria-label': slots.length === 1 ? `${day.name} trains on` :
-        `${day.name} training day ${index + 1}`, onchange: event => moveTo(slot, Number(event.target.value)) },
-        ...WEEKDAYS.map(([number, , long]) => {
-          const holder = program.days.find(other => other.id !== slot.id && other.weekday === number);
-          return el('option', { value: String(number), selected: slot.weekday === number },
-            holder ? `${long} (swaps with ${holder.name === day.name ? weekdayName(slot.weekday) : holder.name})` : long);
-        })));
-    return el('section', { class: 'program-day', 'aria-labelledby': headingId },
-      el('h2', { id: headingId }, day.name),
-      program.schedule === 'weekly'
-        ? el('div', { class: 'program-day-schedule program-day-weekdays' }, ...slots.map(weekdayPicker))
-        : el('p', { class: 'program-day-schedule' }, scheduleLine(program, slots)),
-      picking ? pickerPanel(program, day) : null,
-      day.exercises.length
-        ? el('ol', { class: 'program-exercises' }, ...day.exercises.map((entry, i) => exerciseRow(program, day, entry, i)))
-        : el('p', { class: 'program-day-empty' }, 'No exercises yet.'),
-      el('div', { class: 'program-day-tools' },
-        picking ? null : el('button', { class: 'button', type: 'button', 'data-key': `add-${day.id}`, onclick: () => openPicker(day, `add-${day.id}`) }, 'Add exercise'),
-        others.length && !day.exercises.length ? field(`Or copy another day into ${day.name}`, el('select', { onchange: event => {
-          if (event.target.value) change(P.copyDay(state.program, event.target.value, day.id), byKey(`add-${day.id}`));
-        } }, el('option', { value: '' }, 'Choose a day'), ...others.map(other => el('option', { value: other.id }, other.name)))) : null));
+  const nameField = program => field('Program name', el('input', { type: 'text', maxlength: '40', value: program.name, 'data-key': 'name', onchange: event => {
+    const name = event.target.value.replace(/\s+/g, ' ').trim();
+    if (!name) { event.target.value = state.program.name; return; }
+    setProgramDirty(true);
+    state.program = { ...state.program, name };
+  } }));
+  // What is done to the program as a whole, out of the way of its days.
+  function manage(program) {
+    return el('details', { class: 'program-manage', open: state.manageOpen, ontoggle: event => { state.manageOpen = event.target.open; } },
+      el('summary', { 'data-key': 'manage' }, 'Program settings'),
+      nameField(program), workoutMode(program),
+      el('div', { class: 'program-manage-actions' },
+        el('button', { class: 'button', type: 'button', 'data-key': 'duplicate', onclick: () => duplicate(state.program) }, 'Make a copy'),
+        state.mode === 'saved' ? el('button', { class: 'button', type: 'button', 'data-key': 'delete', onclick: () => deleteSaved(state.opened) }, 'Delete program')
+          : el('p', { class: 'program-hint' }, 'To delete this program, swap to another one first.')));
   }
 
   function workoutMode(program) {
@@ -665,6 +845,7 @@
       choice(true, 'Build separate variations', 'Edit each scheduled workout separately as A/B or A/B/C.'));
   }
 
+
   // Sets per muscle for the whole program (added 2026-12-05; Programs - Template Builder, "Consider"), counted by
   // weeklySets.planSets: whole sets where a muscle is a main muscle, helper sets beside them, never added in. The words
   // are weeklySets.planText: muscles the days are meant to train with no sets at all (amber, the one warning), muscles
@@ -691,125 +872,349 @@
         }))));
   }
 
-  // A program without its skips, as text: what the builder edits, for telling whether another tab changed it.
-  const template = program => JSON.stringify({ ...program, skipped: undefined });
-  const reviewLabel = program => program.schedule === 'weekly' ? 'Check your week' : 'Check your plan';
 
-  // Saves the program and goes Home.
-  async function commitProgram() {
-    if (savingProgram) return;
-    let latest = state.program;
-    state.problems = P.check(latest).map(problem => problem.message);
-    if (state.problems.length) return render('.program-problems');
-
-    savingProgram = true;
-    main.setAttribute('aria-busy', 'true');
-    main.inert = true;
-    try {
-      const snapshot = storage.programSnapshot();
-      const stored = storage.readProgram();
-      // A skip on Home can coexist with a builder edit. A replaced or altered template cannot.
-      if (snapshot !== state.originalSnapshot && (!stored || template(stored) !== state.original)) {
-        throw new Error('program-changed');
-      }
-      if (state.editing) {
-        if (!stored || template(stored) !== state.original) throw new Error('program-changed');
-        if (Array.isArray(stored.skipped)) latest = { ...latest, skipped: stored.skipped };
-        latest = P.settleMove(latest, todayIso(), inHand());
-      }
-      await storage.saveProgramAndUnit(latest, latest.unit, snapshot);
-      // A new program's answer to the coach question, written only now that the program is saved, so setup left
-      // halfway changes nothing, and only if it was answered in this setup.
-      if (!state.editing && state.coach !== null) {
-        try {
-          if (!storage.setCoach(state.coach)) console.warn('The coach setting could not be saved.');
-        } catch (error) {
-          console.warn('The coach setting could not be saved.', error);
-        }
-      }
-    } catch (error) {
-      const messages = {
-        'program-changed': 'Your program changed while this page was open. Reload the page to edit the latest version.',
-        'unfinished-program-workout': 'Finish or discard your current program workout before starting a different program.',
-      };
-      state.problems = [messages[error.message] ?? 'The program could not be saved in this browser.'];
-    } finally {
-      savingProgram = false;
-      main.inert = false;
-      main.removeAttribute('aria-busy');
-    }
-    if (state.problems.length) return render('.program-problems');
-    state.original = template(latest);
-    setProgramDirty(false);
-    location.href = 'index.html';
+  // ---------- one day ----------
+  function addToDay(program, day, exerciseId) {
+    const { step, guessed } = E.startingStep(program, exerciseName(exerciseId));
+    // A machine or cable starts on a guess, so its controls open for you to set the real jump.
+    if (guessed && !program.exercises[exerciseId]) state.openExercise = exerciseId;
+    return P.addExercise(program, day.id, exerciseId, { step });
+  }
+  // The whole-split swap: the new exercise takes the old one's place on every day that has it.
+  function swapIn(program, day, fromId, toId) {
+    return P.replaceExercise(program, fromId, toId, { step: E.startingStep(program, exerciseName(toId)).step });
+  }
+  // The saved workouts, and the one in progress: a workout being done today settles today's slot as a finished one does.
+  function inHand() {
+    const workouts = storage.readWorkouts();
+    const doing = storage.readDraft(workouts).workout;
+    return doing?.programDayId ? [...workouts, doing] : workouts;
   }
 
-  function builderStep() {
-    const program = state.program;
-    // A new program is shown whole before it starts. An edit is saved straight away.
-    const save = () => {
-      state.problems = P.check(state.program).map(problem => problem.message);
-      if (state.problems.length) return render('.program-problems');
-      if (state.editing) return commitProgram();
-      go('confirm');
+  // Moves a day to another weekday. In a program that has started, the new weekdays apply from today, or from
+  // tomorrow when today's workout is already done or skipped. Earlier dates keep their weekdays (see program.js).
+  function moveTo(day, weekday) {
+    let workouts = [];
+    let current = state.program;
+    try {
+      workouts = inHand();
+      // Today's workout may have been skipped on Home since this page opened. Saving keeps those skips, so the move sees them.
+      const stored = storage.readProgram();
+      if (state.mode === 'active' && stored?.id === current.id && Array.isArray(stored.skipped)) current = { ...current, skipped: stored.skipped };
+    } catch { /* with nothing to read, the move applies from today */ }
+    let moved = P.moveDay(current, day.id, weekday, todayIso(), workouts);
+    // A program that isn't saved yet has no history to keep, so its days simply have their new weekdays.
+    if (state.mode === 'new') moved = (({ earlier, ...rest }) => rest)(moved);
+    state.moved = state.mode === 'active' ? moved.earlier?.at(-1)?.until ?? null : null;
+    state.weekdays = moved.days.map(other => other.weekday);
+    change(moved, byKey(`weekday-${day.id}`));
+  }
+
+  const detailWords = (entry, own, range, perDumbbell) => `${plural(entry.sets, 'set')} · ${range[0]}–${range[1]} reps · ${own.step === null ? 'bodyweight'
+    : own.step ? `${own.step.value} ${own.step.unit} jumps${perDumbbell ? ' per dumbbell' : ''}` : 'jump not set'}`;
+  // One exercise: its name and plan. Tapped, its controls open under it, and the one open before closes.
+  function exerciseRow(program, day, entry, index) {
+    const id = entry.exerciseId;
+    const name = exerciseName(id);
+    const own = program.exercises[id] ?? {};
+    const range = rangeOf(program, id);
+    const perDumbbell = equipmentOf(id) === 'dumbbell';
+    const open = state.openExercise === id;
+    const panelId = `edit-${id}`;
+    const toggleRow = el('button', { class: 'program-exercise-open', type: 'button', 'aria-expanded': String(open), 'aria-controls': open ? panelId : null, 'data-key': `${id}-open`,
+      onclick: () => {
+        state.openExercise = open ? null : id;
+        render(byKey(`${id}-open`));
+        // The controls come into view with the row, above the tab bar and the save bar (the page's scroll padding).
+        if (!open) main.querySelector('.program-exercise.is-open')?.scrollIntoView({ block: 'nearest' });
+      } },
+    el('span', { class: 'program-exercise-main' }, el('span', { class: 'program-exercise-name' }, name), ' ',
+      el('span', { class: 'program-exercise-detail' }, detailWords(entry, own, range, perDumbbell))),
+    el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›'));
+    return el('li', { class: `program-exercise${open ? ' is-open' : ''}`, 'data-exercise': id }, toggleRow,
+      open ? exerciseControls(program, day, entry, index, { id, name, own, range, perDumbbell, panelId }) : null);
+  }
+
+  function exerciseControls(program, day, entry, index, { id, name, own, range, perDumbbell, panelId }) {
+    const icon = (symbol, label, disabled, run, part) => el('button', { class: 'button', type: 'button', 'aria-label': label, disabled, 'data-key': `${id}-${part}`,
+      onclick: () => change(run(state.program), byKey(`${id}-${part}`)) }, symbol);
+    const whole = value => Number.isInteger(Number(value)) ? Number(value) : NaN;
+    // A typed number is kept without drawing the row again, so focus and the keyboard stay.
+    const quietly = (event, changes) => {
+      setProgramDirty(true);
+      const row = event.target.closest('.program-exercise');
+      state.program = P.setExercise(state.program, id, changes(row));
+      // The list of problems is about the program as it was, so it goes until the next check.
+      state.problems = [];
+      main.querySelector('.program-problems')?.remove();
+      const now = state.program.exercises[id];
+      row.querySelector('.program-exercise-detail').textContent = detailWords(entry, now, now.repRange, perDumbbell);
+      for (const button of row.querySelectorAll('[data-stack]')) button.setAttribute('aria-pressed', String(Number(button.dataset.stack) === now.step?.value));
     };
+    // A machine, a plate-loaded machine or a cable: how much its weight goes up by, as one-tap answers (asked for in
+    // the Template Builder note). A plate-loaded machine offers pairs of plates.
+    const kind = equipmentOf(id);
+    const stack = E.hasStack(kind) && own.step !== null;
+    const bothReps = row => ({ repRange: [whole(row.querySelector('[data-reps="from"]').value), whole(row.querySelector('[data-reps="to"]').value)] });
+    const reps = (edge, value, label) => el('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', value: String(value), 'aria-label': `${label} for ${name}`, 'data-reps': edge,
+      onchange: event => quietly(event, bothReps) });
+    const shared = program.days.filter(other => other.exercises.some(held => held.exerciseId === id)).length > 1;
+    return el('div', { class: 'program-exercise-edit', id: panelId, role: 'group', 'aria-label': `Change ${name}` },
+      el('div', { class: 'program-edit-row' }, el('span', { class: 'program-edit-label' }, 'Sets'),
+        icon('−', `One set fewer of ${name}, now ${entry.sets}`, entry.sets <= 1, latest => P.setSets(latest, day.id, id, entry.sets - 1), 'fewer'),
+        el('strong', { class: 'program-edit-count' }, String(entry.sets)),
+        icon('+', `One more set of ${name}, now ${entry.sets}`, entry.sets >= 20, latest => P.setSets(latest, day.id, id, entry.sets + 1), 'more')),
+      el('div', { class: 'program-edit-row program-inline' }, el('span', { class: 'program-edit-label' }, 'Reps'), reps('from', range[0], 'Fewest reps'), 'to', reps('to', range[1], 'Most reps')),
+      stack ? [el('p', { class: 'program-muscle-label', id: `${id}-stack` }, E.jumpQuestion(kind)),
+        el('div', { class: 'program-chips', role: 'group', 'aria-labelledby': `${id}-stack` }, ...E.jumpsFor(kind, program.unit).map(value =>
+          el('button', { class: 'button', type: 'button', 'aria-pressed': String(own.step?.value === value), 'data-stack': String(value), 'data-key': `${id}-stack-${value}`,
+            onclick: () => change(P.setExercise(state.program, id, { step: { value, unit: program.unit } }), byKey(`${id}-stack-${value}`)) }, `${value} ${program.unit}`)))] : null,
+      own.step === null ? null : el('label', { class: 'program-field' }, el('span', {}, stack ? 'Or type your own' : perDumbbell ? 'Weight jump per dumbbell' : 'Smallest weight jump'),
+        el('span', { class: 'program-inline' }, el('input', { type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: String(own.step?.value ?? ''), 'data-jump': '', 'aria-label': `${perDumbbell ? 'Weight jump per dumbbell' : 'Weight jump'} for ${name}, in ${program.unit}`,
+          onchange: event => quietly(event, () => ({ step: { value: Number(event.target.value), unit: program.unit } })) }), program.unit)),
+      el('label', { class: 'program-check' }, el('input', { type: 'checkbox', checked: own.step === null, 'data-key': `${id}-bodyweight`,
+        onchange: event => change(P.setExercise(state.program, id, { step: event.target.checked ? null : defaultStep(program) }), byKey(`${id}-bodyweight`)) }), 'Bodyweight, with no weight to add'),
+      shared ? el('p', { class: 'program-hint' }, 'Reps and weight jump are the same on every day that has it.') : null,
+      el('div', { class: 'program-edit-row program-edit-actions' },
+        icon('↑', `Move ${name} up`, index === 0, latest => P.moveExercise(latest, day.id, id, index - 1), 'up'),
+        icon('↓', `Move ${name} down`, index === day.exercises.length - 1, latest => P.moveExercise(latest, day.id, id, index + 1), 'down'),
+        el('button', { class: 'button', type: 'button', 'aria-label': `Swap ${name} for another exercise, on every day that has it`, 'data-key': `${id}-swap`,
+          onclick: () => openPicker(day, `${id}-swap`, id) }, 'Swap'),
+        el('button', { class: 'button', type: 'button', 'aria-label': `Remove ${name} from ${day.name}`, 'data-key': `${id}-remove`,
+          onclick: () => { state.openExercise = null; change(P.removeExercise(state.program, day.id, id), byKey('add')); } }, 'Remove')));
+  }
+
+  // swapFrom: the exercise being swapped out. The picker then starts on its main muscles, so the nearest matches come first.
+  function openPicker(day, origin, swapFrom = null) {
+    const mainMuscles = (catalog.get(swapFrom)?.tags ?? []).filter(tag => tag.key.startsWith('muscle-group:') && tag.muscleRole !== 'secondary').map(tag => tag.key.slice('muscle-group:'.length));
+    state.picker = {
+      dayId: day.id, muscle: mainMuscles.length ? 'similar' : '', mainMuscles, query: '',
+      equipment: '', resultsOpen: Boolean(swapFrom), origin, swapFrom,
+    };
+    render(byKey('picker-search'));
+    main.querySelector('.program-picker')?.scrollIntoView({ block: 'start' });
+  }
+  function closePicker() {
+    const { origin } = state.picker;
+    state.picker = null;
+    render(byKey(origin));
+  }
+
+  // The search the library and the logger use (exercise-search.js): the name, file name, equipment and tags, old names
+  // and gym nicknames included. Each exercise's labels are made once. Without it (an old cached copy), the name only.
+  const S = window.exerciseSearch;
+  const searchLabels = new Map();
+  function found(exercise, query) {
+    if (!S) return plain(exercise.name).includes(plain(query));
+    if (!searchLabels.has(exercise.id)) {
+      searchLabels.set(exercise.id, S.labels({ name: exercise.name, id: exercise.id, equipment: EQUIPMENT_LABELS[equipmentOf(exercise.id)], tags: exercise.tags.map(tag => tag.label) }));
+    }
+    return S.matches(query, searchLabels.get(exercise.id));
+  }
+
+  function pickerPanel(program, day) {
+    const picker = state.picker;
+    const resultCount = el('span', { 'aria-live': 'polite' });
+    const matches = el('div', { class: 'program-picker-matches', role: 'region', 'aria-label': 'Matching exercises', tabindex: '0' });
+    const results = el('details', { class: 'program-picker-disclosure', open: picker.resultsOpen,
+      ontoggle: event => { picker.resultsOpen = event.target.open; } }, el('summary', {}, resultCount), matches);
+    const works = (exercise, muscle, primary) => exercise.tags.some(tag => tag.key === `muscle-group:${muscle}` && (tag.muscleRole !== 'secondary') === primary);
+    const swapFrom = picker.swapFrom;
+    const pick = exercise => {
+      if (!swapFrom) return change(addToDay(state.program, day, exercise.id), byKey(`pick-${exercise.id}`));
+      const swapped = swapIn(state.program, day, swapFrom, exercise.id);
+      state.picker = null;
+      state.openExercise = exercise.id;
+      change(swapped, byKey(`${exercise.id}-open`));
+    };
+    const result = exercise => {
+      const added = !swapFrom && day.exercises.some(entry => entry.exerciseId === exercise.id);
+      return el('li', {}, el('button', { class: 'program-picker-result', type: 'button', 'aria-disabled': String(added), 'data-key': `pick-${exercise.id}`,
+        onclick: () => { if (!added) pick(exercise); } },
+      el('span', { class: 'program-exercise-main' }, el('span', { class: 'program-exercise-name' }, exercise.name), el('span', { class: 'program-exercise-detail' }, exercise.muscles)),
+      el('span', { class: 'program-picker-add' }, added ? 'Added' : swapFrom ? 'Swap in' : 'Add')));
+    };
+    const fill = (showResults = false) => {
+      const chosen = picker.muscle === 'similar' ? picker.mainMuscles : picker.muscle ? [picker.muscle] : [];
+      const pool = [...catalog.values()].filter(exercise => exercise.id !== swapFrom && found(exercise, picker.query) && (!picker.equipment || equipmentOf(exercise.id) === picker.equipment));
+      const main = chosen.length ? pool.filter(exercise => chosen.some(muscle => works(exercise, muscle, true))) : pool;
+      const also = chosen.length ? pool.filter(exercise => !main.includes(exercise) && chosen.some(muscle => works(exercise, muscle, false))) : [];
+      const group = (title, list) => list.length ? [title ? el('h3', { class: 'program-picker-group' }, title) : null, el('ul', { class: 'program-picker-results' }, ...list.map(result))] : [];
+      const shown = [...group(chosen.length ? 'Primary muscle' : '', main), ...group('Secondary muscle', also)].filter(Boolean);
+      const count = main.length + also.length;
+      resultCount.textContent = `${count} matching ${count === 1 ? 'exercise' : 'exercises'}`;
+      matches.replaceChildren(...(shown.length ? shown : [el('p', { class: 'program-day-empty' }, 'No exercises match these filters.')]));
+      if (showResults) {
+        results.open = picker.resultsOpen = true;
+        matches.scrollTop = 0;
+      }
+    };
+    fill();
+    const filter = key => event => { picker[key] = event.target.value; fill(true); };
+    const option = (key, value, label) => el('option', { value, selected: picker[key] === value }, label);
+    const muscles = [...muscleLabels.keys()].sort((a, b) => muscleLabel(a).localeCompare(muscleLabel(b)));
+    const title = swapFrom ? `Swap ${exerciseName(swapFrom)} for another exercise` : `Add exercise to ${day.name}`;
+    return el('section', { class: 'program-picker', 'aria-label': title },
+      el('h2', {}, title),
+      swapFrom ? el('p', { class: 'program-hint' }, 'The swap applies to every day. If the replacement is already on a day, it keeps its existing sets.') : null,
+      catalogFailed ? el('p', { class: 'program-day-empty', role: 'status' }, 'The exercise library could not be loaded. Reload the page to try again.') : [
+        el('div', { class: 'program-picker-controls' },
+          field('Search exercises', el('input', { type: 'search', value: picker.query, 'data-key': 'picker-search', oninput: filter('query') })),
+          field('Find exercises by muscle', el('select', { onchange: filter('muscle') },
+            option('muscle', '', 'Any muscle'),
+            picker.mainMuscles.length ? option('muscle', 'similar', 'Same primary muscles') : null,
+            ...muscleSections.map(({ id, label }) => el('optgroup', { label },
+              ...muscles.filter(muscle => window.exerciseTagSection(`muscle-group:${muscle}`) === id)
+                .map(muscle => option('muscle', muscle, muscleLabel(muscle))))))),
+          field('Equipment', el('select', { onchange: filter('equipment') },
+            option('equipment', '', 'Any equipment'),
+            ...Object.entries(EQUIPMENT_LABELS).map(([kind, label]) => option('equipment', kind, label))))),
+        results,
+      ],
+      el('div', { class: 'program-actions' }, el('button', { class: 'button', type: 'button', onclick: closePicker }, swapFrom ? 'Cancel' : 'Done adding')));
+  }
+
+
+  function dayStep() {
+    const program = state.program;
+    const { cards } = P.outline(program);
+    const at = Math.max(cards.findIndex(card => card.day.id === state.dayId), 0);
+    const { day, when } = cards[at];
+    const repeats = P.workoutGroups(program).find(group => group.includes(day)) ?? [day];
+    const others = P.workoutGroups(program).map(([other]) => other).filter(other => !repeats.includes(other) && other.exercises.length);
+    const whenOf = other => cards.find(card => card.day === other)?.when ?? other.name;
+    const picking = Boolean(state.picker);
+    const step = (card, label, arrow) => card ? el('button', { class: 'button', type: 'button', 'data-key': `day-${label}`, 'aria-label': `${label === 'next' ? 'Next' : 'Previous'} day: ${card.day.name}, ${card.when}`,
+      onclick: () => go('day', { dayId: card.day.id, replace: true }) }, arrow < 0 ? '‹ ' : null, `${card.short} ${card.day.name}`, arrow > 0 ? ' ›' : null) : el('span');
     return [
-      heading(state.editing ? 'Edit program' : 'Build your workouts', state.editing ? null : 4),
-      el('p', { class: 'program-lead' }, state.editing
-        ? `${program.name}. Changes apply from your next workout. Your saved workouts stay as they are.`
-        : `${program.name}. Add exercises to each workout.`),
+      backLink('Week', 'week'),
+      heading(day.name),
+      el('p', { class: 'program-summary' }, `${when}${day.exercises.length ? ` · ${plural(day.exercises.length, 'exercise')} · ${plural(setsOf(day), 'set')}` : ''}`),
+      el('p', { class: 'program-card-muscles' }, shortList(dayMuscles(day), 6)),
+      repeats.length > 1 ? el('p', { class: 'program-hint' }, `The same workout on ${listNames.format(repeats.map(whenOf))}. A change here changes each of them.`) : null,
+      picking ? pickerPanel(program, day) : null,
+      day.exercises.length
+        ? el('ol', { class: 'program-exercises' }, ...day.exercises.map((entry, i) => exerciseRow(program, day, entry, i)))
+        : picking ? null : el('p', { class: 'program-day-empty' }, 'No exercises yet.'),
+      picking ? null : el('div', { class: 'program-day-tools' },
+        el('button', { class: `button${day.exercises.length ? '' : ' button-primary'}`, type: 'button', 'data-key': 'add', onclick: () => openPicker(day, 'add') }, 'Add exercise'),
+        others.length && !day.exercises.length ? field(`Or copy another day into ${day.name}`, el('select', { onchange: event => {
+          if (event.target.value) change(P.copyDay(state.program, event.target.value, day.id), byKey('add'));
+        } }, el('option', { value: '' }, 'Choose a day'), ...others.map(other => el('option', { value: other.id }, other.name)))) : null),
+      program.schedule === 'weekly' ? field('Trains on', el('select', { 'data-key': `weekday-${day.id}`, 'aria-label': `${day.name} trains on`, onchange: event => moveTo(day, Number(event.target.value)) },
+        ...WEEKDAYS.map(([number, , long]) => {
+          const holder = program.days.find(other => other.id !== day.id && other.weekday === number);
+          return el('option', { value: String(number), selected: day.weekday === number }, holder ? `${long} (swaps with ${holder.name === day.name ? when : holder.name})` : long);
+        }))) : null,
       state.moved ? el('p', { class: 'program-hint', role: 'status' }, state.moved === todayIso()
         ? 'You moved a training day. The new weekdays apply from today, and everything before today stays as it was planned.'
         : `You moved a training day. Today's workout is already settled, so the new weekdays apply from ${longDate(state.moved)}. Everything before then stays as it was planned.`) : null,
-      state.unitNote ? el('p', { class: 'program-hint', role: 'status' }, `You changed to ${state.unitNote}, so each exercise's weight jump was set again. Check the ones you had changed.`) : null,
-      workoutMode(program),
-      ...P.workoutGroups(program).map(slots => daySection(program, slots)),
-      setsCheck(program),
       problemList(),
-      actions(primary(state.editing ? 'Save changes' : reviewLabel(program), save),
-        state.editing ? quiet('Cancel', () => {
-          if (discardProgramEdits()) location.href = 'index.html';
-        }) : quiet('Back', () => go('questions')),
-        state.editing ? quiet('Choose a different split', () => {
-          if (!discardProgramEdits()) return;
-          state.editing = false;
-          state.replacing = true;
-          state.program = null;
-          go('split');
-        }) : null),
-      state.editing ? coachSection() : null,
+      el('div', { class: 'program-day-nav' }, step(cards[at - 1], 'previous', -1), cards[at + 1] ? step(cards[at + 1], 'next', 1)
+        : el('button', { class: `button${state.mode === 'new' && day.exercises.length ? ' button-primary' : ''}`, type: 'button', 'data-key': 'to-week', onclick: () => back('week') }, 'Back to the week')),
+      state.mode === 'new' && !cards[at + 1] ? el('p', { class: 'program-hint' }, 'Start or save the program from the week.') : null,
     ];
   }
 
-  // The last look before a new program starts: every day of the week or the rotation, with what is on it.
-  function confirmStep() {
-    const program = state.program;
-    const exercisesOf = day => el('ul', { class: 'program-week-list' }, ...day.exercises.map(entry => {
-      const own = program.exercises[entry.exerciseId];
-      return el('li', {}, el('span', { class: 'program-exercise-name' }, exerciseName(entry.exerciseId)),
-        el('span', { class: 'program-exercise-detail' }, `${entry.sets} ${entry.sets === 1 ? 'set' : 'sets'} · ${own.repRange[0]}–${own.repRange[1]} reps`));
-    }));
-    const block = (when, day) => day
-      ? el('section', { class: 'program-week-day' }, el('h2', {}, `${when} · ${day.name}`), exercisesOf(day))
-      : el('p', { class: 'program-week-rest' }, `${when} · Rest`);
-    const byId = id => program.days.find(day => day.id === id);
-    const blocks = program.schedule === 'weekly' ? WEEKDAYS.map(([number, , long]) => block(long, program.days.find(day => day.weekday === number)))
-      : program.schedule === 'rotation' ? program.cycle.map((id, i) => block(`Day ${i + 1}`, id === null ? null : byId(id)))
-        : program.days.map((day, i) => block(`Workout ${i + 1}`, day));
-    const dated = program.schedule !== 'flexible';
-    const start = dated ? P.agenda({ program, date: program.startDate }) : null;
-    const first = start?.open ?? start?.next;
-    const repeats = program.schedule === 'weekly' ? 'Repeats each week.' : `Repeats every ${program.cycle?.length} days.`;
-    const timing = dated ? repeats : 'Your workouts follow this order whenever you train.';
-    return [
-      heading(reviewLabel(program)),
-      el('p', { class: 'program-lead' }, `${program.name}. ${timing}`),
-      first ? el('p', { class: 'program-hint' }, `First workout is ${first.name} on ${longDate(first.date)}.`) : null,
-      first?.date < todayIso() ? el('p', { class: 'program-hint' }, 'Workouts scheduled before today stay pending until you do or skip them.') : null,
-      ...blocks,
-      problemList(),
-      actions(primary('Start program', commitProgram), quiet('Back to the builder', () => go('builder'))),
-    ];
+  // ---------- saving ----------
+  // A program without its skips, as text: what is edited here, for telling whether another tab changed it.
+  function template(program) { return JSON.stringify({ ...program, skipped: undefined }); }
+  function discard() {
+    if (!discardProgramEdits()) return;
+    openAddress(state.dayId ? byKey('back') : 'h1');
+    say('Changes discarded.');
+  }
+  // True when the program can be saved. empty: days with nothing on them are allowed (a program not in use).
+  // then: what to do about it, added under the list.
+  function passes(program, empty, then = null) {
+    state.problems = P.check(program).filter(found => !empty || found.code !== 'day-empty').map(found => found.message);
+    if (state.problems.length && then) state.problems.push(then);
+    if (state.problems.length) render('.program-problems');
+    return !state.problems.length;
+  }
+  async function saving(run) {
+    if (savingProgram) return false;
+    savingProgram = true;
+    main.setAttribute('aria-busy', 'true');
+    main.inert = true;
+    let failed = null;
+    try { await run(); } catch (error) { failed = failure(error); }
+    savingProgram = false;
+    main.inert = false;
+    main.removeAttribute('aria-busy');
+    if (failed) problem(failed);
+    return !failed;
+  }
+
+  // Save changes: to the program in use, from the next workout on, or to a saved one. The page stays where it is.
+  async function commitProgram() {
+    const saved = state.mode === 'saved';
+    if (!passes(state.program, saved)) return;
+    let latest = state.program;
+    const done = await saving(async () => {
+      if (saved) return storage.storeProgram(latest, state.opened);
+      const snapshot = storage.programSnapshot();
+      const stored = storage.readProgram();
+      // A skip on Home can coexist with an edit here. A replaced or altered template cannot.
+      if (!stored || template(stored) !== state.original) throw new Error('program-changed');
+      if (Array.isArray(stored.skipped)) latest = { ...latest, skipped: stored.skipped };
+      latest = P.settleMove(latest, todayIso(), inHand());
+      await storage.saveProgramAndUnit(latest, latest.unit, snapshot);
+    });
+    if (!done) return;
+    // You stay where you were: the same scroll, the same exercise open, focus on what was being changed. The save bar
+    // goes, so from its button focus goes to the open exercise, or to the title.
+    const { scrollY } = window;
+    const key = state.openExercise ? `${state.openExercise}-open` : state.manageOpen && state.step === 'week' ? 'manage' : state.step === 'day' ? 'back' : null;
+    load(latest, state.mode);
+    render();
+    (key ? main.querySelector(byKey(key)) : main.querySelector('h1'))?.focus({ preventScroll: true });
+    window.scrollTo(0, scrollY);
+    say(saved ? 'Saved.' : 'Saved. Changes apply from your next workout.');
+  }
+
+  // A new program comes into use now. The one in use until then is saved with its place.
+  async function startProgram() {
+    if (!passes(state.program, false)) return;
+    if (await blocked('You can save this program for later now, and swap to it then.')) return;
+    if (!await sureToSwap(state.program, 'Start')) return;
+    const started = await saving(async () => {
+      if (storage.programSnapshot() !== state.originalSnapshot) {
+        // A skip or an edit of the program in use since setup began is fine: that program is put aside as it is now.
+        // A program swapped in meanwhile is not the one this was asked about.
+        const before = JSON.parse(state.originalSnapshot ?? 'null')?.id ?? null;
+        if ((storage.readProgram()?.id ?? null) !== before) throw new Error('program-changed');
+      }
+      await storage.saveProgramAndUnit(state.program, state.program.unit, storage.programSnapshot());
+      writeCoachAnswer();
+    });
+    if (!started) return;
+    setProgramDirty(false);
+    // The setup is over. Back from Home comes to the program, also when the browser kept this page as it was (pageshow).
+    setupOver = true;
+    Object.assign(state, { step: 'list', mode: null, program: null, dayId: null });
+    history.replaceState({ ...entryOf(), inside: Boolean(history.state?.inside) }, '', 'program.html');
+    location.href = 'index.html';
+  }
+  // The answer to the coach question, written only now that the program is saved, so setup left halfway changes
+  // nothing, and only if it was answered in this setup.
+  function writeCoachAnswer() {
+    if (state.coach === null) return;
+    try {
+      if (!storage.setCoach(state.coach)) console.warn('The coach setting could not be saved.');
+    } catch (error) {
+      console.warn('The coach setting could not be saved.', error);
+    }
+  }
+  // Saves a new program beside the one in use. Days may still be empty: they can be filled in later.
+  async function saveForLater() {
+    if (!passes(state.program, true)) return;
+    const kept = P.pause(state.program, todayIso(), [], { unstarted: true });
+    if (!await saving(() => storage.storeProgram(kept))) return;
+    setProgramDirty(false);
+    setupOver = true;
+    go('list', { replace: true });
+    say(`${kept.name} was saved. Open it to swap to it.`);
   }
 
   function loadCatalog() {
@@ -826,14 +1231,17 @@
     }
   }
 
-  const saved = storage.readProgram();
-  state.original = saved ? template(saved) : null;
-  if (saved && !P.check(saved).some(problem => problem.code !== 'day-empty')) {
-    Object.assign(state, { program: saved, editing: true, step: 'builder', unit: saved.unit });
-  } else if (saved) {
-    // A saved program that no longer passes its check opens setup; its coach switch and log stay reachable there.
-    state.brokenProgram = true;
-  }
   loadCatalog();
-  render();
+  openAddress(null, false);
+  // Saved or swapped in another tab, or the page is back from the browser's cache: what is shown is read again, unless
+  // there are changes here that aren't saved. Saving those says so if the program changed underneath.
+  const reread = () => {
+    if (programDirty || savingProgram || document.querySelector('dialog[open]')) return;
+    if (state.step === 'list' || (state.mode !== 'new' && state.mode)) {
+      const key = document.activeElement?.dataset?.key;
+      openAddress(key ? byKey(key) : null, false);
+    }
+  };
+  window.addEventListener('storage', event => { if (storage.isWorkoutChange(event)) reread(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) reread(); });
 })();

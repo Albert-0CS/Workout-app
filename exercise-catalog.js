@@ -13,6 +13,31 @@ window.exerciseTagSection = (() => {
   };
 })();
 
+// How joint actions filter (2026-12-17). Each exercise is moving to one joint action, so the rules work for a library
+// where some have several and for one where none does. Pure, used by library.js.
+window.exerciseFilters = (() => {
+  // Joint actions an exercise had before 2026-12-17. A saved link to one opens the nearest action still in the library.
+  const retired = {
+    'movement-action:spinal-flexion': 'movement-action:trunk-flexion',
+    'movement-action:hip-external-rotation': 'movement-action:hip-abduction',
+    'movement-action:forearm-supination': 'movement-action:elbow-flexion',
+    'movement-action:forearm-pronation': 'movement-action:elbow-flexion',
+  };
+  const isAction = tag => tag.startsWith('movement-action:');
+  // The tag a link means today. known: whether the library has a tag.
+  const current = (tag, known) => !known(tag) && Object.hasOwn(retired, tag) ? retired[tag] : tag;
+  // True when no exercise has more than one joint action. list: each exercise's tag keys.
+  const oneAction = list => list.every(tags => [...tags].filter(isAction).length <= 1);
+  // Whether an exercise's tags (a Set) pass the picked ones. Every filter has to match, except that when each exercise
+  // has one joint action, two picked actions (an old bookmark) match either one: no exercise could match both.
+  function matches(tags, picked, single) {
+    const actions = picked.filter(isAction);
+    if (!single || actions.length < 2) return picked.every(tag => tags.has(tag));
+    return picked.every(tag => isAction(tag) || tags.has(tag)) && actions.some(tag => tags.has(tag));
+  }
+  return { isAction, current, oneAction, matches };
+})();
+
 window.loadExerciseCatalog = () => {
   if (!window.exerciseCatalogMarkup) throw new Error('Exercise library unavailable');
   const library = new DOMParser().parseFromString(window.exerciseCatalogMarkup, 'text/html');
@@ -20,7 +45,10 @@ window.loadExerciseCatalog = () => {
     const link = card.querySelector('.exercise-result-link');
     const image = card.querySelector('img');
     if (!link || !image) return [];
-    const tags = [...card.querySelectorAll('.exercise-tags a[data-tag]')].map(tag => ({
+    // The muscle tags sit above the name and the joint action under it; here the joint action comes first, as always.
+    const links = [...card.querySelectorAll('a[data-tag]')];
+    const actionLinks = links.filter(tag => window.exerciseFilters.isAction(tag.dataset.tag));
+    const tags = [...actionLinks, ...links.filter(tag => !actionLinks.includes(tag))].map(tag => ({
       key: tag.dataset.tag,
       label: tag.textContent.trim(),
       href: tag.getAttribute('href'),

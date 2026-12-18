@@ -1,0 +1,15 @@
+/* Home's row for the AI coach (coach-ai-home.js, 2026-12-17; 2026-12-18). It sits under the Workout card. A training day's line
+   keeps three lines from the first paint and shows no more until you tap Read all, so the model's words take the place of the app's without moving anything. */
+.home-coach { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); padding: var(--space-2) var(--space-4) var(--space-3); border-radius: var(--radius-lg); background: var(--surface); }
+.home-coach[hidden], .home-coach [hidden] { display: none; }
+.home-coach > * { margin: 0; }
+.home-coach-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 44px; }
+.home-coach-head .history-link { display: inline-flex; align-items: center; min-height: 44px; }
+.home-coach-title { margin: 0; font-size: 1.125rem; font-weight: var(--weight-title); }
+.home-coach-line { font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }
+.home-coach-line.is-welcome { height: 4.35em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* A welcome longer than three lines: "Read all" in the header opens it (only then does the page below move, at your tap). */
+.home-coach-line.is-welcome.is-open { height: auto; display: block; -webkit-line-clamp: none; line-clamp: none; }
+.home-coach-head > div { display: flex; align-items: center; gap: var(--space-3); }
+.home-coach-more { min-height: 44px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--font-label); cursor: pointer; }
+.home-coach-meta { color: var(--muted); }

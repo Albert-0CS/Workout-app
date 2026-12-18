@@ -16,6 +16,8 @@ for (const file of ['index.html', 'program.html', 'workout.html']) {
 assert.ok(profiles.length > 0, 'The catalog must contain at least one profile');
 assert.equal(new Set(profiles).size, profiles.length);
 let refs = 0;
+const { checkExercise } = require('./joint-action-check.cjs');
+const { oneEach } = JSON.parse(read('tools/joint-actions.json')); // true once every exercise has exactly one joint action
 const sourceFiles = fs.readdirSync(root).filter(file => /\.(html|css|js)$/.test(file));
 if (fs.existsSync(path.join(root, 'planning'))) {
   sourceFiles.push(...fs.readdirSync(path.join(root, 'planning')).filter(file => /\.(html|css|js)$/.test(file)).map(file => path.join('planning', file)));
@@ -88,8 +90,11 @@ for (const file of profiles) {
   };
   const profileTags = tagData(html);
   assert.deepEqual(profileTags, tagData(card), `${file}: profile/card tags differ`);
-  const roles = profileTags.map(([tag,,role]) => tag.startsWith('movement-action:') ? 0 : role === 'primary' ? 1 : 2);
+  // Muscle tags above the name, primary first; the joint action is the line right under the name (2026-12-17).
+  assert.ok(profileTags.every(([tag]) => tag.startsWith('muscle-group:')), `${file}: only muscle tags above the name`);
+  const roles = profileTags.map(([,,role]) => role === 'primary' ? 1 : 2);
   assert.ok(roles.every((role,i) => i === 0 || role >= roles[i-1]), `${file}: tag order`);
+  checkExercise({ id: file.replace('.html', ''), card, profile: html, oneEach });
 }
 // Homepage (Phase 2): index.html is the homepage, not an exercise profile.
 assert.ok(!profiles.includes('index.html'), 'index.html is the homepage and must not be a catalog profile');
@@ -136,12 +141,15 @@ for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyP
   if (result.added.length) console.log(`New exercise IDs, add to the lock (node tools/exercise-lock.cjs --update): ${result.added.join(', ')}`);
   assert.ok(result.ok, lock.explain(result));
 }
-for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs', 'test-start-flow.cjs', 'make-woff2.cjs', 'test-food-units.cjs', 'build-usda-foods.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
+for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-joint-actions.cjs', 'apply-joint-actions.cjs', 'joint-action-check.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs', 'test-start-flow.cjs', 'make-woff2.cjs', 'test-food-units.cjs', 'build-usda-foods.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
+require('./test-programs.cjs');
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
+require('./test-coach-ai.cjs'); // the AI coach (coach-ai*.js, 2026-12-17): what is sent, the answer checks, the request against a stand-in service, money, the key, change cards; prints its own PASS line, and sets a failing exit code itself
 require('./test-nutrition.cjs'); // the Nutrition tab's arithmetic in nutrition-data.js; prints its own PASS line
 require('./test-day-extras.cjs'); // water, steps, the strip's dots and the last weigh-in (2026-12-04); prints its own PASS line
+require('./test-joint-actions.cjs'); // one joint action per exercise: the filters, the picker and the script that applies the owner's table (2026-12-17); prints its own PASS line
 require('./test-exercise-lock.cjs'); // the exercise ID lock in exercise-lock.cjs; prints its own PASS line
 require('./test-backup.cjs'); // backup, restore and the body-weight log in workout-storage.js; prints its own PASS line, and sets a failing exit code itself
 require('./test-logger-extras.cjs'); // the rest timer, exercise notes, free-workout jumps and nickname search; prints its own PASS line, and sets a failing exit code itself

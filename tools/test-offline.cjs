@@ -268,7 +268,7 @@ async function testGuides() {
   await get('incline-db-press.html');
   await (await caches.open(guidesName)).put(new URL('incline-db-press.html', scope).href, new Response('older guide copy'));
   networkStatus = 0;
-  assert.match(await (await get('incline-db-press.html')).text(), /Incline DB Press/);
+  assert.match(await (await get('incline-db-press.html')).text(), /Incline Dumbbell Press/);
   // The worker never writes the guides cache itself.
   assert.ok(!(await (await caches.open(guidesName)).keys()).some(request => request.url.endsWith('barbell-curls.html')));
 

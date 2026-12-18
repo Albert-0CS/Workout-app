@@ -5,9 +5,9 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '4e726ab21f';
+const shellVersion = '2f6de4b403';
 // The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
-const shellStamped = '2026-12-17';
+const shellStamped = '2026-12-18';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
 // v2: pages saved before 2026-12-01 point at the PNG pictures, which are no longer published.
 const profileCache = `${cachePrefix}profiles-v2`;
@@ -61,6 +61,7 @@ const shellFiles = [
   'history.css', 'anatomy-rotation.css', 'chart.css', 'assets/phosphor/fill.css',
   'app-navigation.js', 'home.js', 'home-data.js', 'workout.js', 'workout-edit.js',
   'workout-storage.js', 'program.js', 'program-setup.js', 'progression.js', 'coach.js',
+  'coach.html', 'coach-ai.css', 'coach-ai-home.css', 'coach-ai.js', 'coach-ai-data.js', 'coach-ai-client.js', 'coach-ai-program.js', 'coach-ai-tasks.js', 'coach-ai-page.js', 'coach-ai-home.js',
   'exercise-catalog.js', 'exercise-catalog-data.js', 'equipment.js', 'library.js',
   'exercise-search.js', 'logger-extras.js', 'records.js', 'weekly-sets.js',
   'anatomy.js', 'anatomy-rotation.js', 'anatomy-turntable.js', 'history.js', 'chart.js',

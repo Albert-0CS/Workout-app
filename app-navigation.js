@@ -12,7 +12,7 @@
   const startLabel = 'Start a workout';   // the name of "+"
   // The tab a page marks: its own, none on the logger or the About page (2026-12-13, the lead's ruling: About is reached
   // from Home's Your data, not a tab), and Library on an exercise profile (any other page not listed).
-  const unmarked = ['workout.html', 'about.html'];
+  const unmarked = ['workout.html', 'about.html', 'coach.html'];
   const currentTab = page => destinations.some(([href]) => href === page) ? page : unmarked.includes(page) ? null : 'library.html';
   // What "+" does once the logger's own Add exercise has said no (2026-12-09, review item 10). A page that was open while
   // a new version of the app took over (the offline worker changed: controllerchange) would fetch the new version's

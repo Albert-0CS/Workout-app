@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { settings, frequencies, splits, anyDay, defaults, defaultWeekdays, newProgram, check, plans, calendar, agenda, upcoming, skip, skipMissed, afterDelete, moveDay, settleMove,
   canVaryWorkouts, workoutGroups, setWorkoutVariations, restoreWorkoutVariations,
+  pause, resume, duplicate, uniqueName, outline,
   addExercise, removeExercise, moveExercise, setSets, setExercise, replaceExercise, copyDay } = require(path.join(__dirname, '..', 'program.js'));
 const { nextTargets } = require(path.join(__dirname, '..', 'progression.js'));
 
@@ -847,6 +848,99 @@ test('a day\'s plans feed the rules', () => {
   assert.throws(() => plans(unasked, 'full-body-a'), TypeError);
   assert.throws(() => plans({ ...program, usualEffort: 9 }, 'full-body-a'), TypeError);
   assert.throws(() => plans(null, 'full-body-a'), TypeError);
+});
+
+test('a program put aside and used again: nothing is lost, and the time away is not missed', () => {
+  // Fixed weekdays: Monday, Wednesday, Friday from 2026-11-30. Put aside on Wednesday 2026-12-02, with A done and B not.
+  const program = newProgram(base());
+  const [A, B, C] = program.days.map(day => day.id);
+  const workouts = [done(A, START)];
+  const aside = pause(program, '2026-12-02', workouts);
+  assert.deepEqual(aside.away, [{ from: '2026-12-02' }], 'B was still to do, so the time away starts with its day');
+  assert.deepEqual(codes(aside), codes(program), 'still a program like any other');
+  assert.equal(pause(aside, '2026-12-05', workouts), aside, 'already aside: the first date stays');
+  const back = resume(aside, '2026-12-16');   // two weeks later, a Wednesday
+  assert.deepEqual(back.away, [{ from: '2026-12-02', until: '2026-12-16' }]);
+  const now = agenda({ program: back, workouts, date: '2026-12-16' });
+  assert.deepEqual(now.pending, [slot(B, program.days[1].name, '2026-12-16')], 'the workout of the day it was put aside is not missed, nor is the time away');
+  // One really missed before it was put aside still waits.
+  const late = resume(pause(program, '2026-12-04', workouts), '2026-12-16');
+  assert.deepEqual(agenda({ program: late, workouts, date: '2026-12-16' }).pending.map(entry => [entry.date, entry.missed]), [['2026-12-02', true], ['2026-12-16', false]]);
+  // Today's workout done or skipped first: the time away starts tomorrow, and that day keeps what was done.
+  assert.deepEqual(pause(program, '2026-12-02', [...workouts, done(B, '2026-12-02')]).away, [{ from: '2026-12-03' }]);
+  assert.deepEqual(pause(skip(program, B, '2026-12-02'), '2026-12-02', workouts).away, [{ from: '2026-12-03' }]);
+  assert.deepEqual(pause(program, '2026-12-01', workouts).away, [{ from: '2026-12-02' }], 'a rest day');
+  const flood = agenda({ program, workouts, date: '2026-12-16' });
+  assert.equal(flood.pending.length, 7, 'without it, every date away would be missed');
+  assert.deepEqual(calendar({ program: back, workouts, from: '2026-12-02', to: '2026-12-18', today: '2026-12-16' }).filter(entry => entry.dayId).map(entry => entry.date), ['2026-12-16', '2026-12-18']);
+  // Away twice, and one that stayed away for no day at all.
+  const twice = resume(pause(back, '2026-12-16', [...workouts, done(B, '2026-12-16')]), '2026-12-21');
+  assert.deepEqual(twice.away, [{ from: '2026-12-02', until: '2026-12-16' }, { from: '2026-12-17', until: '2026-12-21' }]);
+  assert.equal(resume(pause(program, '2026-12-02', workouts), '2026-12-02').away, undefined, 'swapped out and back on one day changes nothing');
+  assert.deepEqual(resume(pause(program, '2026-12-02', workouts), '2026-12-02'), program);
+  for (const [kind, own, did] of [['fixed weekdays', program, workouts], ['a rotation', newProgram({ ...base(), splitId: 'ppl-rolling' }), [done(newProgram({ ...base(), splitId: 'ppl-rolling' }).days[0].id, START), done(newProgram({ ...base(), splitId: 'ppl-rolling' }).days[1].id, '2026-12-01')]]]) {
+    const same = resume(pause(own, '2026-12-02', did), '2026-12-02');
+    const [offered, before] = [same, own].map(one => agenda({ program: one, workouts: did, date: '2026-12-02' }));
+    assert.deepEqual(offered, before, `${kind}: back on the same day`);
+    assert.deepEqual([offered.open.date, offered.open.missed, offered.today.status], ['2026-12-02', false, 'due'], `${kind}: today's workout is still offered`);
+  }
+  assert.equal(resume(program, '2026-12-16'), program, 'one that is in use is left alone');
+
+  // A rotation stands still: it carries on with the workout it was left at.
+  const rolling = newProgram({ ...base(), splitId: 'ppl-rolling' });   // 3 on, 1 off, from 2026-11-30
+  const [push, pull, legs] = rolling.days.map(day => day.id);
+  const did = [done(push, START)];
+  const left = resume(pause(rolling, '2026-12-01', did), '2026-12-11');
+  assert.deepEqual(left.away, [{ from: '2026-12-01', until: '2026-12-11' }]);
+  const open = agenda({ program: left, workouts: did, date: '2026-12-11' });
+  assert.deepEqual([open.open.dayId, open.pending.length, open.next.dayId], [pull, 1, legs], 'the workout still to do when it was left is today\'s');
+  // With that one done first, the next one is.
+  const both = [...did, done(pull, '2026-12-01')];
+  const later = resume(pause(rolling, '2026-12-01', both), '2026-12-11');
+  assert.deepEqual([later.away[0].from, agenda({ program: later, workouts: both, date: '2026-12-11' }).open.dayId], ['2026-12-02', legs]);
+  // The same when it was skipped.
+  assert.equal(pause(skip(rolling, pull, '2026-12-01'), '2026-12-01', did).away[0].from, '2026-12-02');
+
+  // On your own schedule the next turn is the next turn.
+  const own = newProgram({ ...base(), schedule: 'flexible' });
+  assert.equal(pause(own, '2026-12-01', did), own);
+  // One never used starts on the day it is first used, or on its own date when that is still to come.
+  const unused = pause(program, '2026-12-01', [], { unstarted: true });
+  assert.deepEqual(unused.away, [{ from: START }]);
+  assert.deepEqual([resume(unused, '2026-12-16').startDate, resume(unused, '2026-12-16').away], ['2026-12-16', undefined]);
+  assert.equal(resume(pause({ ...program, startDate: '2027-01-04' }, '2026-12-01', [], { unstarted: true }), '2026-12-16').startDate, '2027-01-04');
+  // Dates that can't be read are passed over, and a program in use always has its days.
+  for (const away of ['none', [null], [{ from: 'soon', until: '2026-12-16' }], [{ from: '2026-12-16', until: '2026-12-01' }], [{ from: '2026-12-01' }]]) {
+    assert.deepEqual(agenda({ program: { ...program, away }, workouts, date: '2026-12-16' }), flood);
+  }
+  // Time away before the start moves nothing.
+  assert.deepEqual(agenda({ program: { ...rolling, away: [{ from: '2026-11-01', until: '2026-11-15' }] }, date: START }), agenda({ program: rolling, date: START }));
+  assert.throws(() => pause(program, 'today'), TypeError);
+  assert.throws(() => resume(aside, 'today'), TypeError);
+  assert.equal(pause(null, '2026-12-01'), null);
+});
+
+test('a copy of a program, and a name no other has', () => {
+  let program = addExercise(newProgram({ ...base(), id: 'p1' }), 'full-body-a', SQUAT, { step: lb5 });
+  program = skip(moveDay(program, 'full-body-c', 6, '2026-12-09'), 'full-body-a', START);
+  const copy = duplicate(program, { id: 'p2', name: 'Mine copy', today: '2026-12-16' });
+  assert.deepEqual([copy.id, copy.name, copy.startDate, copy.skipped, copy.earlier, copy.away], ['p2', 'Mine copy', '2026-12-16', [], undefined, [{ from: '2026-12-16' }]]);
+  assert.deepEqual([copy.days, copy.exercises, copy.repRange], [program.days, program.exercises, program.repRange]);
+  copy.days[0].exercises[0].sets = 9;
+  assert.equal(program.days[0].exercises[0].sets, 3, 'changing the copy leaves the first alone');
+  assert.equal(uniqueName('Upper / lower', []), 'Upper / lower');
+  assert.equal(uniqueName('Upper / lower', ['upper / LOWER ', null, 'Upper / lower 2']), 'Upper / lower 3');
+});
+
+test('a program as a week to look at', () => {
+  const words = program => { const { kind, cards, rest } = outline(program); return [kind, cards.map(card => [card.day.name, card.when, card.short]), rest]; };
+  // Monday first, whatever order the days are kept in.
+  const weekly = newProgram({ ...base(), weekdays: [0, 2, 4] });
+  assert.deepEqual(outline(weekly).cards.map(card => card.when), ['Tuesday', 'Thursday', 'Sunday']);
+  assert.deepEqual(outline(weekly).rest, ['Mon', 'Wed', 'Fri', 'Sat']);
+  assert.deepEqual(words(newProgram({ ...base(), splitId: 'ppl-rolling' })), ['rotation', [['Push', 'Day 1', 'Day 1'], ['Pull', 'Day 2', 'Day 2'], ['Legs', 'Day 3', 'Day 3']], ['Day 4']]);
+  const own = outline(newProgram({ ...base(), schedule: 'flexible' }));
+  assert.deepEqual([own.kind, own.cards.map(card => card.when), own.cards[0].short, own.rest], ['flexible', ['Workout 1', 'Workout 2', 'Workout 3'], '1', []]);
 });
 
 console.log(`PASS: programs, ${passed.length} tests.`);

@@ -81,7 +81,7 @@
 .program-problems { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8); border-inline-start: 3px solid var(--error); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); font-size: var(--font-label); }
 .program-actions { align-items: center; margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 
-/* The coach (moved here from Home, 2026-12-03): the question in step 3 and the Coach section of Edit program. */
+/* The coach (moved here from Home, 2026-12-03): the question in step 3 and the Coach section under the list of programs. */
 .program-coach-notice { display: grid; gap: var(--space-1); max-width: 60ch; margin-top: var(--space-3); padding-inline-start: var(--space-3); border-inline-start: 2px solid var(--primary-border); color: var(--muted); font-size: var(--font-label); }
 .program-coach-notice p { margin: 0; }
 .program-coach { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 1px solid var(--border); }
@@ -90,35 +90,102 @@
 .program-coach-actions .program-hint { margin: 0; }
 .program-coach-status { min-height: 1.45em; margin-top: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
 
-/* Template builder */
+/* Several programs (2026-12-17). The list: one box a program. The whole box opens it, by its name's button. */
+.program-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+.program-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+/* The ring goes round the whole box. A browser without :has() keeps the one round the name. */
+@supports selector(:has(a)) {
+  .program-open:focus-visible { outline: none; }
+  :is(.program-box, .program-card):has(.program-open:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
+.program-go { flex: none; color: var(--primary); font-size: 1.25rem; line-height: 1; }
+.program-chip { flex: none; padding: 2px var(--space-2); border-radius: var(--radius-full); background: var(--surface-tonal); color: var(--primary); font-size: .75rem; font-weight: var(--weight-control); white-space: nowrap; }
+.program-list { display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.program-box, .program-card { position: relative; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface); }
+.program-box { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
+.program-box.is-active { border-color: var(--primary-border); }
+.program-box-head, .program-card-head { display: flex; align-items: center; gap: var(--space-2); }
+.program-box h2 { flex: 1; min-width: 0; margin: 0; color: var(--text); font-size: 1.125rem; }
+.program-box p { margin: 0; }
+.program-box .program-box-now { color: var(--text-soft); }
+.program-box.is-broken .button { justify-self: start; margin-top: var(--space-2); }
+.program-new { width: 100%; margin-top: var(--space-3); }
+@media (hover: hover) {
+  :is(.program-box, .program-card):has(.program-open:hover) { border-color: var(--border-strong); }
+}
+:is(.program-box, .program-card):has(.program-open:active) { background: var(--surface-raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .program-box, .program-card { transition: border-color 140ms var(--ease), background-color 140ms var(--ease), scale var(--motion-press) var(--ease); }
+  :is(.program-box, .program-card):has(.program-open:active) { scale: .98; }
+}
+
+/* The week: one card a day, one line an exercise, so a 4 to 6 day split is seen in one or two phone screens. */
+.program-back { gap: var(--space-1); margin: calc(var(--space-2) * -1) 0 0 calc(var(--space-3) * -1); padding-inline: var(--space-3); }
+.program-title { display: flex; align-items: center; gap: var(--space-2); }
+.program-setup .program-title h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.program-summary { margin: 0; color: var(--muted); font-size: var(--font-label); }
+.program-swap { width: 100%; margin-top: var(--space-3); }
+.program-cards { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.program-card { padding: var(--space-2) var(--space-3); }
+.program-card.is-marked { border-color: var(--primary-border); }
+.program-card h2 { flex: 1; min-width: 0; margin: 0; font-size: 1rem; line-height: 1.3; }
+.program-card-when { color: var(--primary); }
+.program-card-sets { flex: none; color: var(--muted); font-size: .75rem; }
+.program-card-muscles { margin: 0; color: var(--amber); font-size: .75rem; overflow-wrap: anywhere; }
+.program-card-empty { margin: var(--space-1) 0; color: var(--primary); font-size: var(--font-label); }
+.program-lines { margin: 2px 0 0; padding: 0; list-style: none; color: var(--text-soft); font-size: .875rem; line-height: 1.4; }
+.program-lines li { display: flex; justify-content: space-between; gap: var(--space-3); }
+.program-line-name { min-width: 0; overflow-wrap: anywhere; }
+.program-line-plan { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.program-rest { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--font-label); }
+.program-manage { margin-top: var(--space-3); padding: 0 var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.program-manage[open] { padding-bottom: var(--space-4); }
+.program-manage > summary { min-height: 44px; padding-block: var(--space-3); color: var(--primary); font-weight: var(--weight-control); cursor: pointer; }
+.program-manage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .program-workout-mode { margin-top: var(--space-4); }
-.program-day { margin-top: var(--space-5); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
-.program-day > h2 { margin: 0; }
-.program-day-schedule { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--font-label); }
-.program-day-muscles .button { border-radius: var(--radius-full); background: var(--surface-raised); color: var(--muted); font-size: .75rem; font-weight: var(--weight-control); }
-.program-muscle-label { margin-bottom: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
-.program-exercises { display: grid; gap: var(--space-2); margin: var(--space-3) 0; padding: 0; list-style: none; }
-.program-exercise { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
-.program-exercise-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); }
-.program-exercise-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+
+/* One day. An exercise is one row; tapped, its controls open under it. */
+.program-day-empty { margin-block: var(--space-3); color: var(--muted); }
+.program-day-tools { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.program-day-tools .program-field { margin-top: 0; }
+.program-day-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-5); }
+.program-day-nav .button { overflow-wrap: anywhere; }
+.program-muscle-label { margin: var(--space-3) 0 var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
+.program-exercises { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.program-exercise { border-radius: var(--radius-md); background: var(--surface); }
+.program-exercise.is-open { background: var(--surface-raised); }
+.program-exercise-open { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-3); border: 0; border-radius: inherit; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.program-exercise-open:active { background: var(--surface-raised); }
+@media (prefers-reduced-motion: no-preference) {
+  .program-exercise-open { transition: background-color 140ms var(--ease), scale var(--motion-press) var(--ease); }
+  .program-exercise-open:active { scale: .98; }
+}
+.program-exercise-main { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .program-exercise-name { font-weight: var(--weight-title); overflow-wrap: anywhere; }
 .program-exercise-detail { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
-.program-exercise-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.program-exercise-actions .button { min-width: 44px; padding-inline: var(--space-2); }
-.program-exercise-actions .button:disabled { opacity: .4; cursor: default; }
-.program-exercise-settings { margin-top: var(--space-2); }
-.program-exercise-settings summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); font-size: var(--font-label); cursor: pointer; }
-/* The whole-week check before a new program starts. */
-.program-week-day, .program-week-rest { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); }
-.program-week-day h2 { margin: 0 0 var(--space-2); font-size: 1rem; }
-.program-week-rest { color: var(--muted); }
-.program-week-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.program-week-list li { display: grid; gap: 2px; }
-.program-day-schedule .program-field { margin-top: var(--space-1); }
-.program-day-weekdays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--space-2); }
-.program-day-empty { margin-block: var(--space-3); color: var(--muted); }
-.program-day-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
-.program-day-tools .program-field { margin-top: 0; }
+.program-exercise-open .program-go { rotate: 90deg; }
+.program-exercise.is-open .program-go { rotate: -90deg; }
+.program-exercise-edit { padding: 0 var(--space-3) var(--space-3); }
+.program-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--text-soft); font-size: var(--font-label); }
+.program-edit-row input { width: 72px; }
+.program-edit-label { width: 44px; }
+.program-edit-count { min-width: 2ch; color: var(--text); font-size: 1rem; text-align: center; font-variant-numeric: tabular-nums; }
+.program-exercise-edit .button { min-width: 44px; padding-inline: var(--space-3); background: var(--surface); }
+.program-exercise-edit .button:disabled { opacity: .4; cursor: default; }
+.program-edit-actions { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+
+/* What was saved, swapped or deleted; and the bar that stays in reach while changes are not saved. */
+.program-status, .program-save { position: sticky; z-index: 5; bottom: calc(var(--app-tabs-offset, 0px) + var(--space-2)); }
+.program-status { margin: var(--space-3) 0 0; color: var(--text); font-size: var(--font-label); }
+.program-status:not(:empty) { padding: var(--space-3) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: 0 8px 24px #0008; overflow-wrap: anywhere; }
+.program-save { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: 0 8px 24px #0008; }
+.program-save[hidden] { display: none; }
+/* What gets focus, or comes into view, stops above the save bar too. */
+html:has(.program-save:not([hidden])) { scroll-padding-bottom: calc(var(--app-tabs-offset, 0px) + 76px); }
+.program-save p { flex: 1; min-width: 0; margin: 0; color: var(--text-soft); font-size: var(--font-label); }
+.program-sheet p { margin: 0 0 var(--space-3); color: var(--text-soft); }
+.program-sheet h2:focus { outline: none; }
+.program-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Sets per muscle for the whole program (2026-12-05): whole sets, helper sets beside them (as on the History page). */
 .program-sets { margin-top: var(--space-5); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
@@ -174,6 +241,10 @@
 
 @media (max-width: 460px) {
   .program-picker-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 340px) {
+  .program-setup .program-title h1 { font-size: 1.25rem; }   /* room for a second day on a small phone's first screen */
 }
 
 @media (max-width: 430px) {

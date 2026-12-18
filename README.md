@@ -13,7 +13,7 @@ It is a web app installed to the Home Screen (published on GitHub Pages: <https:
 - **Programs and the logger.** 15 ready-made splits, or your own (weekly, rotation or your own schedule). The logger starts each set on its target with last time beside it; a tick logs it, a one-tap "reps left" rating follows, and a rest timer runs. Done / Now / Up next keeps the whole workout in view.
 - **Progress.** One tab with **Body | Workout | Nutrition**. Body has the weight trend, body fat, measurements and progress photos; Workout has the history, personal bests, stats and sets per muscle for the week; Nutrition has calories, macros and statistics over time. A stimulus figure shades each muscle by the work it got in the week: each working set counts fully for the muscles it mainly trains and a quarter for the muscles that assist.
 - **Nutrition.** A food log with 7,700 generic foods on the phone (USDA), Open Food Facts brands and barcode scans only when you ask, units that convert without changing what is stored, calorie and macro targets with the reason for each number, water and steps. A database food can be saved as your own.
-- **The library.** 211 exercises, each with a movement picture and an anatomy figure (amber for main muscles, cyan for helpers, violet for the joint action).
+- **The library.** 211 exercises, each with a movement picture and an anatomy figure (amber for main muscles, cyan for helpers, teal for the joint action).
 
 ## Run it and test it
 
@@ -24,7 +24,7 @@ node tools/serve.cjs            # then open http://127.0.0.1:8000/
 node tools/verify-project.cjs   # every unit test and structural check; must print PASS
 ```
 
-`serve.cjs` sends `Cache-Control: no-cache`, so the browser never mixes edited and cached files. Keep the same host and port: saved data belongs to that address. Add `?preview=sample` to Home for labelled sample numbers. `verify-project.cjs` runs 607 unit tests in 22 suites plus the offline worker's test, and checks the 211 profiles and every local reference, the offline fingerprint, the font and the food list. A GitHub Action (`.github/workflows/verify.yml`) runs the same on every push to `main` and every pull request. It reports; it does not stop publishing: GitHub Pages publishes `main` on its own, so run the checks before pushing. After changing any file the offline worker saves, run `node tools/stamp-offline.cjs`.
+`serve.cjs` sends `Cache-Control: no-cache`, so the browser never mixes edited and cached files. Keep the same host and port: saved data belongs to that address. Add `?preview=sample` to Home for labelled sample numbers. `verify-project.cjs` runs 688 unit tests in 25 suites plus the offline worker's test, and checks the 211 profiles and every local reference, the offline fingerprint, the font and the food list. A GitHub Action (`.github/workflows/verify.yml`) runs the same on every push to `main` and every pull request. It reports; it does not stop publishing: GitHub Pages publishes `main` on its own, so run the checks before pushing. After changing any file the offline worker saves, run `node tools/stamp-offline.cjs`.
 
 ## How it is built
 

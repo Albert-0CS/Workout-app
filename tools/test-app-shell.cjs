@@ -49,6 +49,11 @@ test('plain and maskable icons are separate, at 192 and 512 px, and the files ar
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'";
 // Exercise profiles place each muscle hotspot's shape in a style attribute (custom properties), so theirs also allows
 // style attributes, and only those: no <style> element, no inline script (decision D1-3 in the track's report).
+// The AI coach (2026-12-17): only Home and the Coach page may reach the model service.
+const policies = {
+  'index.html': policy.replace('https://world.openfoodfacts.org', 'https://world.openfoodfacts.org https://api.anthropic.com'),
+  'coach.html': policy.replace('https://world.openfoodfacts.org', 'https://api.anthropic.com'),
+};
 const profilePolicy = policy.replace("style-src 'self';", "style-src 'self'; style-src-attr 'unsafe-inline';");
 const cspOf = html => html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/)?.[1] ?? null;
 const profiles = [...new Set([...read('library.html').matchAll(/class="exercise-result-link" href="([^"]+)"/g)].map(m => m[1])
@@ -72,7 +77,7 @@ const policed = [];
 test('the main pages carry the brief\'s exact policy and theme-color, with no inline style or script', () => {
   for (const page of ['index.html', 'workout.html', 'nutrition.html', 'history.html', 'program.html', 'library.html', 'offline.html', 'about.html']) assert.ok(shellPages.includes(page), `${page} is in the worker's list`);
   for (const file of shellPages) {
-    pageChecks(file, policy);
+    pageChecks(file, policies[file] ?? policy);
     assert.ok(!/\sstyle="/.test(read(file)), `${file}: no style attribute`);
     policed.push(file);
   }

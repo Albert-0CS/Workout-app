@@ -140,6 +140,8 @@
   }
   async function restoreNow(useProgram) {
     const { backup, food: fileFood } = pending;
+    let before = null;
+    try { before = storage.readProgram(); } catch { /* none */ }
     try {
       const done = await storage.restoreBackup(backup, { useProgram });
       pending = null;
@@ -157,14 +159,17 @@
         }
       }
       const parts = [done.workouts ? count(done.workouts, 'workout') : null, done.weighIns ? count(done.weighIns, 'weigh-in') : null,
-        done.program ? 'the program' : null, ...(foodDone ? foodParts(foodDone) : [])].filter(Boolean);
+        done.program ? 'the program' : null, done.programs ? count(done.programs, 'saved program') : null, ...(foodDone ? foodParts(foodDone) : [])].filter(Boolean);
       const skipped = done.skipped ? ` ${count(done.skipped, 'workout')} you deleted ${done.skipped === 1 ? 'was' : 'were'} left out.` : '';
+      // Nothing of your programs is lost (2026-12-17): the one in use until now, and a version edited here, are saved.
+      const aside = done.program && before && (before.id ?? null) !== (backup.program.id ?? null) ? ` Your program until now, “${before.name ?? 'Unnamed program'}”, is under Programs.` : '';
+      const kept = done.kept ? ` The version you had here is under Programs as “${done.kept}”.` : '';
       const deletions = done.deletions ? ` ${count(done.deletions, 'deleted workout')} ${done.deletions === 1 ? 'is' : 'are'} now noted here, so an older backup won't bring ${done.deletions === 1 ? 'it' : 'them'} back.` : '';
       const unread = fileFood?.total ? ` ${count(fileFood.total, 'nutrition record')} in the file could not be read and ${fileFood.total === 1 ? 'was' : 'were'} left out.` : '';
       const lead = foodFailed
         ? `${parts.length ? `Restored ${joinWords(parts)}. ` : ''}Your nutrition data could not be restored; nothing of it was changed. Try Restore again: it only adds what is missing.`
         : parts.length ? `Restored ${joinWords(parts)}. Nothing in this browser was deleted.` : 'Nothing new to add. Everything in the file is already here.';
-      renderBackup(lead + skipped + deletions + (foodFailed ? '' : (foodDone?.blocked ? blockedWords(foodDone.blocked) : '') + unread));
+      renderBackup(lead + aside + kept + skipped + deletions + (foodFailed ? '' : (foodDone?.blocked ? blockedWords(foodDone.blocked) : '') + unread));
       changed();
       readFood();
     } catch (error) {
@@ -182,6 +187,7 @@
     lines.push(`It has ${count(summary.workouts, 'workout')}` + (summary.workouts ? ` (${share(summary.newWorkouts, summary.workouts)})` : '') +
       (summary.weighIns ? ` and ${count(summary.weighIns, 'weigh-in')} (${share(summary.newWeighIns, summary.weighIns)})` : '') + '.');
     if (summary.skipped) lines.push(`${count(summary.skipped, 'workout')} in it ${summary.skipped === 1 ? 'was' : 'were'} deleted, and won't be brought back.`);
+    if (summary.programs) lines.push(`It has ${summary.programs} ${summary.program ? 'other ' : ''}saved ${summary.programs === 1 ? 'program' : 'programs'} (${share(summary.newPrograms, summary.programs)}).`);
     const fileFood = pending.food;
     if (fileFood) {
       const fileData = fileFood.data;
@@ -202,13 +208,20 @@
     lines.push('Progress photos are never in a backup file. Bring them back with Import photos in Progress, Body.');
     let programChoice = null;
     if (summary.program) {
-      let hasProgram = false;
-      try { hasProgram = Boolean(storage.readProgram()); } catch { /* none */ }
+      let current = null;
+      let saved = [];
+      try { current = storage.readProgram(); saved = storage.readSavedPrograms(); } catch { /* none */ }
+      const hasProgram = Boolean(current);
+      const idOf = program => program?.id ?? null;
+      const inFile = idOf(pending.backup.program);
+      const here = [current, ...saved].some(program => program && idOf(program) === inFile);
       const busy = storage.hasDraft();
       programChoice = el('label', { class: 'home-data-check' },
         el('input', { type: 'checkbox', 'data-backup-program': '', checked: !hasProgram && !busy, disabled: busy }),
         el('span', {}, `Also use its program, “${summary.program}”${summary.unit ? `, and its unit (${summary.unit})` : ''}.` +
-          (hasProgram ? ' Your program in this browser would be replaced.' : '') +
+          (hasProgram && idOf(current) !== inFile ? ` Your program now, “${current.name ?? 'Unnamed program'}”, is kept under Programs.` : '') +
+          (summary.ownVersion ? ` The version you have here is different. It is kept under Programs as “${summary.ownVersion}”.` : '') +
+          (here ? '' : ' If this is off, the file\'s program is added under Programs.') +
           (busy ? ' Not while a workout is unfinished.' : '')));
     }
     const block = el('div', { class: 'home-data-confirm', tabindex: '-1', role: 'group', 'aria-labelledby': 'backup-confirm-title' },
@@ -291,7 +304,9 @@
       ...(pending ? [confirmBlock()] : []),
       el('p', { class: 'home-data-status', role: 'status' }, message),
       // The About page (about.html, 2026-12-09): what the app is for, privacy, how the numbers are worked out.
-      el('a', { class: 'home-data-about', href: 'about.html', 'data-about-link': '' }, 'About this app', el('span', { 'aria-hidden': 'true' }, '›')));
+      el('a', { class: 'home-data-about', href: 'about.html', 'data-about-link': '' }, 'About this app', el('span', { 'aria-hidden': 'true' }, '›')),
+      // The AI coach's page (2026-12-17): its way in from Home while it is off; while on, Home's Coach row links to it too.
+      el('a', { class: 'home-data-about', href: 'coach.html' }, 'AI Coach', el('span', { 'aria-hidden': 'true' }, '›')));
   }
 
   $('[data-backup]').hidden = false;

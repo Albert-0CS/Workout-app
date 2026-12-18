@@ -263,7 +263,7 @@ const T0 = Date.UTC(2026, 11, 2, 18, 0, 0);
       skull: ['Skullcrushers', 'Dumbbell Lying Triceps Extension'], skullcrusher: ['Skullcrushers'], 'skull crushers': ['Skullcrushers'],
       ohp: ['Overhead Press', 'Seated Barbell Overhead Press'], 'military press': ['Overhead Press'],
       bb: ['Barbell Curls', 'Barbell Back Squat', 'Bent-Over Barbell Row'], 'bb row': ['Bent-Over Barbell Row', 'Underhand Barbell Row'],
-      db: ['Incline DB Press', 'Dumbbell Curl'], 'db press': ['Incline DB Press', 'Dumbbell Bench Press', 'Seated Dumbbell Shoulder Press'],
+      db: ['Incline Dumbbell Press', 'Dumbbell Curl'], 'db press': ['Incline Dumbbell Press', 'Dumbbell Bench Press', 'Seated Dumbbell Shoulder Press'],
       dumbell: ['Dumbbell Curl'], pullup: ['Pull-Ups'], 'pull up': ['Pull-Ups'], 'pull-ups': ['Pull-Ups'], pullups: ['Pull-Ups'],
       chin: ['Chin-Up'], chinup: ['Chin-Up'], 'chin ups': ['Chin-Up'], bss: ['Dumbbell Bulgarian Split Squat', 'Barbell Bulgarian Split Squat'],
       'lat pull': ['Lat Pulldown', 'Neutral-Grip Lat Pulldown', 'Reverse-Grip Lat Pulldown'], 'pec deck': ['Pec Deck Fly', 'Reverse Pec Deck'],
@@ -273,13 +273,13 @@ const T0 = Date.UTC(2026, 11, 2, 18, 0, 0);
       'french press': ['Overhead Cable Triceps Extension', 'Dumbbell Overhead Triceps Extension'], flies: ['Dumbbell Flyes', 'Incline Dumbbell Fly', 'Pec Deck Fly'],
       'cable crossover': ['Standing Cable Fly', 'Low-to-High Cable Fly'], dips: ['Parallel-Bar Dip', 'Machine Seated Dip'], pushups: ['Push-Up'],
       'push ups': ['Push-Up'], 'lat raise': ['Lateral Raise', 'Machine Lateral Raise'], 'single arm row': ['Single-Arm Cable Row', 'One-Arm Dumbbell Row'],
-      'one arm row': ['One-Arm Dumbbell Row', 'Single-Arm Cable Row'], '1 arm db row': ['One-Arm Dumbbell Row'], pressdown: ['Tricep Pushdowns'],
+      'one arm row': ['One-Arm Dumbbell Row', 'Single-Arm Cable Row'], '1 arm db row': ['One-Arm Dumbbell Row'], pressdown: ['Triceps Pushdown'],
       'farmers walk': ['Dumbbell Farmer Carry'], 'ab wheel': ['Barbell Rollout'], 'hanging leg raise': ['Hanging Knee Raise'],
-      pecs: ['Machine Chest Press', 'Pec Deck Fly'], traps: ['Barbell Shrug', 'Dumbbell Shrug'], bis: ['Barbell Curls'], tris: ['Tricep Pushdowns'],
+      pecs: ['Machine Chest Press', 'Pec Deck Fly'], traps: ['Barbell Shrug', 'Dumbbell Shrug'], bis: ['Barbell Curls'], tris: ['Triceps Pushdown'],
       hammies: ['Lying Leg Curl'], core: ['Cable Crunch', 'Front Plank'], 'inner thigh': ['Hip Adduction Machine'], 'outer thigh': ['Hip Abduction Machine'],
       'rev fly': ['Dumbbell Reverse Fly'], yates: ['Underhand Barbell Row'], hypers: ['Reverse Hyperextension', 'Machine Back Extension'],
       'ez curl': ['Barbell Curls'], tbar: ['T-Bar Row'], 'leg ext': ['Leg Extension'], 'ham curl': ['Lying Leg Curl', 'Seated Leg Curl'],
-      woodchopper: ['Cable Wood Chop'], 'Préacher': ['Machine Preacher Curl'],
+      woodchopper: ['Horizontal Cable Wood Chop'], 'Préacher': ['Machine Preacher Curl'],
     };
     for (const [query, names] of Object.entries(cases)) {
       const found = find(query);
@@ -288,7 +288,7 @@ const T0 = Date.UTC(2026, 11, 2, 18, 0, 0);
   });
 
   await test('a nickname stays narrow: it doesn\'t flood the list with unrelated exercises', () => {
-    const none = { ohp: ['Leg Press', 'Lateral Raise', 'Barbell Hip Thrust'], bss: ['Leg Press', 'Barbell Back Squat'], skull: ['Barbell Curls', 'Tricep Pushdowns'],
+    const none = { ohp: ['Leg Press', 'Lateral Raise', 'Barbell Hip Thrust'], bss: ['Leg Press', 'Barbell Back Squat'], skull: ['Barbell Curls', 'Triceps Pushdown'],
       rdl: ['Barbell Back Squat', 'Leg Press'], 'lat pull': ['Lateral Raise', 'Pull-Ups'], chin: ['Machine Chest Press', 'Leg Extension', 'Pull-Ups'], 'lat raise': ['Seated Calf Raise', 'Leg Press Calf Raise'],
       'pull ups': ['Face Pulls', 'Lat Pulldown'], 'chin up': ['Machine Chest Press'], abs: ['Cable Curl'], 'leg raise': ['Leg Press Calf Raise'], 'pec deck': ['Machine Chest Press'],
       bb: ['Dumbbell Curl', 'Leg Press'], db: ['Barbell Curls'], 'hex bar': ['Barbell Back Squat'] };

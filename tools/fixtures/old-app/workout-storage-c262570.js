@@ -1,0 +1,808 @@
+window.workoutStorage = (() => {
+  const keys = {
+    workouts: 'workout-optimizer:workouts',
+    draft: 'workout-optimizer:draft',
+    draftEntry: 'workout-optimizer:draft-entry',
+    unit: 'workout-optimizer:weight-unit',
+    program: 'workout-optimizer:program',   // the one program in use: its days, muscle tags, schedule and skips
+    answers: 'workout-optimizer:answers',   // answers to the rules' questions, kept beside the workouts
+    bodyweight: 'workout-optimizer:bodyweight', // your own body weight, one entry per date (added 2026-11-28)
+    deleted: 'workout-optimizer:deleted',   // ids of finished workouts you deleted, so a restore doesn't bring them back
+    // The coach (built 2026-11-28): the switch and the suggestions you said Not now to, and the coach's log.
+    // Neither is in a backup: they are about how this browser coached you, not your training.
+    coach: 'workout-optimizer:coach',
+    coachLog: 'workout-optimizer:coach-log',
+    // Data safety (added 2026-12-02). Both are about this device, not your training, so neither is in a backup.
+    lastExport: 'workout-optimizer:last-export', // when Download backup last made a file here (ISO time)
+    exportMarks: 'workout-optimizer:last-export-marks', // fingerprints of what that file held (added 2026-12-05)
+    keepAsked: 'workout-optimizer:keep-asked',   // when the browser was asked to keep the data (navigator.storage.persist)
+  };
+  const MAX_COACH_LOG = 500;
+  const COACH_QUESTIONS = ['swap', 'raise-range'];
+  const MAX_DELETED = 5000;
+  // A saved workout carries this once the logger can mark warm-ups. progression.js reads it.
+  const format = 2;
+
+  const read = (key, fallback) => JSON.parse(localStorage.getItem(keys[key])) ?? fallback;
+  const write = (key, value) => localStorage.setItem(keys[key], JSON.stringify(value));
+  const readAll = () => {
+    const workouts = read('workouts', []);
+    if (!Array.isArray(workouts)) throw new Error('Invalid saved workouts');
+    return workouts;
+  };
+
+  function isWorkout(workout) {
+    if (typeof workout?.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(workout.date)) return false;
+    const date = new Date(workout.date + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === workout.date &&
+      Array.isArray(workout.exercises);
+  }
+
+  const pounds = set => set.unit === 'kg' ? set.weight * 2.20462 : set.weight;
+  const validSet = set => Number.isFinite(set?.weight) && set.weight >= 0 &&
+    ['lb', 'kg'].includes(set.unit) && Number.isSafeInteger(set.reps) && set.reps > 0 &&
+    Number.isFinite(pounds(set) * set.reps);
+
+  // The new fields on a set are optional. A rating is 0 to 4 (4 means "4 or more"), and only true marks a warm-up.
+  // Anything else is dropped, so nothing downstream has to doubt them.
+  function readSet(set) {
+    const { rir, warmup, ...rest } = set;
+    return {
+      ...rest, weight: Number(set.weight), unit: set.unit ?? 'lb', reps: Number(set.reps),
+      ...(Number.isInteger(rir) && rir >= 0 && rir <= 4 ? { rir } : {}), ...(warmup === true ? { warmup: true } : {}),
+    };
+  }
+
+  function readExercises(exercises) {
+    return exercises.filter(exercise => typeof exercise?.exerciseId === 'string' && /^[a-z0-9-]+$/.test(exercise.exerciseId) &&
+      Array.isArray(exercise.sets)).map(exercise => ({
+      ...exercise,
+      sets: exercise.sets.filter(set => set?.weight != null && set?.reps != null && set.weight !== '' && set.reps !== '')
+        .map(readSet).filter(validSet),
+    }));
+  }
+
+  // The program, or null when there is none or it can't be read. program.js judges what is inside it.
+  function readProgram() {
+    try {
+      const program = JSON.parse(localStorage.getItem(keys.program));
+      if (typeof program !== 'object' || program === null || Array.isArray(program)) return null;
+      return window.workoutProgram?.restoreWorkoutVariations(program) ?? program;
+    } catch {
+      return null;
+    }
+  }
+
+  // Answers to the rules' questions. confirmed and setAside hold workout ids (the typo question: Yes and No).
+  // oldWarmups holds false for each exercise where "Were these warm-ups?" was answered No.
+  // stallReset holds, for each exercise, the id of the workout that was "last time" when a stall suggestion was
+  // answered: the count of flat sessions starts again after it.
+  function readAnswers() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(keys.answers)); } catch { /* start again from nothing */ }
+    const ids = list => Array.isArray(list) ? list.filter(id => typeof id === 'string') : [];
+    const oldWarmups = {};
+    for (const [exerciseId, answer] of Object.entries(saved?.oldWarmups ?? {})) if (typeof answer === 'boolean') oldWarmups[exerciseId] = answer;
+    const stallReset = {};
+    for (const [exerciseId, workoutId] of Object.entries(saved?.stallReset ?? {})) if (typeof workoutId === 'string') stallReset[exerciseId] = workoutId;
+    return { confirmed: ids(saved?.confirmed), setAside: ids(saved?.setAside), oldWarmups, stallReset };
+  }
+
+  // A saved workout as every page reads it: only exercises and sets the app can read.
+  const readWorkout = workout => ({ ...workout, exercises: readExercises(workout.exercises).filter(exercise => exercise.sets.length) });
+  function readWorkouts() {
+    return readAll().filter(isWorkout).map(readWorkout).filter(workout => workout.exercises.length);
+  }
+
+  function readDraft(workouts = readWorkouts()) {
+    const snapshot = localStorage.getItem(keys.draft);
+    let workout;
+    try {
+      workout = JSON.parse(snapshot);
+    } catch {
+      return { snapshot, workout: null };
+    }
+    if (!isWorkout(workout) || typeof workout.id !== 'string' || workouts.some(saved => saved.id === workout.id)) {
+      return { snapshot, workout: null };
+    }
+    const exercises = readExercises(workout.exercises);
+    // null means "between exercises" (after Finish exercise); a missing or unknown ID opens the first exercise.
+    const active = workout.active === null || exercises.some(exercise => exercise.exerciseId === workout.active)
+      ? workout.active : exercises[0]?.exerciseId ?? null;
+    return { snapshot, workout: { ...workout, active, exercises } };
+  }
+
+  function checkDraft(previous) {
+    if (localStorage.getItem(keys.draft) !== previous) throw new Error('Draft changed in another tab');
+  }
+
+  // Unsubmitted input belongs to one exact draft revision. It never enters history or a backup.
+  function readDraftEntry(workout) {
+    const snapshot = localStorage.getItem(keys.draftEntry);
+    let entry;
+    try { entry = JSON.parse(snapshot); } catch { /* Ignore unreadable input. */ }
+    const matches = entry?.id === workout.id && entry.revision === (workout.revision ?? null);
+    return { snapshot, entry: matches ? entry : null };
+  }
+
+  function saveDraftEntry(workout, previous, expected, input) {
+    checkDraft(previous);
+    const current = readDraftEntry(workout);
+    if (current.entry && current.snapshot !== expected) throw new Error('Draft input changed in another tab');
+    if (!input) {
+      if (current.snapshot !== null) localStorage.removeItem(keys.draftEntry);
+      return null;
+    }
+    const snapshot = JSON.stringify({ id: workout.id, revision: workout.revision ?? null, ...input });
+    if (snapshot !== current.snapshot) localStorage.setItem(keys.draftEntry, snapshot);
+    return snapshot;
+  }
+
+  function removeDraft() {
+    localStorage.removeItem(keys.draft);
+    localStorage.removeItem(keys.draftEntry);
+  }
+
+  // Every change that touches the saved workouts or the draft runs under one lock, so two tabs take turns.
+  // Without the Locks API the change still runs at once, inside the call, as it always has.
+  const withLock = run => navigator.locks ? navigator.locks.request(keys.draft, run) : (async () => run())();
+
+  async function changeDraft(previous, change) {
+    return withLock(() => {
+      checkDraft(previous);
+      return change();
+    });
+  }
+
+  // Writes several values, all or nothing. pairs: [[storage key, text or null to remove]]. If any write fails,
+  // everything written is put back as it was, so the old values have room to go back in, and the error is thrown.
+  function writeTogether(pairs) {
+    const before = pairs.map(([key]) => [key, localStorage.getItem(key)]);
+    try {
+      for (const [key, text] of pairs) {
+        if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text);
+      }
+    } catch (error) {
+      for (const [key] of before) {
+        try { localStorage.removeItem(key); } catch { /* the next step still tries */ }
+      }
+      for (const [key, value] of before) {
+        if (value !== null) try { localStorage.setItem(key, value); } catch { /* nothing more can be done */ }
+      }
+      throw error;
+    }
+  }
+
+  // ---------- editing and deleting a finished workout (added 2026-11-28) ----------
+  const isId = id => typeof id === 'string' && id.length > 0;
+  // The ids of workouts you deleted, oldest first. Anything that can't be read is left out.
+  function readDeleted() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(keys.deleted)); } catch { /* start again from nothing */ }
+    return Array.isArray(saved) ? [...new Set(saved.filter(isId))] : [];
+  }
+  const addDeleted = (list, ids) => [...new Set([...list, ...ids])].slice(-MAX_DELETED);
+
+  // The answers without any that are about the workout id: the typo answers (confirmed, setAside) and a stall count
+  // started after it. oldWarmups is an answer about an exercise, not a workout, so it stays.
+  function answersWithout(id) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(keys.answers)); } catch { return null; }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+    const drop = list => Array.isArray(list) ? list.filter(other => other !== id) : list;
+    const stallReset = saved.stallReset && typeof saved.stallReset === 'object'
+      ? Object.fromEntries(Object.entries(saved.stallReset).filter(([, workoutId]) => workoutId !== id)) : saved.stallReset;
+    const next = { ...saved, confirmed: drop(saved.confirmed), setAside: drop(saved.setAside), stallReset };
+    return JSON.stringify(next) === JSON.stringify(saved) ? null : next;
+  }
+
+  // The sets of an edited exercise, read as the logger saves them. Gives null when one can't be saved: a set the
+  // app can't read, or a working set with no rating. A working set that was already saved with no rating (before the
+  // rating was required) may stay as it was, as long as its weight, unit and reps are unchanged.
+  // original: the exercise's saved sets as the app reads them (readExercises), which is what the editor showed.
+  function editedSets(sets, original) {
+    if (!Array.isArray(sets)) return null;
+    const unrated = original.filter(set => set.warmup !== true && !Number.isInteger(set.rir))
+      .map(set => `${set.weight}|${set.unit}|${set.reps}`);
+    const out = [];
+    for (const set of sets) {
+      if (!set || typeof set !== 'object') return null;
+      const clean = { weight: set.weight, unit: set.unit, reps: set.reps };
+      if (set.warmup === true) clean.warmup = true;
+      else if (Number.isInteger(set.rir) && set.rir >= 0 && set.rir <= 4) clean.rir = set.rir;
+      else if (set.rir !== undefined && set.rir !== null) return null;
+      else {
+        const at = unrated.indexOf(`${set.weight}|${set.unit}|${set.reps}`);
+        if (at < 0) return null;
+        unrated.splice(at, 1);
+      }
+      if (!validSet(clean)) return null;
+      out.push(clean);
+    }
+    return out;
+  }
+
+  // A note on one exercise in a workout (added 2026-12-02): one short line, saved as exercise.note only when there is
+  // one. It is a reminder for you, and nothing reads it to set a target.
+  const cleanNote = text => typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+  // note: the new text ('' removes it), or anything else to leave the exercise's note as it is.
+  function withExerciseNote(exercise, note) {
+    if (typeof note !== 'string') return exercise;
+    const { note: old, ...rest } = exercise;
+    return cleanNote(note) ? { ...rest, note: cleanNote(note) } : rest;
+  }
+
+  // Changes a finished workout's sets and notes.
+  // change: { exercises: [{ exerciseId, sets, note? }], note, opened }. exercises holds one entry for each exercise the
+  // workout shows (readWorkouts), in that order, so an exercise that appears twice in an old file is still edited
+  // where it is. One left with no sets is dropped. opened: the workout as the editor read it (readWorkouts). If it
+  // has changed since, in another tab, the edit is refused rather than undoing that change.
+  // Everything else about the workout (id, date, name, program fields, finish time, targets) is kept, and editedAt is
+  // stamped. When a set changed, your typo answer about it is dropped, so the question is judged again on the new numbers.
+  // Gives the workout as readWorkouts would. Rejects with a RangeError: 'no-sets' when nothing would be left (delete
+  // it instead), 'bad-set' for a set that can't be saved; and with an Error: 'not-found' when the workout isn't saved
+  // here, 'changed' when it changed after the editor opened.
+  function updateWorkout(id, change, now = new Date()) {
+    return withLock(() => {
+      const workouts = readAll();
+      const index = workouts.findIndex(saved => saved?.id === id);
+      if (index < 0 || !isWorkout(workouts[index])) throw new Error('not-found');
+      const old = workouts[index];
+      const shown = readWorkout(old);
+      if (change?.opened !== undefined && JSON.stringify(change.opened) !== JSON.stringify(shown)) throw new Error('changed');
+      const edits = Array.isArray(change?.exercises) ? change.exercises : [];
+      // The saved exercises the workout shows, by their place in it.
+      const places = old.exercises.map((exercise, place) => place).filter(place => readExercises([old.exercises[place]])[0]?.sets.length);
+      if (edits.length !== places.length || edits.some((entry, i) => entry?.exerciseId !== old.exercises[places[i]].exerciseId)) throw new Error('changed');
+      const exercises = [];
+      // Only a changed set (weight, unit, reps, warm-up or rating), or an exercise left with none, makes your answers
+      // about this workout out of date. A note alone leaves them, and so the next targets, as they were.
+      const setKey = set => [set.weight, set.unit, set.reps, set.warmup === true, Number.isInteger(set.rir) ? set.rir : null].join('|');
+      let setsChanged = false;
+      old.exercises.forEach((exercise, place) => {
+        const i = places.indexOf(place);
+        if (i < 0) { exercises.push(exercise); return; }
+        const sets = editedSets(edits[i].sets, shown.exercises[i].sets);
+        if (!sets) throw new RangeError('bad-set');
+        if (sets.map(setKey).join(',') !== shown.exercises[i].sets.map(setKey).join(',')) setsChanged = true;
+        if (sets.length) exercises.push(withExerciseNote({ ...exercise, sets }, edits[i].note));
+      });
+      if (!readExercises(exercises).some(exercise => exercise.sets.length)) throw new RangeError('no-sets');
+      const note = typeof change?.note === 'string' ? change.note.trim().slice(0, 500) : old.note;
+      const { note: oldNote, ...rest } = old;
+      const updated = { ...rest, exercises, ...(note ? { note } : {}), editedAt: now.toISOString() };
+      const next = workouts.slice();
+      next[index] = updated;
+      const answers = setsChanged ? answersWithout(id) : null;
+      writeTogether([[keys.workouts, JSON.stringify(next)], ...(answers ? [[keys.answers, JSON.stringify(answers)]] : [])]);
+      return readWorkout(updated);
+    });
+  }
+
+  // Deletes a finished workout, with your answers about it, and remembers its id so a restore skips it.
+  // reprogram(program, workouts): the program to save with the delete, or null for no change. It runs under the
+  // lock with what is saved now (program.js afterDelete, for a program on your own schedule).
+  // Gives true when it was deleted, false when it wasn't saved here.
+  function deleteWorkout(id, { reprogram } = {}) {
+    return withLock(() => {
+      const workouts = readAll();
+      if (!isId(id) || !workouts.some(saved => saved?.id === id)) return false;
+      const answers = answersWithout(id);
+      // The program sees the workouts as every page does (readWorkouts), so its turns match the agenda's.
+      const shown = workouts.filter(isWorkout).map(readWorkout).filter(workout => workout.exercises.length);
+      const program = typeof reprogram === 'function' ? reprogram(readProgram(), shown) : null;
+      writeTogether([
+        [keys.workouts, JSON.stringify(workouts.filter(saved => saved?.id !== id))],
+        [keys.deleted, JSON.stringify(addDeleted(readDeleted(), [id]))],
+        ...(answers ? [[keys.answers, JSON.stringify(answers)]] : []),
+        ...(program ? [[keys.program, JSON.stringify(program)]] : []),
+      ]);
+      return true;
+    });
+  }
+
+  // ---------- body weight ----------
+  // One entry per date: { date: 'YYYY-MM-DD', weight, unit }. A weight is above 0 and under 1,500 lb (about 680 kg).
+  // A real calendar date. 2026-13-01 or 2026-02-30 is not, and is refused without throwing.
+  const isDate = text => {
+    if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+    const date = new Date(text + 'T00:00:00Z');
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text;
+  };
+  // The weight is rounded to one decimal first, and the limit applies to what is kept.
+  function readWeighIn(entry) {
+    const weight = Math.round(Number(entry?.weight) * 10) / 10;
+    if (!isDate(entry?.date) || !['lb', 'kg'].includes(entry?.unit) || !Number.isFinite(weight) || weight <= 0) return null;
+    if ((entry.unit === 'kg' ? weight * 2.20462 : weight) >= 1500) return null;
+    return { date: entry.date, weight, unit: entry.unit };
+  }
+  // Your weigh-ins, oldest first. Anything that can't be read is left out.
+  function readBodyweight() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(keys.bodyweight)); } catch { /* start again from nothing */ }
+    if (!Array.isArray(saved)) return [];
+    const byDate = new Map();
+    for (const entry of saved.map(readWeighIn).filter(Boolean)) byDate.set(entry.date, entry);
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  // Saves a weigh-in. One on a date that already has one takes its place. Rejects a weight that can't be right with
+  // a RangeError. Saving and deleting run under the same lock as a restore, so neither can undo the other.
+  function saveBodyweight(entry) {
+    const clean = readWeighIn(entry);
+    if (!clean) return Promise.reject(new RangeError('Enter a body weight above 0 and under 1,500 lb (about 680 kg).'));
+    return withLock(() => {
+      const list = readBodyweight().filter(saved => saved.date !== clean.date);
+      write('bodyweight', [...list, clean].sort((a, b) => a.date.localeCompare(b.date)));
+      return clean;
+    });
+  }
+  const removeBodyweight = date => withLock(() => write('bodyweight', readBodyweight().filter(saved => saved.date !== date)));
+
+  // ---------- backup ----------
+  // A backup holds your finished workouts, your program, your answers, your unit and your weigh-ins. It never holds an
+  // unfinished workout, and it will never hold a coach key. Restoring merges: nothing in this browser is deleted.
+  // Version 2 (2026-12-03) adds a nutrition part, which home-data.js joins to the file and this file only passes through.
+  const BACKUP = { app: 'workout-optimizer', kind: 'backup', version: 2 };
+  const MAX_BACKUP = 25 * 1024 * 1024;
+
+  function exportAll(now = new Date()) {
+    let answers = null;
+    try { answers = JSON.parse(localStorage.getItem(keys.answers)); } catch { /* left out */ }
+    return {
+      ...BACKUP, exportedAt: now.toISOString(),
+      workouts: readAll().filter(workout => isWorkout(workout) && typeof workout.id === 'string'),
+      program: readProgram(),
+      answers: answers && typeof answers === 'object' && !Array.isArray(answers) ? answers : null,
+      unit: readUnit(),
+      bodyweight: readBodyweight(),
+      deleted: readDeleted(),
+    };
+  }
+
+  const readUnit = () => localStorage.getItem(keys.unit) === '"kg"' ? 'kg' : 'lb';
+  const backupName = (now = new Date()) =>
+    `workout-optimizer-backup-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+
+  // ---------- data safety (added 2026-12-02) ----------
+  // None of this is in a backup, and every save here fails quietly: it must never stand between you and a workout.
+  const DAY = 24 * 60 * 60 * 1000;
+  const REMIND_AFTER_DAYS = 14;
+  // See backupMarks. 2 since 2026-12-05 (review of the photos step): the nutrition fingerprint covers the body-fat goal too.
+  const MARKS_VERSION = 2;
+  const readTime = text => {
+    if (typeof text !== 'string') return null;
+    const time = Date.parse(text);
+    return Number.isFinite(time) ? time : null;
+  };
+  // The time Download backup last made a file in this browser, as an ISO string, or null.
+  const readLastExport = () => {
+    try {
+      const time = readTime(JSON.parse(localStorage.getItem(keys.lastExport)));
+      return time === null ? null : new Date(time).toISOString();
+    } catch {
+      return null;
+    }
+  };
+  // marks: backupMarks of what the file held, kept beside the time so the reminder can tell what changed since.
+  // Without marks (an older caller) any marks kept before are dropped, so they are never read against a later backup.
+  // Since 2026-12-05 (D108) the marks also keep `food`: the time of the latest backup that held the food part. A file made
+  // without it (nutrition: null) carries the time from the marks before, so the food log is never counted as backed up by
+  // a file that left it out.
+  const markExported = (now = new Date(), marks = null) => quietly(() => {
+    const before = { lastExport: readLastExport(), marks: readExportMarks() };
+    const food = marks?.nutrition ? now.toISOString() : marks ? lastFoodExport(before) : null;
+    // foodSettings: the nutrition fingerprint of that same backup, so the settings after a backup without the food part
+    // are compared with the last file that held them.
+    const foodSettings = typeof marks?.nutrition === 'string' ? marks.nutrition : marks ? lastFoodSettings(before) : null;
+    localStorage.setItem(keys.lastExport, JSON.stringify(now.toISOString()));
+    if (marks) localStorage.setItem(keys.exportMarks, JSON.stringify({ v: MARKS_VERSION, at: now.toISOString(), weighIns: marks.weighIns ?? null, nutrition: marks.nutrition ?? null, food, foodSettings }));
+    else localStorage.removeItem(keys.exportMarks);
+  });
+  // The time of the latest backup that held the food part (D108), as an ISO string, or null when none is on record. Pure.
+  // marks: readExportMarks(). Marks kept with that backup decide: a food part in it (nutrition set) means that backup;
+  // none means the `food` time they carry (null when they carry none: marks from before 2026-12-05 cannot tell). With no
+  // marks for that backup (one made before marks were kept) it cannot be told, and the backup's own time is used, as before.
+  function lastFoodExport({ lastExport = null, marks = null } = {}) {
+    const exported = readTime(lastExport);
+    if (exported === null) return null;
+    // The food time means the same in marks of version 1 and 2.
+    const kept = marks && typeof marks === 'object' && (marks.v === 1 || marks.v === MARKS_VERSION) && readTime(marks.at) === exported ? marks : null;
+    if (!kept || typeof kept.nutrition === 'string') return new Date(exported).toISOString();
+    const food = readTime(kept.food);
+    return food !== null && food <= exported ? new Date(food).toISOString() : null;
+  }
+  // The nutrition fingerprint of the latest backup that held the food part, from marks of this version, or null.
+  function lastFoodSettings({ lastExport = null, marks = null } = {}) {
+    const exported = readTime(lastExport);
+    const kept = exported !== null && marks && typeof marks === 'object' && marks.v === MARKS_VERSION && readTime(marks.at) === exported ? marks : null;
+    if (!kept) return null;
+    return typeof kept.nutrition === 'string' ? kept.nutrition : typeof kept.foodSettings === 'string' ? kept.foodSettings : null;
+  }
+  // { v, at, weighIns, nutrition, food, foodSettings } as markExported kept them, or null.
+  const readExportMarks = () => {
+    try {
+      const marks = JSON.parse(localStorage.getItem(keys.exportMarks));
+      return marks && typeof marks === 'object' && typeof marks.at === 'string' ? marks : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // ---------- what a backup holds with no saved-at time (added 2026-12-05) ----------
+  // A weigh-in carries only its date, and the nutrition settings (calorie targets, the goal weight, the water and step
+  // goals, the profile the targets were worked out from) carry no time they were saved. So Download keeps a short
+  // fingerprint of each as the file held them, and a different fingerprint later means one was added, changed or
+  // deleted since that backup. The same data in another key order gives the same fingerprint.
+  const canonical = value => Array.isArray(value) ? `[${value.map(canonical).join(',')}]`
+    : value && typeof value === 'object' ? `{${Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+      : JSON.stringify(value ?? null);
+  // FNV-1a over the text, with its length: a short string to compare, not a secret.
+  function fingerprint(value) {
+    const text = canonical(value);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    return `${hash.toString(16).padStart(8, '0')}-${text.length}`;
+  }
+  // Weigh-ins as readBodyweight gives them: the readable ones, one per date, oldest first.
+  const cleanWeighIns = list => {
+    const byDate = new Map();
+    for (const entry of (Array.isArray(list) ? list : []).map(readWeighIn).filter(Boolean)) byDate.set(entry.date, entry);
+    return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  };
+  // The nutrition settings in a food part (nutritionStorage.exportNutrition): { targets, profile, goal, waterGoal,
+  // stepGoal }, the targets in a fixed order. Null without a part.
+  function nutritionSettings(part) {
+    if (!part || typeof part !== 'object') return null;
+    const targets = (Array.isArray(part.targets) ? part.targets : []).filter(record => record && typeof record === 'object')
+      .map(record => ({ record, key: `${record.from ?? ''}|${record.createdAt ?? ''}|${canonical(record)}` }))
+      .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ record }) => record);
+    const settings = part.settings && typeof part.settings === 'object' ? part.settings : {};
+    // fatGoal since marks version 2 (the body-fat goal, D94).
+    return { targets, profile: settings.profile ?? null, goal: settings.goal ?? null, waterGoal: settings.waterGoal ?? null, stepGoal: settings.stepGoal ?? null,
+      fatGoal: settings.fatGoal ?? null };
+  }
+  const hasSettings = set => Boolean(set && (set.targets.length || set.profile || set.goal || set.waterGoal || set.stepGoal || set.fatGoal));
+  // What markExported keeps for a backup file: { v, weighIns, nutrition } fingerprints. nutrition is null when the file
+  // had no food part (it was still being read, or could not be read). v is what the fingerprints cover: a later change
+  // to that (a new nutrition setting, say) raises it. Marks of version 1 are still read for what they cover (see
+  // backupReminder); marks of any other version are not used (the dates decide), so nobody gets a false reminder.
+  const backupMarks = ({ weighIns = [], nutrition = null } = {}) =>
+    ({ v: MARKS_VERSION, weighIns: fingerprint(cleanWeighIns(weighIns)), nutrition: nutrition ? fingerprint(nutritionSettings(nutrition)) : null });
+
+  // When a workout was last saved or changed: editedAt, else finishedAt. One saved with neither has only its date, and
+  // counts as the end of that day: a workout dated the day of a backup is taken as made after it, because it may have
+  // been. When unsure, remind.
+  const endOfDay = date => Date.parse(date + 'T23:59:59.999');
+  function savedTime(workout) {
+    const stamps = [readTime(workout?.editedAt), readTime(workout?.finishedAt)].filter(time => time !== null);
+    if (stamps.length) return Math.max(...stamps);
+    return isWorkout(workout) ? endOfDay(workout.date) : null;
+  }
+
+  // Whether Home should remind you to download a backup. Pure: it is given everything it looks at.
+  // Gives null (no reminder), or { reason: 'never' } when no backup was made here and a workout, a weigh-in or a
+  // nutrition setting is saved, or { reason: 'old', days } when the last backup is more than 14 days old and since it
+  //   - a workout was saved or changed;
+  //   - the weigh-ins differ from the file's (marks: readExportMarks, kept with that backup). A backup made before
+  //     marks were kept has none, so a weigh-in dated on or after its day counts, as a workout with only a date does;
+  //   - the nutrition settings differ from the file's (nutrition: the food part read now; leave it out when it could
+  //     not be read). Without marks: a targets record made after the backup, or a goal weight set or cleared on or
+  //     after its day. A water, step or profile change made before marks were kept cannot be told, and does not count.
+  //     Marks that say the file had no food part (nutrition: null) count any saved setting: no backup holds it.
+  // The food log's own records are foodBackupDue's (nutrition-data.js); Home joins the two.
+  function backupReminder({ lastExport = null, workouts = [], weighIns = [], nutrition = null, marks = null, now = new Date() } = {}) {
+    const list = Array.isArray(workouts) ? workouts : [];
+    const weights = cleanWeighIns(weighIns);
+    const settings = nutritionSettings(nutrition);
+    const exported = readTime(lastExport);
+    if (exported === null) return list.some(isWorkout) || weights.length || hasSettings(settings) ? { reason: 'never' } : null;
+    // Marks of version 1 (main's, before the body-fat goal) are used for the parts they hold (final review 2026-12-08,
+    // optional 1): the weigh-ins' fingerprint is the same in both versions, and their nutrition fingerprint covers the
+    // settings without the body-fat goal, so it is compared with that while no body-fat goal is saved (one saved counts
+    // as a change: no version 1 backup held it). So the update never shows a reminder that a Download would clear.
+    const kept = marks && (marks.v === 1 || marks.v === MARKS_VERSION) && readTime(marks.at) === exported ? marks : null;
+    const settingsPrint = set => {
+      if (kept?.v !== 1) return fingerprint(set);
+      if (set.fatGoal !== null) return null;
+      const { fatGoal, ...before } = set;
+      return fingerprint(before);
+    };
+    // The last backup had no food part (review 2026-12-05): the nutrition settings are compared at once with the last
+    // backup that held it (foodSettings), or count when there is none, as foodBackupDue's 'no-food' does for the food log.
+    // Only marks of this version say so at once; version 1 marks with no food part count after 14 days, below, as before.
+    if (kept && kept.v === MARKS_VERSION && kept.nutrition === null && settings &&
+      (typeof kept.foodSettings === 'string' ? fingerprint(settings) !== kept.foodSettings : hasSettings(settings))) return { reason: 'no-food' };
+    const age = now.getTime() - exported;
+    if (age <= REMIND_AFTER_DAYS * DAY) return null;
+    const trained = list.some(workout => (savedTime(workout) ?? -Infinity) > exported);
+    const weighed = typeof kept?.weighIns === 'string' ? fingerprint(weights) !== kept.weighIns
+      : weights.some(entry => endOfDay(entry.date) > exported);
+    const changed = !settings ? false : typeof kept?.nutrition === 'string' ? settingsPrint(settings) !== kept.nutrition
+      : kept && kept.nutrition === null ? (typeof kept.foodSettings === 'string' ? fingerprint(settings) !== kept.foodSettings : hasSettings(settings))
+      : settings.targets.some(record => (readTime(record.createdAt) ?? -Infinity) > exported) ||
+        (typeof settings.goal?.setOn === 'string' && endOfDay(settings.goal.setOn) > exported);
+    if (!trained && !weighed && !changed) return null;
+    return { reason: 'old', days: Math.floor(age / DAY) };
+  }
+
+  // How much of this browser's storage the app's own keys take, in characters of text (one byte each for the plain
+  // text the app saves). entries: [[key, value]]. Pure, so it can be tested; storageUsed reads the real storage.
+  const dataSize = entries => entries.reduce((sum, [key, value]) =>
+    String(key).startsWith('workout-optimizer:') ? sum + String(key).length + String(value ?? '').length : sum, 0);
+  function storageUsed(store = localStorage) {
+    try {
+      const entries = [];
+      for (let i = 0; i < store.length; i++) {
+        const key = store.key(i);
+        if (key !== null) entries.push([key, store.getItem(key)]);
+      }
+      return dataSize(entries);
+    } catch {
+      return null;
+    }
+  }
+  // 240 KB, 1.2 MB, or "less than 1 KB".
+  const sizeText = size => size < 1024 ? 'less than 1 KB' : size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
+
+  // Asks the browser to keep the app's data rather than clear it when space runs low. It asks only once a workout is
+  // saved, and never throws: without the API, or if the browser refuses, nothing happens.
+  // Gives true when the browser said yes, false otherwise.
+  // A browser that said no is asked again, at most once every 7 days, while it still hasn't agreed (decided 2026-12-02).
+  const ASK_AGAIN_DAYS = 7;
+  async function askToKeep(given, now = new Date()) {
+    try {
+      const api = given === undefined ? globalThis.navigator?.storage : given;
+      if (typeof api?.persist !== 'function') return false;
+      let asked = null;
+      try { asked = readTime(JSON.parse(localStorage.getItem(keys.keepAsked))); } catch { /* unreadable: ask as if never asked */ }
+      if (asked !== null && now.getTime() - asked < ASK_AGAIN_DAYS * DAY) return false;
+      if (!readWorkouts().length) return false;
+      if (typeof api.persisted === 'function' && await api.persisted()) return true;
+      // Noted before asking, so a page closed mid-ask doesn't ask again before the 7 days are up.
+      if (!quietly(() => localStorage.setItem(keys.keepAsked, JSON.stringify(now.toISOString())))) return false;
+      return (await api.persist()) === true;
+    } catch {
+      return false;
+    }
+  }
+  // 'kept' when the browser has agreed to keep the data, 'may-clear' when it hasn't, 'unknown' without the API.
+  async function keepState(given) {
+    try {
+      const api = given === undefined ? globalThis.navigator?.storage : given;
+      if (typeof api?.persisted !== 'function') return 'unknown';
+      return (await api.persisted()) === true ? 'kept' : 'may-clear';
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  // A workout from a file counts when it has a plain id (letters, digits and . _ : -, as this app makes them, so it
+  // is always safe in a link), a real date and at least one set this app can read.
+  const restorable = workout => isWorkout(workout) && typeof workout.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(workout.id) &&
+    readExercises(workout.exercises).some(exercise => exercise.sets.length);
+  // The id of the unfinished workout, if any. A restore never adds a workout with that id: it would hide the draft.
+  // A draft the logger can't read (readDraft gives no workout for it) holds back no id.
+  function draftId() {
+    try {
+      const draft = JSON.parse(localStorage.getItem(keys.draft));
+      return isWorkout(draft) && typeof draft.id === 'string' ? draft.id : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Reads a backup file's text. Gives { ok: false, error } or { ok: true, backup, summary }. Nothing is saved yet.
+  // summary: { workouts, newWorkouts, weighIns, newWeighIns, program (its name or null), unit, exportedAt }.
+  function readBackup(text) {
+    if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'The file is empty.' };
+    if (text.length > MAX_BACKUP) return { ok: false, error: 'The file is too large to be a backup from this app.' };
+    let data;
+    try { data = JSON.parse(text); } catch { return { ok: false, error: 'The file isn\'t a backup from this app. It can\'t be read as one.' }; }
+    if (data?.app !== BACKUP.app || data?.kind !== BACKUP.kind) return { ok: false, error: 'The file isn\'t a backup from this app.' };
+    if (!Number.isInteger(data.version) || data.version > BACKUP.version) return { ok: false, error: 'The backup was made by a newer version of the app.' };
+    const unique = new Map();
+    for (const workout of Array.isArray(data.workouts) ? data.workouts : []) if (restorable(workout) && !unique.has(workout.id)) unique.set(workout.id, workout);
+    const weighIns = new Map();
+    for (const entry of (Array.isArray(data.bodyweight) ? data.bodyweight : []).map(readWeighIn).filter(Boolean)) weighIns.set(entry.date, entry);
+    const program = data.program && typeof data.program === 'object' && !Array.isArray(data.program) ? data.program : null;
+    const answers = data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers) ? data.answers : null;
+    const deleted = Array.isArray(data.deleted) ? [...new Set(data.deleted.filter(isId))].slice(-MAX_DELETED) : [];
+    // The food log's part is passed through untouched; nutrition-data.js reads it (readNutrition).
+    const nutrition = data.nutrition && typeof data.nutrition === 'object' && !Array.isArray(data.nutrition) ? data.nutrition : null;
+    const backup = { workouts: [...unique.values()], program, answers, unit: ['lb', 'kg'].includes(data.unit) ? data.unit : null, bodyweight: [...weighIns.values()], deleted, nutrition };
+    const hasFood = Boolean(nutrition) && Object.values(nutrition).some(part => (Array.isArray(part) ? part.length : part && typeof part === 'object' && Object.values(part).some(Boolean)));
+    if (!backup.workouts.length && !program && !backup.bodyweight.length && !deleted.length && !hasFood) return { ok: false, error: 'The backup has nothing in it to restore.' };
+    let here = [];
+    try { here = readAll(); } catch { /* treated as none */ }
+    const ids = new Set([...here.map(workout => workout?.id), draftId()]);
+    const gone = new Set([...readDeleted(), ...deleted]);
+    const dates = new Set(readBodyweight().map(entry => entry.date));
+    return { ok: true, backup, summary: {
+      workouts: backup.workouts.length,
+      newWorkouts: backup.workouts.filter(workout => !ids.has(workout.id) && !gone.has(workout.id)).length,
+      skipped: backup.workouts.filter(workout => !ids.has(workout.id) && gone.has(workout.id)).length,
+      weighIns: backup.bodyweight.length, newWeighIns: backup.bodyweight.filter(entry => !dates.has(entry.date)).length,
+      program: program ? String(program.name ?? 'Unnamed program') : null, unit: backup.unit,
+      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : null,
+    } };
+  }
+
+  // The answers in this browser come first. The file only fills gaps, and a workout can't end up both confirmed and
+  // set aside: the browser's answer about it stands. A file that gives both answers about one workout gives neither,
+  // so the typo question is asked again. stale: ids of workouts the file's answers can't speak for, because this
+  // browser's copy differs from the file's (it was edited) or the workout was deleted. The file's answers about them
+  // are left out.
+  function mergeAnswers(here, file, stale = new Set()) {
+    const ids = list => Array.isArray(list) ? list.filter(id => typeof id === 'string') : [];
+    const mine = here && typeof here === 'object' ? here : {};
+    const given = file && typeof file === 'object' ? file : {};
+    const current = list => ids(list).filter(id => !stale.has(id));
+    const theirs = { ...given, confirmed: current(given.confirmed), setAside: current(given.setAside),
+      stallReset: given.stallReset && typeof given.stallReset === 'object' && !Array.isArray(given.stallReset)
+        ? Object.fromEntries(Object.entries(given.stallReset).filter(([, workoutId]) => !stale.has(workoutId))) : given.stallReset };
+    const answered = new Set([...ids(mine.confirmed), ...ids(mine.setAside)]);
+    const fileSetAside = new Set(ids(theirs.setAside));
+    const fileBoth = new Set(ids(theirs.confirmed).filter(id => fileSetAside.has(id)));
+    const join = key => [...new Set([...ids(mine[key]), ...ids(theirs[key]).filter(id => !answered.has(id) && !fileBoth.has(id))])];
+    const fill = key => ({ ...(typeof theirs[key] === 'object' && theirs[key] && !Array.isArray(theirs[key]) ? theirs[key] : {}),
+      ...(typeof mine[key] === 'object' && mine[key] && !Array.isArray(mine[key]) ? mine[key] : {}) });
+    return { ...theirs, ...mine, confirmed: join('confirmed'), setAside: join('setAside'), oldWarmups: fill('oldWarmups'), stallReset: fill('stallReset') };
+  }
+
+  // Restores a backup read by readBackup, all or nothing. Workouts and weigh-ins this browser doesn't have are added,
+  // and answers are merged. useProgram: also take the file's program and unit, which is refused while a workout is
+  // unfinished, because it may belong to the program being replaced. A workout you deleted, here or on the device the
+  // file came from, is skipped, and the two lists of deleted ids are joined. Nothing in this browser is deleted.
+  // Gives { workouts, weighIns, program, skipped, deletions }: what was added, how many deleted workouts were left
+  // out, and how many deletions from the file were newly recorded here.
+  function restoreBackup(backup, { useProgram = false } = {}) {
+    return withLock(() => {
+      if (useProgram && localStorage.getItem(keys.draft) !== null) throw new Error('unfinished-workout');
+      const here = readAll();
+      const ids = new Set([...here.map(workout => workout?.id), draftId()]);
+      const deletedHere = readDeleted();
+      const fileDeleted = Array.isArray(backup.deleted) ? backup.deleted.filter(isId) : [];
+      const gone = new Set([...deletedHere, ...fileDeleted]);
+      const fresh = backup.workouts.filter(workout => !ids.has(workout.id));
+      const added = fresh.filter(workout => !gone.has(workout.id));
+      const skipped = fresh.length - added.length;
+      const weighIns = readBodyweight();
+      const dates = new Set(weighIns.map(entry => entry.date));
+      const newWeighIns = backup.bodyweight.filter(entry => !dates.has(entry.date));
+      let answers = null;
+      try { answers = JSON.parse(localStorage.getItem(keys.answers)); } catch { /* replaced by the merge */ }
+      const pairs = [];
+      if (added.length) pairs.push([keys.workouts, JSON.stringify([...here, ...added])]);
+      if (newWeighIns.length) pairs.push([keys.bodyweight, JSON.stringify([...weighIns, ...newWeighIns].sort((a, b) => a.date.localeCompare(b.date)))]);
+      // The file's answers speak only for a workout the file holds in the same version as this browser, or one it
+      // adds. Not for one edited since, one the file leaves out, or one deleted: those answers were about other numbers.
+      const fileById = new Map(backup.workouts.map(workout => [workout.id, JSON.stringify(workout)]));
+      const stale = new Set([...gone, ...here.filter(workout => isId(workout?.id) && fileById.get(workout.id) !== JSON.stringify(workout)).map(workout => workout.id)]);
+      if (backup.answers) pairs.push([keys.answers, JSON.stringify(mergeAnswers(answers, backup.answers, stale))]);
+      const program = useProgram && backup.program !== null;
+      if (program) pairs.push([keys.program, JSON.stringify(backup.program)]);
+      if (program && backup.unit) pairs.push([keys.unit, JSON.stringify(backup.unit)]);
+      const deletions = fileDeleted.filter(id => !deletedHere.includes(id)).length;
+      if (deletions) pairs.push([keys.deleted, JSON.stringify(addDeleted(deletedHere, fileDeleted))]);
+      writeTogether(pairs);
+      return { workouts: added.length, weighIns: newWeighIns.length, program, skipped, deletions };
+    });
+  }
+
+  // ---------- the coach (built 2026-11-28) ----------
+  // Every coach save fails quietly and gives false, so a full browser never stands between you and Start or Finish.
+  // They are not under the workout lock: two tabs saving at the same moment can lose a log record, never a workout.
+  const quietly = run => {
+    try {
+      run();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // { on, declined: { exerciseId: { 'swap' | 'raise-range': the workout that was last time when you said Not now } } }
+  function readCoach() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(keys.coach)); } catch { /* off */ }
+    const declined = {};
+    for (const [exerciseId, kinds] of Object.entries(saved?.declined ?? {})) {
+      if (!kinds || typeof kinds !== 'object') continue;
+      const own = {};
+      for (const kind of COACH_QUESTIONS) if (typeof kinds[kind] === 'string') own[kind] = kinds[kind];
+      declined[exerciseId] = own;
+    }
+    return { on: saved?.on === true, declined };
+  }
+  const writeCoach = coach => quietly(() => localStorage.setItem(keys.coach, JSON.stringify(coach)));
+  const setCoach = on => writeCoach({ ...readCoach(), on: on === true });
+  function declineCoach(exerciseId, kind, workoutId) {
+    if (!COACH_QUESTIONS.includes(kind) || typeof workoutId !== 'string') return false;
+    const coach = readCoach();
+    coach.declined[exerciseId] = { ...(coach.declined[exerciseId] ?? {}), [kind]: workoutId };
+    return writeCoach(coach);
+  }
+  function readCoachLog() {
+    try {
+      const log = JSON.parse(localStorage.getItem(keys.coachLog));
+      return Array.isArray(log) ? log.filter(record => record && typeof record === 'object' && typeof record.id === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+  // records: new records, oldest first. changes: { record id: fields to add } for records already in the log,
+  // such as what you did. The newest 500 are kept.
+  const logCoach = (records = [], changes = {}) => quietly(() => {
+    const log = [...readCoachLog(), ...records].map(record => changes[record.id] ? { ...record, ...changes[record.id] } : record);
+    localStorage.setItem(keys.coachLog, JSON.stringify(log.slice(-MAX_COACH_LOG)));
+  });
+  // A workout comes before the coach's log. When a draft or a finished workout doesn't fit, the oldest half of the
+  // log is dropped and the write tried again, then the whole log. Only a full browser is answered this way.
+  const isFull = error => /quota/i.test(`${error?.name} ${error?.message}`) || error?.code === 22 || error?.code === 1014;
+  function withRoom(run) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return run();
+      } catch (error) {
+        const log = localStorage.getItem(keys.coachLog);
+        if (!isFull(error) || log === null || attempt > 1) throw error;
+        if (attempt === 0) {
+          const kept = readCoachLog();
+          try { localStorage.setItem(keys.coachLog, JSON.stringify(kept.slice(Math.ceil(kept.length / 2)))); } catch { localStorage.removeItem(keys.coachLog); }
+        } else localStorage.removeItem(keys.coachLog);
+      }
+    }
+  }
+  const coachLogName = (now = new Date()) => `workout-coach-log-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+
+  return {
+    readWorkouts, readDraft, readDraftEntry, saveDraftEntry, pounds, validSet,
+    readCoach, setCoach, declineCoach, readCoachLog, logCoach, coachLogName,
+    isCoachChange: event => event.storageArea === localStorage && [null, keys.coach].includes(event.key),
+    saveDraft: (workout, previous) => changeDraft(previous, () => {
+      const snapshot = JSON.stringify(workout);
+      withRoom(() => localStorage.setItem(keys.draft, snapshot));
+      return snapshot;
+    }),
+    // Saves the draft together with a program or answers, all or nothing. make runs once the saved draft is known
+    // to be the one this tab last saw, and gives { draft, program?, answers? }. If it throws, or a write fails,
+    // nothing is left changed. So a change refused as stale never leaves half of itself behind.
+    commit: (previous, make) => changeDraft(previous, () => {
+      const { draft, ...also } = make();
+      const snapshot = JSON.stringify(draft);
+      const others = Object.entries(also).filter(([key, value]) => ['program', 'answers'].includes(key) && value !== undefined);
+      withRoom(() => writeTogether([...others.map(([key, value]) => [keys[key], JSON.stringify(value)]), [keys.draft, snapshot]]));
+      return snapshot;
+    }),
+    finish: (workout, previous) => changeDraft(previous, () => {
+      const workouts = readAll();
+      if (!workouts.some(saved => saved?.id === workout.id)) withRoom(() => write('workouts', [...workouts, workout]));
+      removeDraft();
+    }).then(result => {
+      // A workout is saved now, so ask the browser to keep the data (once; Home asks too). Not waited for.
+      askToKeep();
+      return result;
+    }),
+    discard: previous => changeDraft(previous, removeDraft),
+    format, readProgram, readAnswers,
+    programSnapshot: () => localStorage.getItem(keys.program),
+    saveProgramAndUnit: (program, unit, previous) => withLock(() => {
+      if (localStorage.getItem(keys.program) !== previous) throw new Error('program-changed');
+      const current = readProgram();
+      if ((current?.id ?? null) !== (program?.id ?? null) && readDraft().workout?.programDayId) {
+        throw new Error('unfinished-program-workout');
+      }
+      withRoom(() => writeTogether([[keys.program, JSON.stringify(program)], [keys.unit, JSON.stringify(unit)]]));
+    }),
+    saveProgram: program => write('program', program),
+    clearProgram: () => localStorage.removeItem(keys.program),
+    saveAnswers: answers => write('answers', answers),
+    isWorkoutChange: event => event.storageArea === localStorage &&
+      [null, keys.workouts, keys.draft, keys.program, keys.answers, keys.unit, keys.bodyweight, keys.deleted].includes(event.key),
+    readUnit, updateWorkout, deleteWorkout, readDeleted, cleanNote, withExerciseNote,
+    saveUnit: unit => write('unit', unit),
+    hasDraft: () => localStorage.getItem(keys.draft) !== null,
+    readBodyweight, saveBodyweight, removeBodyweight,
+    exportAll, backupName, readBackup, restoreBackup,
+    readLastExport, markExported, readExportMarks, lastFoodExport, lastFoodSettings, backupMarks, fingerprint, nutritionSettings, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
+  };
+})();

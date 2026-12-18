@@ -8,7 +8,7 @@ Use the Stiff-Legged Deadlift profile and AGENTS.md as the profile contract. The
 
 Use a 4px spacing scale, 16px phone gutters and card padding, and a 44px minimum control target. On phones, use 24px page titles and numerals, 18px section headings, 14px labels and body copy, and 12px supporting metadata. Keep editable inputs at 16px. Preserve visible focus, native controls, reduced-motion behavior and useful empty states. Skip links target the focusable main content.
 
-Use `--bg`, `--surface`, `--surface-raised` and `--surface-tonal` for the four levels of teal depth. Use teal for actions and focus, amber for primary muscles, cyan for secondary muscles, violet for joint actions and green for workout completion. Optional selection surfaces stay teal. Keep the exercise figures unframed, equally scaled and aligned at their shared desktop baseline.
+Use `--bg`, `--surface`, `--surface-raised` and `--surface-tonal` for the four levels of teal depth. Use teal for actions, focus and the joint action, amber for primary muscles, cyan for secondary muscles and green for workout completion. Optional selection surfaces stay teal. Keep the exercise figures unframed, equally scaled and aligned at their shared desktop baseline.
 
 ### Navigation and data color
 
@@ -127,6 +127,7 @@ Selecting a muscle opens the inline picker inside that day. `.program-picker-fil
 
 ### Decisions reflected in the interface
 
+- **Programs.** The Program page has three views: the list of saved programs (`program.html?list=1`), a program's week and one day. One program alone opens on its week. Other programs are kept in `workout-optimizer:programs`, the one in use stays in `workout-optimizer:program`, and an optional `away` field marks when a program was not in use.
 - **Locked template.** Keep **Edit program** available after confirmation. Use **Changes apply from your next workout.** Saved workout history stays as recorded. A swap offers **Just this workout** or **My whole split**.
 - **Dumbbells.** Label the weight input **Weight per dumbbell**. Use **Enter the weight printed on one dumbbell.** as help text if needed.
 - **Stall.** Three consecutive flat sessions count as a stall, including a repeat called for by the rules. A flat session has no rep gained in any working set at the same weights and rep range. Show the back-off suggestion as a weight and ask before applying it, or let the user choose a swap. See the [stall decision](<../../Vision Board/4 Decisions/Decision - Stall Handling.md>).
