@@ -154,20 +154,23 @@ window.workoutStorage = (() => {
     });
   }
 
-  // Writes several values, all or nothing. pairs: [[storage key, text or null to remove]]. If any write fails,
-  // everything written is put back as it was, so the old values have room to go back in, and the error is thrown.
+  // Writes several values, all or nothing. pairs: [[storage key, text or null to remove]]. If any write fails, what was
+  // written is put back as it was and the error is thrown. Only keys that were written are touched, and an old value is
+  // never removed on the way (2026-12-17): in a browser that refuses every write, removing first lost it for good.
+  // The values the save made larger go back first (putting them back frees room), then the ones it made smaller.
   function writeTogether(pairs) {
-    const before = pairs.map(([key]) => [key, localStorage.getItem(key)]);
+    const before = [];
     try {
       for (const [key, text] of pairs) {
+        const old = localStorage.getItem(key);
         if (text === null) localStorage.removeItem(key); else localStorage.setItem(key, text);
+        before.push([key, old, (old?.length ?? 0) - (text?.length ?? 0)]);
       }
     } catch (error) {
-      for (const [key] of before) {
-        try { localStorage.removeItem(key); } catch { /* the next step still tries */ }
-      }
-      for (const [key, value] of before) {
-        if (value !== null) try { localStorage.setItem(key, value); } catch { /* nothing more can be done */ }
+      for (const [key, old] of before.sort((a, b) => a[2] - b[2])) {
+        try {
+          if (old === null) localStorage.removeItem(key); else localStorage.setItem(key, old);
+        } catch { /* nothing more can be done */ }
       }
       throw error;
     }
