@@ -81,8 +81,13 @@
     return found(widened(text), list);
   }
 
+  // Joint actions an exercise had before each got one (2026-12-17) and no exercise has now. Typing one still finds it.
+  const FORMER = {
+    'dumbbell-zottman-curl': ['Forearm Supination', 'Forearm Pronation'],
+    clamshell: ['Hip External Rotation'],
+  };
   // The labels of an exercise: { name, id, equipment, tags: [labels] }. Any of them may be missing.
-  const labels = ({ name, id, equipment, tags } = {}) => [name, id, equipment, ...(Array.isArray(tags) ? tags : [])]
+  const labels = ({ name, id, equipment, tags } = {}) => [name, id, equipment, ...(Array.isArray(tags) ? tags : []), ...(Object.hasOwn(FORMER, id) ? FORMER[id] : [])]
     .filter(text => typeof text === 'string' && text).map(label).filter(Boolean);
 
   root.exerciseSearch = { words, label, labels, matches, nicknames: NICKNAMES };

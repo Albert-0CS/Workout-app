@@ -210,7 +210,7 @@
       const name = ctx.exerciseName(item.exerciseId);
       const info = ctx.names.get(item.exerciseId);
       const parts = [];
-      if (info) parts.push(element('div', { className: 'sheet-figure' }, element('img', { src: info.image, alt: '', width: 72, height: 72, loading: 'lazy' }), element('div', {}, ...ctx.exerciseTags(info, name))));
+      if (info) parts.push(element('div', { className: 'sheet-figure' }, element('img', { src: info.image, alt: '', width: 72, height: 72, loading: 'lazy' }), element('div', {}, ...ctx.jointActions(info), ...ctx.exerciseTags(info, name))));
       if (item.plannedSets) parts.push(element('p', { className: 'sheet-line' }, 'Today: ' + plural(item.plannedSets, 'set') + ' · ' + rangeText(item.repRange) + '.' + (item.targetNote ? ' ' + item.targetNote : '')));
       if (ctx.hasProfile(item.exerciseId)) {
         const guide = element('a', { className: 'button sheet-link', href: item.exerciseId + '.html' }, 'View exercise guide');
@@ -334,12 +334,16 @@
       box.scrollIntoView({ block: 'nearest' });
     }
 
-    // Add exercise's list: the groups from pickerLists, each exercise a button that calls pick(exercise, event).
+    // Add exercise's list: the groups from pickerLists, each exercise a button that calls pick(exercise, event). Under
+    // the name, one line: the joint action in teal, as under a library card's name, then the main muscles. Plain words:
+    // a tap anywhere on the row adds the exercise (2026-12-17).
     function drawPicker(results, lists, pick) {
       const group = ({ title, exercises }) => {
         const list = element('ul', {});
         for (const exercise of exercises) {
-          const detail = element('span', {}, exercise.name, element('small', {}, exercise.muscles || ''));
+          const actions = (exercise.tags ?? []).filter(tag => tag.key.startsWith('movement-action:')).map(tag => tag.label).join(' · ');
+          const about = [...(actions ? [element('span', { className: 'picker-action' }, actions)] : []), ...(exercise.muscles ? [(actions ? ' · ' : '') + exercise.muscles] : [])];
+          const detail = element('span', {}, exercise.name, element('small', {}, ...about));
           const button = element('button', { className: 'button picker-item', type: 'button' },
             element('img', { src: exercise.image, alt: '', loading: 'lazy' }), detail, element('span', {}, '+'));
           button.lastElementChild.setAttribute('aria-hidden', 'true');

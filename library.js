@@ -43,6 +43,15 @@ const finder = window.exerciseSearch ?? {
   matches: (text, labels) => plainWords(text).every(word => labels.some(label => label.includes(word))),
 };
 
+// How joint actions filter and which old ones have a new name: exercise-catalog.js, shared with the logger.
+// If that file failed to load, every filter has to match, as before.
+const rules = window.exerciseFilters ?? {
+  isAction: tag => tag.startsWith('movement-action:'),
+  current: tag => tag,
+  oneAction: () => false,
+  matches: (tags, picked) => picked.every(tag => tags.has(tag)),
+};
+
 const exercises = [...document.querySelectorAll('.exercise-result')].map(card => {
   const tags = new Set();
   const link = card.querySelector('.exercise-result-link');
@@ -77,15 +86,16 @@ const exercises = [...document.querySelectorAll('.exercise-result')].map(card =>
   return { card, tags, kind, searchLabels: labels };
 });
 
+// Each exercise has one joint action (after the table of 2026-12-17 is applied), so picking another one swaps it.
+const singleAction = rules.oneAction(exercises.map(exercise => exercise.tags));
+
 // In-page anchors such as the skip link's #main-content are not filter paths.
 const filterPath = () => (location.hash.includes(':') || location.hash === '#all' ? location.hash.slice(1) : '');
 
 function activeTags() {
   const path = filterPath() || new URLSearchParams(location.search).get('tag') || '';
   const aliases = { back: 'lats', traps: 'upper-back', rhomboids: 'upper-back', 'spinal-erectors': 'lower-back' };
-  const tags = path.split('/').map(tag => tag === 'movement-action:spinal-flexion'
-    ? 'movement-action:trunk-flexion'
-    : tag.replace(
+  const tags = path.split('/').map(tag => rules.current(tag, known => tagLabels.has(known)).replace(
     /^((?:(?:any|secondary)-)?muscle-group:)(traps|rhomboids|back|spinal-erectors)$/,
     (_, facet, muscle) => facet + aliases[muscle]
   ));
@@ -93,9 +103,9 @@ function activeTags() {
 }
 
 function toggleTag(tags, tag) {
-  return tags.some(active => sidebarTag(active) === tag)
-    ? tags.filter(active => sidebarTag(active) !== tag)
-    : [...tags, tag];
+  if (tags.some(active => sidebarTag(active) === tag)) return tags.filter(active => sidebarTag(active) !== tag);
+  const kept = singleAction && rules.isAction(tag) ? tags.filter(active => !rules.isAction(active)) : tags;
+  return [...kept, tag];
 }
 
 function filterHash(tags) {
@@ -127,7 +137,9 @@ function renderPath(tags) {
     if (focusWasInPath) search.focus({ preventScroll: true });
     return;
   }
-  const labels = ['All exercises', ...tags.map(tag => tagLabels.get(tag))];
+  // Two joint actions from an old bookmark match either one, so the second reads "or Hip Extension".
+  const either = (tag, index) => singleAction && rules.isAction(tag) && tags.slice(0, index).some(rules.isAction);
+  const labels = ['All exercises', ...tags.map((tag, index) => (either(tag, index) ? 'or ' : '') + tagLabels.get(tag))];
   const steps = labels.map((label, index) => {
     const item = document.createElement('li');
     if (index > 0) {
@@ -170,7 +182,7 @@ function renderLibrary() {
   let matches = 0;
   for (const exercise of exercises) {
     exercise.card.hidden = Boolean((kind && exercise.kind !== kind) ||
-      !tags.every(tag => exercise.tags.has(tag)) ||
+      !rules.matches(exercise.tags, tags, singleAction) ||
       !finder.matches(search.value, exercise.searchLabels));
     if (!exercise.card.hidden) matches++;
   }

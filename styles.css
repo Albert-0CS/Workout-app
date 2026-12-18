@@ -74,7 +74,6 @@
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
 
   /* Muscle roles match the anatomy art. Interface controls use --primary. */
-  --purple: #c4a8ff;
   --green: #34d399;
   --green-wash: #12312c;
   --green-border: #2f6a45;
@@ -304,12 +303,54 @@ main { padding-block: var(--space-6) 48px; }
   line-height: 1.3;
   text-decoration: none;
 }
-/* Muscle tags are colored by role on every card and profile, matching the anatomy figure. */
+/* Muscle tags are colored by role on every card and profile, matching the anatomy figure. Cards and profiles have
+   only muscle tags; the joint action is the teal line under the name (.joint-actions, 2026-12-17). */
 .exercise-tags [data-muscle-role="secondary"] {
   --tag-color: var(--cyan);
 }
-.movement-action-tags, .exercise-tags .movement-action-tag {
-  --tag-color: var(--purple);
+.movement-action-tags {
+  --tag-color: var(--primary);
+}
+/* A profile page saved on the phone before 2026-12-17 still has its joint actions as tags: teal, never the amber of a
+   main muscle. */
+.exercise-tags .movement-action-tag { --tag-color: var(--primary); }
+/* The joint action, a teal subheading under an exercise's name on cards, profiles and in the logger. A link that opens
+   the library with that filter. The words sit at the top of a 44 px tall link and the negative margin gives back the
+   space under them, so the link never reaches into the name above. */
+.joint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-5);
+  margin-block: 0 -18px;
+  /* Hides the dot of an action that starts a new line, and leaves room for the focus ring. */
+  clip-path: inset(-6px);
+  /* The space beside the actions belongs to the card or row under it. */
+  pointer-events: none;
+}
+.joint-actions a {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  min-width: 44px;
+  min-height: 44px;
+  padding-top: 5px;
+  color: var(--primary);
+  font-size: var(--font-label);
+  font-weight: var(--weight-text);
+  line-height: 1.3;
+  text-decoration: none;
+}
+.joint-actions a:hover { color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+.joint-actions a:active { filter: brightness(1.25); }
+.joint-actions a:focus-visible { outline-offset: 0; }
+/* A dot between two actions, in the gap beside the second one. */
+.joint-actions a + a::before {
+  content: '·';
+  position: absolute;
+  inset-inline-start: calc(var(--space-5) / -2);
+  color: var(--muted);
+  transform: translateX(-50%);
 }
 .exercise-tags :is(a, button):hover {
   border-color: var(--tag-color, var(--amber));
@@ -414,7 +455,7 @@ h1 {
 .movement-action {
   position: absolute;
   inset: 3% auto auto 0;
-  color: var(--purple);
+  color: var(--primary);
   font-size: .75rem;
   font-weight: var(--weight-text);
   line-height: 1.2;
@@ -426,7 +467,7 @@ h1 {
   inset-block: 13% calc(100% - var(--action-y));
   inset-inline-start: var(--action-x);
   width: 1px;
-  background: color-mix(in srgb, var(--purple) 65%, transparent);
+  background: color-mix(in srgb, var(--primary) 65%, transparent);
   pointer-events: none;
 }
 .movement-leader::after {
@@ -438,7 +479,7 @@ h1 {
   height: 5px;
   transform: translate(-50%, 50%);
   border-radius: 50%;
-  background: var(--purple);
+  background: var(--primary);
   box-shadow: 0 0 0 2px var(--bg);
 }
 .anatomy-art { z-index: 1; }

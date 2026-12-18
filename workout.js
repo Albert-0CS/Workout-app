@@ -1176,13 +1176,25 @@
     guardTaps(event);
   }
 
-  // The same tags, order, colors and labels as the exercise's library card (AGENTS.md: tags above the title).
+  // An exercise's joint action (one, or a few until the table of 2026-12-17 is applied) and its muscle tags.
+  const isAction = tag => tag.key.startsWith('movement-action:');
+  const actionsOf = info => (info?.tags ?? []).filter(isAction);
+  const muscleTagsOf = info => (info?.tags ?? []).filter(tag => !isAction(tag));
+  // The teal line under an exercise's name, as on its library card: each action opens the library with that filter.
+  function jointActions(info) {
+    const actions = actionsOf(info);
+    return actions.length ? [element('p', { className: 'joint-actions' }, ...actions.map(tag => {
+      const link = element('a', { href: tag.href }, tag.label);
+      link.setAttribute('aria-label', tag.label + ', joint action');
+      return link;
+    }))] : [];
+  }
+  // The same muscle tags, order, colors and labels as the exercise's library card (tags above the title).
   function exerciseTags(info, name) {
-    const tags = info?.tags ?? [];
+    const tags = muscleTagsOf(info);
     if (!tags.length) return [];
     const list = element('ul', { className: 'exercise-tags' }, ...tags.map(tag => {
       const link = element('a', { href: tag.href }, tag.label);
-      if (tag.key.startsWith('movement-action:')) link.className = 'movement-action-tag';
       if (tag.muscleRole) link.dataset.muscleRole = tag.muscleRole;
       if (tag.ariaLabel) link.setAttribute('aria-label', tag.ariaLabel);
       return element('li', {}, link);
@@ -1240,14 +1252,18 @@
     return node;
   };
 
-  // The open exercise's muscle and movement tags, compact (the owner's direction, 2026-12-08: on the Now exercise only,
-  // never on Done or Up next boxes): the same order and colours as its library card, as plain words. Its ⋯ menu has the
-  // linked tags.
+  // The open exercise's joint action under its name, as plain words. Its ⋯ menu has the link.
+  function actionLine(id) {
+    const actions = actionsOf(names.get(id));
+    return actions.length ? [element('p', { className: 'ex-joint-actions' }, actions.map(tag => tag.label).join(' · '))] : [];
+  }
+  // Its muscle tags, compact (the owner's direction, 2026-12-08: on the Now exercise only, never on Done or Up next
+  // boxes): the same order and colours as its library card, as plain words.
   function compactTags(id) {
-    const tags = names.get(id)?.tags ?? [];
+    const tags = muscleTagsOf(names.get(id));
     if (!tags.length) return [];
     const list = element('ul', { className: 'ex-tags' }, ...tags.map(tag => {
-      const chip = element('span', { className: tag.key.startsWith('movement-action:') ? 'movement-action-tag' : '' }, tag.label);
+      const chip = element('span', {}, tag.label);
       if (tag.muscleRole) chip.dataset.muscleRole = tag.muscleRole;
       return element('li', {}, chip);
     }));
@@ -1422,7 +1438,7 @@
     }
     const box = element('section', { className: 'ex-box ex-now' },
       element('header', { className: 'now-head' },
-        element('div', { className: 'ex-info' }, element('h3', { id: 'now-title', tabIndex: -1 }, nameLink(item.exerciseId)), ...compactTags(item.exerciseId), ...plan, ...why, $('#set-target')), more));
+        element('div', { className: 'ex-info' }, element('h3', { id: 'now-title', tabIndex: -1 }, nameLink(item.exerciseId)), ...actionLine(item.exerciseId), ...compactTags(item.exerciseId), ...plan, ...why, $('#set-target')), more));
     box.dataset.exerciseId = item.exerciseId;
     box.setAttribute('aria-labelledby', 'now-title');
     // One question at a time, above the table: the swap being made, else a question, else "Fix it now".
@@ -1636,7 +1652,7 @@
     draft: () => draft, view: () => sheetView, saving: () => saving, unit: () => unit,
     setEdit: index => { if (sheetView) sheetView.edit = index; },
     findItem, groups: () => O.groups(draft.exercises, draft.active), moves: id => O.moves(draft.exercises, draft.active, id),
-    exerciseName, nameLink, hasProfile, exerciseTags, shortDate: shortDay, inPounds, convertedWeight, workingCount,
+    exerciseName, nameLink, hasProfile, exerciseTags, jointActions, shortDate: shortDay, inPounds, convertedWeight, workingCount,
     targetWeightText, workingSummary: (sets, id) => O.workingSummary(sets, isBodyweight(id)), isBodyweight, changeFromLast, lastSession, swappable,
     bestIndex: item => bestIndex(liveBests, draft, item),
     readTypedSet: typed => O.readTypedSet(typed, workoutStorage.validSet),
@@ -2037,7 +2053,7 @@
       const before = earlierSession(workout, exercise.exerciseId);
       const change = before && !isAssisted(exercise.exerciseId) ? O.changeFromLast(exercise.sets, before) : null;
       const item = element('li', { className: 'summary-exercise' }, check,
-        element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title, ...note,
+        element('div', {}, ...exerciseTags(names.get(exercise.exerciseId), name), title, ...jointActions(names.get(exercise.exerciseId)), ...note,
           ...(change ? [element('p', { className: 'ex-change ex-change-' + change.change }, change.text)] : []),
           element('ul', { className: 'set-cards' }, ...setCards(exercise.sets, exercise.repRange, bestIndex(bests, workout, exercise), exercise.exerciseId))));
       item.style.setProperty('--i', Math.min(index, 8)); // Animation order, capped so long lists don't drag.

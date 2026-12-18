@@ -78,7 +78,7 @@
 #upper-body-filters { --section-color: var(--upper-body); }
 #arms-filters { --section-color: var(--arms); }
 #core-filters { --section-color: var(--core); }
-#movement-action-filters { --section-color: var(--purple); }
+#movement-action-filters { --section-color: var(--primary); }
 .library-filters .exercise-tags + h2 { margin-top: var(--space-6); }
 .library-filters .exercise-tags { margin: 0; }
 .library-show-results { width: 100%; margin-top: var(--space-5); }
@@ -203,6 +203,8 @@
 .exercise-result-link span { margin-inline-start: .15em; color: var(--primary); }
 .exercise-result .exercise-tags { gap: var(--space-2); margin-bottom: var(--space-2); }
 .exercise-result .exercise-tags a { position: relative; z-index: 1; }
+/* Above the card's own link, so a tap on the joint action filters and never opens the exercise. */
+.exercise-result .joint-actions a { z-index: 1; }
 
 @media (max-width: 650px) {
   .library-controls { margin-block-start: var(--space-4); }
