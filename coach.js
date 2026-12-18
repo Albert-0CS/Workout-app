@@ -1,6 +1,6 @@
 // The coach's table: the code coach (built 2026-11-28). Spec: "Knowledge Base/8 Intelligence/Coach Table.md" and
-// "Coach Limits.md" in the vault one level up. No model is called: the owner decides on the AI part after 6 to 8
-// weeks of the coach's log. Close calls are only marked, and logged.
+// "Coach Limits.md" in the vault one level up. No model is called here. Close calls are marked and logged; since
+// 2026-12-17 a saved pick of the AI coach may settle one (advise, closePick), from the same plans and limits.
 // Pure like progression.js: it reads no storage, touches no page and changes nothing it is given. It reads history
 // only through progression.js (sessions, nextTargets, stall), so the two can never disagree about what happened.
 // Tests: node tools/test-coach.cjs
@@ -181,6 +181,7 @@
     stallDown: (targets, facts) => (facts.falling ? 'Your reps have fallen two sessions running'
       : 'No rep gained for ' + facts.flat + ' sessions, and your sets were all-out') + ', so one step lighter: ' + weights(targets) + '.',
     easyUp: targets => 'Every set had 3 or more reps left, so up one step early: ' + weights(targets) + '.',
+    closeCall: (name, targets) => 'A close call. The AI coach picked one step ' + (name === 'up' ? 'up' : 'lighter') + ': ' + weights(targets) + '.',
     stall: targets => 'No rep gained lately. Same target, while you decide on the question below.',
     useRule: targets => 'Use the rule\'s target instead (' + targets.map(target => target.weight + ' ' + target.unit + ' × ' + target.reps).join(' · ') + ')',
     // The questions. name: the exercise's name, given by the page.
@@ -227,7 +228,7 @@
   //   plan: the plan used ('rule' and so on). targets: the coach's targets. changed: whether they differ from the rule.
   //   reason: the one line shown with a changed target, or null. question: null or
   //   { kind: 'backoff' | 'swap' | 'raise-range', backoff?, range?, why, flat?, lastId }.
-  function advise({ workouts, exerciseId, plan: rawPlan, today, answers = {} }) {
+  function table({ workouts, exerciseId, plan: rawPlan, today, answers = {} }) {
     const plan = readPlan(rawPlan);
     const common = { workouts, exerciseId, plan: rawPlan, setAside: answers.setAside, confirmed: answers.confirmed, oldWarmups: answers.oldWarmups };
     const rules = G.nextTargets({ ...common, today });
@@ -351,7 +352,31 @@
     return { ...base, plan: name, targets, changed: !samePlan(targets, plans.rule), reason, question };
   }
 
-  const api = { settings, advise, factsOf, plansOf, withinLimits, lines, widened };
+  // ---------- a close call settled by the AI coach (2026-12-17) ----------
+  // closePick({ advice, sessions, plan }) gives the name of a plan on the card, or null (coach-ai.js savedPick). It is asked
+  // only about a close call. Its word is turned back into the app's own numbers, which pass the limits once more; a back-off,
+  // an unknown plan or a plan that fails leaves the table's pick. Without closePick, this is the table, as before.
+  function advise(input) {
+    const base = table(input);
+    if (!base.card?.close || typeof input.closePick !== 'function') return base;
+    const { sessions: list } = G.sessions({ workouts: input.workouts, exerciseId: input.exerciseId, plan: input.plan,
+      setAside: input.answers?.setAside, confirmed: input.answers?.confirmed, oldWarmups: input.answers?.oldWarmups });
+    let name = null;
+    try { name = input.closePick({ advice: base, sessions: list, plan: input.plan }); } catch { /* the table's pick stands */ }
+    return settleClose(base, name, list[0], input.plan);
+  }
+  // The four guards between a model's word and a target, on their own so the tests can reach each one: only a close call,
+  // never a back-off, only a plan on the card, and the plan passes the limits again. Anything else: the table's pick.
+  function settleClose(base, name, last, plan) {
+    if (!base.card?.close) return base;
+    if (typeof name !== 'string' || name === 'backoff' || name === base.plan || !Object.hasOwn(base.card.plans, name)) return base;
+    const targets = base.card.plans[name];
+    if (!withinLimits(targets, name, last, readPlan(plan), base.card.kind === 'easy')) return base;
+    const changed = !samePlan(targets, base.ruleTargets);
+    return { ...base, plan: name, targets, changed, reason: changed ? lines.closeCall(name, targets) : null, closeBy: 'ai' };
+  }
+
+  const api = { settings, advise, settleClose, factsOf, plansOf, withinLimits, lines, widened };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.workoutCoach = api;
 })(typeof window === 'object' ? window : globalThis);

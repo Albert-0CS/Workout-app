@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121314">
+  <title>AI Coach · Workout Optimizer</title>
+  <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="coach-ai.css">
+  <script src="exercise-catalog-data.js" defer></script>
+  <script src="exercise-catalog.js" defer></script>
+  <script src="workout-storage.js" defer></script>
+  <script src="progression.js" defer></script>
+  <script src="program.js" defer></script>
+  <script src="coach.js" defer></script>
+  <script src="weekly-sets.js" defer></script>
+  <script src="equipment.js" defer></script>
+  <script src="nutrition-data.js" defer></script>
+  <script src="nutrition-storage.js" defer></script>
+  <script src="coach-ai.js" defer></script>
+  <script src="coach-ai-data.js" defer></script>
+  <script src="coach-ai-client.js" defer></script>
+  <script src="coach-ai-program.js" defer></script>
+  <script src="coach-ai-tasks.js" defer></script>
+  <script src="coach-ai-page.js" defer></script>
+  <script src="app-navigation.js" defer blocking="render"></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- The AI coach (2026-12-17, step E). Everything in main is drawn by coach-ai-page.js as plain text, never as HTML. This
+       page and Home are the only ones allowed to reach the model service (connect-src above). -->
+  <main id="main-content" class="shell coach" tabindex="-1">
+    <h1>AI Coach</h1>
+    <div class="coach-problem" data-coach-problem role="status" hidden></div>
+    <div class="segmented coach-views" role="group" aria-label="Coach sections" data-coach-views hidden>
+      <button class="button" type="button" data-coach-view="chat" aria-pressed="true">Chat</button>
+      <button class="button" type="button" data-coach-view="week" aria-pressed="false">Week</button>
+      <button class="button" type="button" data-coach-view="settings" aria-pressed="false">Settings</button>
+    </div>
+    <div class="coach-view" data-coach-body></div>
+    <p class="toast coach-toast" role="status" data-coach-toast data-empty></p>
+    <noscript><p>The coach needs JavaScript. The rest of the app works without it.</p></noscript>
+  </main>
+</body>
+</html>

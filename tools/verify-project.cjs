@@ -140,6 +140,7 @@ for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', '
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
+require('./test-coach-ai.cjs'); // the AI coach (coach-ai*.js, 2026-12-17): what is sent, the answer checks, the request against a stand-in service, money, the key, change cards; prints its own PASS line, and sets a failing exit code itself
 require('./test-nutrition.cjs'); // the Nutrition tab's arithmetic in nutrition-data.js; prints its own PASS line
 require('./test-day-extras.cjs'); // water, steps, the strip's dots and the last weigh-in (2026-12-04); prints its own PASS line
 require('./test-exercise-lock.cjs'); // the exercise ID lock in exercise-lock.cjs; prints its own PASS line
