@@ -60,6 +60,13 @@
   --weight-title: 700;
   --weight-text: 400;
   --weight-control: 600;
+  /* Letter spacing by size (2026-12-19, UX run U3b): tighter as type grows, a little open when it is small. 14 to 16 px
+     body text takes none. Set it on the element that sets the size: a smaller child inherits the parent's spacing in px. */
+  --track-display: -.02em;   /* 24 px and up */
+  --track-title: -.01em;     /* 18 to 23 px */
+  --track-text: 0;           /* 13 to 17 px */
+  --track-small: .01em;      /* 11 and 12 px */
+  --track-caps: .06em;       /* capitals used as labels, at any size: they need more room than mixed case */
   --ease: cubic-bezier(.22, 1, .36, 1);
   /* Motion (2026-12-09): one set of durations and curves for every screen, documented with the utility classes at the
      foot of this file in planning/DESIGN_SYSTEM.md ("Motion"). Everything that moves does so only inside
@@ -72,6 +79,11 @@
   --motion-slow: 300ms;    /* content swapping in place: a section switch, a figure's colours */
   --motion-fill: 600ms;    /* a bar, ring or chart filling to its value */
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  /* Glass (2026-12-19, UX run U3b): the bars that float over the page. 72 % of the page colour keeps --text at 4.5:1 even
+     over pure white, whatever scrolls under. The blur itself is in the Glass block below. */
+  --glass: color-mix(in srgb, var(--bg) 72%, transparent);
+  --glass-edge: color-mix(in srgb, var(--text) 22%, transparent);
+  --glass-shine: inset 0 1px 0 var(--glass-edge);
 
   /* Muscle roles match the anatomy art. Interface controls use --primary. */
   --green: #34d399;
@@ -108,7 +120,7 @@ section[id] { scroll-margin-top: 18px; }
 .brand-mark i { width: 22px; height: 22px; background: currentColor; mask: var(--icon-barbell) center / contain no-repeat; }
 .header-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 16px; }
 .history-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--primary); font-size: var(--font-label); text-decoration: none; }
-.history-link:hover { color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+@media (hover: hover) { .history-link:hover { color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; } }
 .history-link span { color: inherit; }
 .history-link[aria-current="page"] { color: var(--text); }
 /* Inside a sentence (Progress's empty state) the link keeps a 44 px target without pushing the lines apart: its box
@@ -160,7 +172,9 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
 /* A double tap on a tab, "+", a button or a calendar day never zooms the page on an iPhone (review item 7). Panning
    and pinch zoom still work. */
 .button, .app-tab, .app-start, .home-calendar-day { touch-action: manipulation; }
-.app-tab:hover, .app-tab[aria-current] { background: var(--surface-raised); color: var(--primary); }
+/* Hover looks are for a real pointer only: on a touch screen they stay on the last thing tapped (U3b review, S3). */
+.app-tab[aria-current] { background: var(--surface-raised); color: var(--primary); }
+@media (hover: hover) { .app-tab:hover { background: var(--surface-raised); color: var(--primary); } }
 /* "+" (2026-12-08): starts a workout through start-flow.js. A round teal button after the tabs, 44 px in the header
    and 52 px in the phone bar; its name, "Start a workout", is its aria-label. */
 .app-tabs { align-items: center; }
@@ -178,7 +192,7 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
   color: var(--on-primary);
   cursor: pointer;
 }
-.app-start:hover { background: var(--primary-hover); }
+@media (hover: hover) { .app-start:hover { background: var(--primary-hover); } }
 .app-start:active { transform: scale(.96); }
 .app-start-glyph { position: relative; width: 20px; height: 20px; }
 .app-start-glyph::before, .app-start-glyph::after { content: ''; position: absolute; inset: calc(50% - 1.5px) 0 auto; height: 3px; border-radius: 2px; background: currentColor; }
@@ -203,8 +217,7 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
 @media (max-width: 700px) {
   :root { --app-tabs-offset: calc(78px + env(safe-area-inset-bottom, 0px)); }
   html:has(.app-tabs) { scroll-padding-bottom: var(--app-tabs-offset); }
-  /* The tab bar sits inside the header, whose view-transition-name makes it a stacking context, so the bar's
-     z-index only counts once the header itself is lifted (else positioned content, like library cards, covers it). */
+  /* The tab bar sits inside the header, so the header itself is lifted above positioned content, like library cards. */
   .site-header:has(.app-tabs) { position: relative; z-index: 6; }
   body:has(.app-tabs) { padding-bottom: var(--app-tabs-offset); }
   /* The bar keeps its height (52 px tabs and "+" inside 4 px padding and a 1 px border: 62 px, 8 px above the
@@ -222,14 +235,17 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
     padding: var(--space-1);
     border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
     border-radius: var(--radius-xl);
-    background: var(--surface-raised);
-    box-shadow: 0 8px 24px #0006;
+    background: var(--glass);
+    box-shadow: 0 8px 24px #0006, var(--glass-shine);
   }
+  /* A named element is the limit of what a blur inside it can see, so on a phone, where the tab bar is glass, the header
+     gives up its name (the tab bar keeps its own). */
+  .site-header { view-transition-name: none; }
   /* Inner radius = bar radius (20) minus its padding (4). The tabs are a little smaller than before "+" came
      (11 px labels, 22 px icons), so the five fit beside it from 360 px; below that, see the next rule. */
-  .app-tab { position: relative; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: var(--space-1) 2px; border-radius: var(--radius-lg); font-size: .6875rem; line-height: 1.2; white-space: nowrap; }
+  .app-tab { position: relative; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: var(--space-1) 2px; border-radius: var(--radius-lg); color: var(--text); font-size: .6875rem; line-height: 1.2; white-space: nowrap; }
   .app-tab .app-icon { --icon-size: 22px; }
-  .app-tab[aria-current] { background: var(--surface-tonal); }
+  .app-tab[aria-current] { background: var(--surface-tonal); color: var(--primary); }
   .app-start { width: 52px; height: 52px; margin-inline-start: var(--space-1); }
   .app-start-glyph { width: 22px; height: 22px; }
 }
@@ -264,7 +280,7 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
 /* The way back (2026-12-19, UX run U1): on every page that is not a tab, a teal link at the top left of the page,
    named for where it goes ("Library", "Home"), with a drawn chevron. app-navigation.js puts it first in main. */
 .app-back { display: inline-flex; justify-self: start; align-items: center; width: fit-content; gap: 2px; min-height: 44px; margin: calc(-1 * var(--space-3)) 0 var(--space-2) -4px; padding-inline-end: var(--space-3); color: var(--primary); font-size: 1rem; text-decoration: none; touch-action: manipulation; }
-.app-back:hover { color: var(--primary-hover); }
+@media (hover: hover) { .app-back:hover { color: var(--primary-hover); } }
 .app-back-chevron { flex: none; width: 20px; height: 20px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.5 3.5 6 10l6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .app-back:focus-visible { outline-offset: 2px; }
 @media (forced-colors: active) { .app-back-chevron { forced-color-adjust: none; background: LinkText; } }
@@ -288,8 +304,8 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border: 1px solid var(--green-border);
   border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: 0 8px 24px #0006;
+  background: var(--glass);
+  box-shadow: 0 8px 24px #0006, var(--glass-shine);
   color: var(--text);
   text-decoration: none;
   view-transition-name: workout-bar;
@@ -298,9 +314,9 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
 .workout-bar[hidden], .workout-bar [hidden] { display: none; }
 .workout-bar-text { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .workout-bar-name { overflow: hidden; font-size: var(--font-label); font-weight: var(--weight-title); text-overflow: ellipsis; white-space: nowrap; }
-.workout-bar-time { flex: none; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.workout-bar-time { flex: none; color: var(--text); font-size: .75rem; letter-spacing: var(--track-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .workout-bar-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding-inline: var(--space-3); border-radius: var(--radius-md); background: var(--green-wash); color: var(--green); font-size: var(--font-label); font-weight: var(--weight-control); }
-.workout-bar:hover .workout-bar-go { background: color-mix(in srgb, var(--green) 22%, var(--surface-raised)); }
+@media (hover: hover) { .workout-bar:hover .workout-bar-go { background: color-mix(in srgb, var(--green) 22%, var(--surface-raised)); } }
 html.has-workout-bar { --workout-bar-space: calc(var(--workout-bar-height) + var(--space-3)); }
 html.has-workout-bar body { padding-bottom: calc(var(--workout-bar-space) + 16px); }
 /* What else sits at the foot of a page moves up by the bar's height: the Program page's save bar, the Coach's message
@@ -325,6 +341,40 @@ body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--doc
   .app-start.is-running { outline: 3px solid Highlight; outline-offset: 2px; }
 }
 
+/* Glass (2026-12-19, UX run U3b): the phone's tab bar, the running workout's bar, the logger's footer and the rest timer.
+   Only these, never anything that repeats in a list: each blur is paid for on every frame of a scroll. The footer and the
+   timer set their own background in workout.css. The blur is written out, not a token, as some Safari versions ignore a
+   variable in -webkit-backdrop-filter. Solid for anyone who asks for less transparency or more contrast, in forced
+   colours, and where there is no blur. Blurring makes a box the container of any fixed element inside it: keep dialogs,
+   toasts and fixed bars out of these four. */
+.workout-bar, .logger-footer, .rest-timer:not(.rest-done) { -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+@media (max-width: 700px) {
+  .app-tabs { -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+  /* While pages change, the browser shows pictures of the bars, taken without what is behind them: the blur goes on their
+     frame, so the glass does not turn clear for the length of the fade. */
+  ::view-transition-group(app-tabs) { border-radius: var(--radius-xl); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+}
+/* The running workout's bar is glass at every width, so its frame is too. */
+::view-transition-group(workout-bar) { border-radius: var(--radius-lg); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --glass: var(--surface-raised); } }
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: var(--surface-raised); }
+  .app-tabs, .workout-bar, .logger-footer, .rest-timer:not(.rest-done),
+  ::view-transition-group(app-tabs), ::view-transition-group(workout-bar) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  :root { --glass: var(--bg); --glass-edge: var(--muted); --glass-shine: 0 0 #0000; }   /* the border is the edge: no second line inside it */
+  .app-tabs, .workout-bar, .logger-footer, .rest-timer:not(.rest-done),
+  ::view-transition-group(app-tabs), ::view-transition-group(workout-bar) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .workout-bar { border-color: var(--muted); }
+  @media (max-width: 700px) { .app-tabs { border-color: var(--muted); } }
+}
+@media (forced-colors: active) {
+  :root { --glass: Canvas; }
+  .app-tabs, .workout-bar, .logger-footer, .rest-timer:not(.rest-done),
+  ::view-transition-group(app-tabs), ::view-transition-group(workout-bar) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 /* The installed app on a phone (2026-12-19, UX run U1): no brand row. The page's own title leads, with its gear or
    ··· beside it; the tab bar (fixed) is unchanged. Desktop and browser tabs keep the row. */
 @media (display-mode: standalone) and (max-width: 700px) {
@@ -334,10 +384,10 @@ body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--doc
 
 /* A profile's "Log this exercise" (history.js puts it under the figure's hint) is a button (2026-12-19, UX run U1). */
 #rotation-hint + a.history-link { display: flex; width: fit-content; min-height: 44px; margin-top: var(--space-3); padding: 8px 16px; border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); color: var(--text); font-weight: var(--weight-control); text-decoration: none; touch-action: manipulation; }
-#rotation-hint + a.history-link:hover { background: var(--surface-raised); color: var(--text); text-decoration: none; }
+@media (hover: hover) { #rotation-hint + a.history-link:hover { background: var(--surface-raised); color: var(--text); text-decoration: none; } }
 
 main { padding-block: var(--space-6) 48px; }
-.eyebrow { margin-bottom: var(--space-3); color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
+.eyebrow { margin-bottom: var(--space-3); color: var(--muted); font-size: .75rem; letter-spacing: var(--track-small); font-weight: var(--weight-text); }
 .button {
   display: inline-flex;
   align-items: center;
@@ -355,9 +405,9 @@ main { padding-block: var(--space-6) 48px; }
   cursor: pointer;
 }
 .button-primary:active { transform: scale(.98); }
-.button:hover { border-color: var(--primary-border); background: var(--surface-raised); }
+@media (hover: hover) { .button:hover { border-color: var(--primary-border); background: var(--surface-raised); } }
 .button-primary { padding: 12px 16px; background: var(--primary); color: var(--on-primary); }
-.button-primary:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+@media (hover: hover) { .button-primary:hover { border-color: var(--primary-hover); background: var(--primary-hover); } }
 .button-quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .skip-link { position: fixed; z-index: 10; top: 12px; left: 16px; transform: translateY(-180%); }
 .skip-link:focus { transform: none; }
@@ -422,7 +472,7 @@ main { padding-block: var(--space-6) 48px; }
   line-height: 1.3;
   text-decoration: none;
 }
-.joint-actions a:hover { color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+@media (hover: hover) { .joint-actions a:hover { color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; } }
 .joint-actions a:active { filter: brightness(1.25); }
 .joint-actions a:focus-visible { outline-offset: 0; }
 /* A dot between two actions, in the gap beside the second one. */
@@ -433,9 +483,7 @@ main { padding-block: var(--space-6) 48px; }
   color: var(--muted);
   transform: translateX(-50%);
 }
-.exercise-tags :is(a, button):hover {
-  border-color: var(--tag-color, var(--amber));
-}
+@media (hover: hover) { .exercise-tags :is(a, button):hover { border-color: var(--tag-color, var(--amber)); } }
 .exercise-tags button[aria-pressed="true"] {
   border-color: var(--primary-border);
   background: var(--surface-tonal);
@@ -449,7 +497,7 @@ h1 {
   font-size: clamp(1.5rem, 3.4vw, 2.25rem);
   font-weight: var(--weight-title);
   line-height: 1.15;
-  letter-spacing: -.02em;
+  letter-spacing: var(--track-display);
   text-wrap: balance;
 }
 .intro { max-width: var(--description-width); margin-top: var(--space-3); color: var(--muted); text-wrap: pretty; }
@@ -480,6 +528,14 @@ h1 {
 .form-details ol { max-width: min(62ch, 38rem); margin: 0 0 var(--space-4); padding-inline-start: 24px; color: var(--muted); font-size: 1.0625rem; line-height: 1.6; }
 .form-details li + li { margin-top: var(--space-2); }
 .form-details li::marker { color: var(--primary); }
+/* "How this works" (2026-12-19, UX run): the closed disclosure on a card, the same on Settings, Progress and Program:
+   the chevron of .form-details, and a space between its paragraphs. The details carry these data attributes. */
+details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary { gap: 10px; list-style: none; }
+details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary::-webkit-details-marker { display: none; }
+details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary::after { content: ''; flex: none; width: 6px; height: 6px; margin-bottom: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note])[open] > summary::after { margin-block: 3px 0; transform: rotate(225deg); }
+details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note], [data-backup-how]) { row-gap: 0; }
+details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note], [data-backup-how]) > summary ~ * + * { margin-top: var(--space-2); }
 
 .profile-layout {
   --description-width: 60ch;
@@ -612,7 +668,9 @@ h1 {
 .muscle-tooltip[data-role="Primary"] span { color: var(--amber); }
 .profile-movement .muscle-tooltip { inset: var(--tip-y) auto auto 43%; }
 .muscle-hint { margin-block: 8px 16px; color: var(--muted); font-size: .875rem; text-align: center; }
-h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
+h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; letter-spacing: var(--track-title); }
+/* Headings of 14 to 16 px, which set their size in their own page's file. */
+:is(.offline-guides, .program-card, .progress-head, .library-filters) h2 { letter-spacing: var(--track-text); }
 .history-section { margin-top: var(--space-8); }
 
 @media (max-width: 700px) {
@@ -674,10 +732,10 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
 /* Nutrition: days after the last day you can open, shown so the month reads whole, never picked. */
 .home-calendar-day--off { cursor: default; }
 .home-calendar-day--off .home-calendar-number { color: var(--muted); font-weight: var(--weight-text); }
-.home-calendar-day--off:hover .home-calendar-number { background: transparent; }
-.home-calendar-weekday { color: var(--muted); font-size: .75rem; }
+@media (hover: hover) { .home-calendar-day--off:hover .home-calendar-number { background: transparent; } }
+.home-calendar-weekday { color: var(--muted); font-size: .75rem; letter-spacing: var(--track-small); }
 .home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: var(--weight-control); font-variant-numeric: tabular-nums; }
-.home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); }
+@media (hover: hover) { .home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); } }
 .home-calendar-day[aria-current="date"] .home-calendar-number { color: var(--primary); }
 .home-calendar-day[aria-pressed="true"] .home-calendar-number { background: var(--primary); color: var(--on-primary); }
 .home-calendar-dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); }
@@ -692,7 +750,7 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
   background: conic-gradient(var(--ring-color, var(--primary)) calc(var(--ring-fill) * 1%), var(--surface-raised) 0); }
 .goal-ring::before { content: ''; position: absolute; inset: var(--ring-width, 6px); border-radius: 50%; background: var(--ring-hole, var(--surface)); }
 .goal-ring-text { position: relative; color: var(--text); font-size: .6875rem; font-weight: var(--weight-text); font-variant-numeric: tabular-nums; line-height: 1; }
-.goal-ring-text.is-long { font-size: .5rem; letter-spacing: -.03em; }   /* "999%+" stays inside a 40 px ring */
+.goal-ring-text.is-long { font-size: .5rem; letter-spacing: -.03em; }   /* a fit, not a style: "999%+" stays inside a 40 px ring */
 .goal-ring-water { --ring-color: var(--water); }
 .goal-ring-steps { --ring-color: var(--steps); }
 
@@ -708,7 +766,7 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
   color: var(--text);
   box-shadow: 0 16px 48px #0008;
 }
-.start-sheet::backdrop { background: #000a; }
+.start-sheet::backdrop { background: #000b; }
 .start-sheet h2 { margin-bottom: var(--space-4); font-size: 1.25rem; }
 .start-sheet-actions { display: grid; gap: var(--space-2); }
 .start-sheet-actions .button { min-height: 48px; text-align: center; overflow-wrap: anywhere; }
@@ -776,6 +834,13 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
   #rotation-hint + a.history-link:active, .app-back:active { scale: .97; }
   .workout-bar, #rotation-hint + a.history-link, .app-back { transition: scale var(--motion-press) var(--ease); }
 
+  /* Press feedback for the rest (U3b audit): controls that are not a .button. Small ones press in by .95, a
+     wide row by .98, so each moves about as much. */
+  :is(.tick, .w-toggle, .ex-open, .date-label, .toast button, .home-settings, .why-open, .focus-option span):active:not(:disabled) { scale: .95; }
+  :is(.row:not(.history-page .row), .extra-open, .home-food-extra):active { scale: .98; }   /* Progress presses its rows itself (history-page.css) */
+  :is(.ex-done, .ex-next):active:not(:has(:is(a, button):active)) { scale: .98; }
+  .tick, .w-toggle, .ex-open, .date-label, .toast button, .home-settings, .why-open, .row:not(.history-page .row), .extra-open, .home-food-extra, .ex-done, .ex-next { transition: scale var(--motion-press) var(--ease); }
+
   /* A goal circle glides from its last value to the new one when the same circle gets a new --fill. */
   .goal-ring { transition: --ring-fill var(--motion-fill) var(--ease); }
 
@@ -792,6 +857,8 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
   :is(.button, .app-tab, .app-start, .exercise-tags :is(a, button), .program-split-option):active:not(:disabled, [aria-disabled="true"]),
   .home-calendar-day:not(.home-calendar-day--off):active .home-calendar-number,
-  :is(.workout-bar, #rotation-hint + a.history-link, .app-back):active { filter: brightness(1.25); }
+  :is(.workout-bar, #rotation-hint + a.history-link, .app-back):active,
+  :is(.tick, .w-toggle, .ex-open, .date-label, .toast button, .home-settings, .why-open, .focus-option span, .row, .extra-open, .home-food-extra):active:not(:disabled),
+  :is(.ex-done, .ex-next):active:not(:has(:is(a, button):active)) { filter: brightness(1.25); }
   .button-primary:active, .app-start:active { transform: none; }
 }

@@ -8,7 +8,7 @@
 @media (hover: hover) { .home-settings:hover { background: var(--surface-raised); color: var(--text); } }
 .home-settings:active { background: var(--surface-raised); color: var(--text); }
 .home-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin-bottom: var(--space-3); font-size: clamp(1.75rem, 3.4vw, 2.25rem); }
-.home-title-date { color: var(--muted); font-size: 1rem; font-weight: var(--weight-text); letter-spacing: 0; }
+.home-title-date { color: var(--muted); font-size: 1rem; font-weight: var(--weight-text); letter-spacing: var(--track-text); }
 .home-card-title { margin: 0; font-size: 1.25rem; line-height: 1.2; }
 .workout-feature > .home-card-title { display: flex; align-items: center; min-height: 44px; margin-bottom: var(--space-3); }
 /* Sections sit 40 apart so each reads as its own group; a heading sits 12 above its card. */
@@ -24,7 +24,7 @@
 
 /* Text links use the interface accent. */
 .home p a, .home .history-link { color: var(--primary); }
-.home p a:hover { color: var(--primary-hover); }
+@media (hover: hover) { .home p a:hover { color: var(--primary-hover); } }
 
 .home-preview-banner {
   margin-bottom: var(--space-6);
@@ -59,7 +59,7 @@
 }
 .workout-feature--rest { border-color: var(--border); background: var(--surface); }
 .workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
-.workout-feature-copy > h3 { margin: 0; font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.25; overflow-wrap: anywhere; }
+.workout-feature-copy > h3 { margin: 0; font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.25; letter-spacing: var(--track-title); overflow-wrap: anywhere; }
 .workout-feature-detail { max-width: 54ch; margin-top: var(--space-2); color: var(--muted); }
 .start-workout-button { gap: var(--space-2); min-height: 48px; margin-top: var(--space-4); padding-inline: var(--space-4); text-align: center; }
 [data-storage-error] { margin-top: var(--space-3); }
@@ -81,8 +81,8 @@
   .home-preview-link:focus-visible { outline: none; }
   .home-preview:has(.home-preview-link:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 }
-.home-preview:has(.home-preview-link:hover) { border-color: var(--primary-border); }
-.home-preview:has(.home-preview-link:hover) .home-card-title { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+@media (hover: hover) { .home-preview:has(.home-preview-link:hover) { border-color: var(--primary-border); } }
+@media (hover: hover) { .home-preview:has(.home-preview-link:hover) .home-card-title { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; } }
 .home-preview-go { color: var(--primary); font-size: 1.5rem; line-height: 1; }
 /* A press: the card darkens a step, and with motion allowed it also presses in a little (P6, P8, P9). */
 .home-preview:has(.home-preview-link:active) { background: var(--surface-raised); }
@@ -96,13 +96,13 @@
 .home-last-body { display: grid; gap: var(--space-1); min-width: 0; }
 .home-last-body > * { margin: 0; }
 .home-last-name, .home-last-meta, .home-last-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-last-name { color: var(--text); font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.5rem; }
+.home-last-name { color: var(--text); font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.5rem; letter-spacing: var(--track-title); }
 .home-last-meta { color: var(--muted); font-size: var(--font-label); }
 .home-last-body > .home-last-top { margin-top: var(--space-2); color: var(--text); }
 .home-last-label { color: var(--muted); font-size: var(--font-label); }
 /* "New best" takes the label's place in the strength colour when that is why the lift was picked (review 1, S3). */
 .home-last-label.home-last-best { color: var(--chart-strength); }
-.home-last-weight { font-size: 1.5rem; font-weight: var(--weight-title); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.home-last-weight { font-size: 1.5rem; letter-spacing: var(--track-display); font-weight: var(--weight-title); line-height: 1.2; font-variant-numeric: tabular-nums; }
 /* Always its own line, even empty, so the card keeps one height (C6). */
 .home-last-change { min-height: 1.45em; color: var(--text-soft); font-size: var(--font-label); }
 
@@ -146,7 +146,7 @@
 .home-food-kcal { display: grid; gap: var(--space-1); }
 .home-food-kcal p { margin: 0; }
 .home-food-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.home-food-value { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.home-food-value { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
 .home-food-of { color: var(--muted); font-size: var(--font-label); }
 .home-food-rest { min-height: 1.45em; font-size: var(--font-label); }
 .home-food-rest [data-food-rest] { color: var(--primary); font-weight: var(--weight-text); }
@@ -181,7 +181,7 @@
    link, so a near miss beside a button does nothing. Its height is fixed, dashes until read. */
 .home-food-extras { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) auto; align-items: center; gap: var(--space-2); min-height: 54px; padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .home-food-extra { align-self: stretch; align-content: center; color: var(--text); text-decoration: none; }
-.home-food-extra:hover .home-food-macro-name { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; }
+@media (hover: hover) { .home-food-extra:hover .home-food-macro-name { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .2em; } }
 .home-food-extra-go { color: var(--primary); font-size: .9375rem; line-height: 1; }
 /* At every width the number and its goal take two lines ("20,000" then "/ 2,500 ml"): "20,000 / 2,500 ml" does not fit
    a cell beside the buttons even at 390 px. A fixed height, so a dash and the numbers are the same height. */

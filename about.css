@@ -8,7 +8,7 @@
 .about-note { color: var(--muted) !important; }
 .about-card ul { display: grid; gap: var(--space-2); margin: 0; padding-inline-start: 1.2em; }
 .about-card a:not(.button) { color: var(--primary); text-underline-offset: .2em; }
-.about-card a:not(.button):hover { color: var(--primary-hover); }
+@media (hover: hover) { .about-card a:not(.button):hover { color: var(--primary-hover); } }
 .about-card strong { font-weight: var(--weight-title); }
 
 /* The privacy promise: three lines, each led by its point. */
@@ -28,7 +28,7 @@
   list-style: none;
 }
 .about-more summary::-webkit-details-marker { display: none; }
-.about-more summary:hover { color: var(--primary); }
+@media (hover: hover) { .about-more summary:hover { color: var(--primary); } }
 .about-chevron { flex: none; width: 9px; height: 9px; margin-inline-end: var(--space-1); border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
 .about-more[open] .about-chevron { transform: translateY(2px) rotate(-135deg); }
 .about-more-body { display: grid; gap: var(--space-3); padding-block-end: var(--space-4); }
