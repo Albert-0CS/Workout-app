@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = '4128fb900e';
+const shellVersion = '52bed09ce2';
 // The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
 const shellStamped = '2026-12-19';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
@@ -76,6 +76,8 @@ const shellFiles = [
   'about.html', 'about.css', 'about.js', 'library-offline.js',
   // Settings (2026-12-19, UX run U1), opened by Home's gear.
   'settings.html', 'settings.css', 'settings.js',
+  // The first run on Home and the targets setup's screens (2026-12-19, UX run U4).
+  'first-run.js', 'first-run.css', 'target-steps.js',
   // The logger's pop-ups, summary and "Why this target?" (2026-12-09); workout.js refuses to start without them.
   'workout-why.js', 'workout-sheets.js', 'workout-summary.js',
   // Progress: Body | Workout | Nutrition and the stimulus figure (2026-12-09).
