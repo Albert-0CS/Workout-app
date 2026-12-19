@@ -19,9 +19,9 @@
   // a new version of the app took over (the offline worker changed: controllerchange) would fetch the new version's
   // scripts for the start flow and run them beside its own older ones, so it opens the logger instead, which is the
   // flow's own fallback (it resumes a workout in progress or opens an empty one). A page that already has the three
-  // scripts (Home) runs its own copies, which match it, so it keeps the flow. The logger loads program.js and
-  // workout-storage.js but not start-flow.js, so a stale logger takes the logger route; with a workout open there "+"
-  // is Add exercise before any of this runs (review D1-2 C3).
+  // scripts (Home) runs its own copies, which match it, so it keeps the flow. The logger has all three too
+  // since Repeat (2026-12-19), so it keeps the flow; with a workout open there "+" is Add exercise before any of this
+  // runs (review D1-2 C3).
   const plusRoute = ({ stale, loaded }) => (stale && !loaded ? 'logger' : 'flow');
 
   // The way back (2026-12-19, UX run U1): every page that is not a tab has a link at its top left, named for where it

@@ -136,8 +136,8 @@ if (typeof document === 'object') (() => {
   // its scripts from the new one; review 2, S1): reload once to get the matching page. A sessionStorage flag makes it
   // once only, so it can never loop; a second miss stops here and draws nothing rather than throwing half way.
   const reloadFlag = 'workout-optimizer:home-markup-reload';
-  // Since 2026-12-19 (UX run U1) the marks are also the gear to Settings and the first run's box (U4), which only the new page has.
-  if (!document.querySelector('[data-last-workout-body]') || !document.querySelector('[data-settings-link]') || !document.querySelector('[data-first-run]')) {
+  // Since 2026-12-19 (UX run U1) the marks are also the gear to Settings and the first run's box (U4) and the Last week card (U5), which only the new page has.
+  if (!document.querySelector('[data-last-workout-body]') || !document.querySelector('[data-settings-link]') || !document.querySelector('[data-first-run]') || !document.querySelector('[data-last-week]')) {
     let again = false;
     try { again = sessionStorage.getItem(reloadFlag) === '1'; if (!again) sessionStorage.setItem(reloadFlag, '1'); } catch { again = true; }
     if (!again) location.reload();
@@ -252,6 +252,15 @@ if (typeof document === 'object') (() => {
       put(head, el('h2', { class: 'home-card-title', id: 'last-workout-title' }, title),
         linked ? el('span', { class: 'home-preview-go', 'aria-hidden': 'true' }, '›') : null);
     }
+    // Repeat (2026-12-19) stays the same button, so focus survives a redraw. A very old workout without an id, or one with
+    // no exercise in it, can't be repeated. The sample preview's workouts aren't saved.
+    const again = card.querySelector('[data-repeat]');
+    const last = shown?.id && !preview ? workouts.find(workout => workout.id === shown.id) : null;
+    // Nor can one whose exercises have all left the library, once that list is in.
+    const known = last?.exercises.some(entry => !exerciseNames.size || exerciseNames.has(entry.exerciseId));
+    again.hidden = !known || !window.startFlow?.repeat;
+    again.setAttribute('aria-label', `Repeat workout: ${shown?.title ?? ''}`);
+    again.onclick = () => window.startFlow.repeat(shown.id, again);
     if (!shown) {
       // P7: what will show here. The Workout card above holds the way to start (review 1, C1: one start, not three).
       put(lastBody(), ...lastEmpty);
@@ -558,6 +567,17 @@ if (typeof document === 'object') (() => {
     const workouts = (preview ? sampleWorkouts() : [...saved]).sort((a, b) => a.date.localeCompare(b.date) || time(a) - time(b));
     // Exercise history left Home on 2026-12-19 (UX run U1): it is on each exercise's profile and on Progress.
     renderLastWorkout(workouts);
+    renderWeek(model, workouts);
+  }
+
+  // This week's line under the date and the Last week card (home-week.js, 2026-12-19). Home stands without them.
+  function renderWeek(model, workouts) {
+    let weighIns = [];
+    let unit = 'lb';
+    try { weighIns = workoutStorage.readBodyweight(); unit = workoutStorage.readUnit(); } catch { /* no weight row */ }
+    try {
+      window.homeWeek?.draw({ workouts, program: preview ? null : model.program, today: model.today, setAside: model.answers.setAside ?? [], weighIns, unit, preview });
+    } catch (error) { console.warn(error); }
   }
 
   // Exercise names come from the library, so they stay correct as exercises are added. Falls back quietly if

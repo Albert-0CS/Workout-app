@@ -24,6 +24,7 @@
   // ---------- dates ----------
   const parseDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
   const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const isoDay = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
   const startOfWeek = date => addDays(startOfDay(date), -((date.getDay() + 6) % 7));   // Monday
   const fmt = (date, options) => date.toLocaleDateString('en-US', options);
@@ -53,14 +54,12 @@
     const ids = new Set(shown.map(workout => workout.id));
     return window.workoutRecords.personalBests(all, { setAside }).filter(record => ids.has(record.workoutId)).map(record => ({ ...record, date: parseDate(record.date) }));
   }
-  // Weeks in a row with at least one workout, counting this week or last week.
+  // Weeks in a row with a workout: weekly-sets.js, one definition with Home (2026-12-19). A week the program in use planned
+  // as rest only never ends it.
   function weekStreak(workouts, today) {
-    const weeks = new Set(workouts.map(workout => startOfWeek(parseDate(workout.date)).getTime()));
-    let week = startOfWeek(today);
-    if (!weeks.has(week.getTime())) week = addDays(week, -7);
-    let streak = 0;
-    while (weeks.has(week.getTime())) { streak++; week = addDays(week, -7); }
-    return streak;
+    const W = window.weeklySets;
+    const day = isoDay(today);
+    return W.weekStreak(workouts, day, W.restWeeks(storage.readProgram(), window.workoutProgram, day));
   }
 
   // ---------- time frames ----------
@@ -107,7 +106,9 @@
     workouts: { label: 'Workouts', unit: '', color: 'workouts', value: list => list.length },
     sets: { label: 'Sets', unit: '', color: 'sets', value: list => list.flatMap(setsOf).length },
   };
-  const state = { period: 'week', metric: 'volume', bucket: null, workouts: [], all: [], drawn: false };
+  // back: whole weeks back, 0 or less, from ?week= in the address (Home's Last week card), so Stats opens on the week the card
+  // is about, as the muscles do. No time frame is pressed then; Week, or any other, goes to the frame holding today.
+  const state = { period: 'week', back: window.progressData?.weekOffset(new URLSearchParams(location.search).get('week'), isoDay(new Date())) ?? 0, metric: 'volume', bucket: null, workouts: [], all: [], drawn: false };
   let drawChart = null;
 
   // Buttons with aria-pressed, redrawn in place so focus stays on the one pressed.
@@ -123,10 +124,12 @@
     return group;
   }
 
+  const periodLabel = () => (state.back === -1 ? 'Last week' : state.back ? 'An earlier week' : PERIODS[state.period].label);
+
   function draw() {
     const { workouts, all } = state;
     const today = startOfDay(new Date());
-    const buckets = periodBuckets(state.period, today);
+    const buckets = periodBuckets(state.period, addDays(today, 7 * state.back));
     const start = buckets[0].start;
     const end = buckets.at(-1).end;
     const inSpan = (list, from, to) => list.filter(workout => { const date = parseDate(workout.date); return date >= from && date < to; });
@@ -137,7 +140,7 @@
     // The period before, beside each lead figure (P16: a number is judged against the one before it).
     const span = spanBefore(state.period, start);
     const before = span ? inSpan(workouts, span.start, span.end) : null;
-    const beforeLine = value => (before ? el('small', { class: 'stat-before' }, `${value} ${PERIODS[state.period].before}`) : null);
+    const beforeLine = value => (before ? el('small', { class: 'stat-before' }, `${value} ${state.back ? 'the week before' : PERIODS[state.period].before}`) : null);
     const stat = (key, label, value, unit, extra = null) => el('div', { class: 'stat', 'data-metric': key },
       el('dt', {}, label),
       el('dd', {}, value, unit ? el('small', {}, ` ${unit}`) : null, extra));
@@ -152,8 +155,8 @@
         stat('strength', 'Personal bests', number.format(bests.length))));
     const range = `${fmt(start, { month: 'short', day: 'numeric' })} – ${fmt(addDays(end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}`;
     const children = [
-      segmented('Time frame', Object.entries(PERIODS).map(([key, period]) => [key, period.name]), state.period, key => { state.period = key; state.bucket = null; draw(); }, 'data-period'),
-      el('p', { class: 'stats-period', 'data-stats-period': '' }, `${PERIODS[state.period].label} · ${range}`),
+      segmented('Time frame', Object.entries(PERIODS).map(([key, period]) => [key, period.name]), state.back ? null : state.period, key => { state.period = key; state.back = 0; state.bucket = null; draw(); }, 'data-period'),
+      el('p', { class: 'stats-period', 'data-stats-period': '' }, `${periodLabel()} · ${range}`),
       grid, chartFigure(buckets, inRange)];
     if (bests.length) {
       children.push(el('h3', { class: 'pb-title' }, 'Recent personal bests'), el('ul', { class: 'pb-list' },
@@ -203,7 +206,7 @@
     drawChart = () => {
       highlight = window.WorkoutChart.render(plot, {
         bars, current: current >= 0 ? current : null, selected: state.bucket, unit: metric.unit,
-        ariaLabel: `${metric.label} by ${grouping}, ${PERIODS[state.period].label.toLowerCase()}.`,
+        ariaLabel: `${metric.label} by ${grouping}, ${periodLabel().toLowerCase()}.`,
         emptyText: 'No workouts logged in this time frame yet', onSelect: showSessions,
       });
     };

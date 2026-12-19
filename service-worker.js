@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = 'e32224a5e9';
+const shellVersion = '97b2fa0ee3';
 // The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
 const shellStamped = '2026-12-19';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
@@ -59,7 +59,7 @@ const shellFiles = [
   'index.html', 'workout.html', 'program.html', 'library.html', 'offline.html', 'history.html',
   'styles.css', 'home.css', 'workout.css', 'program.css', 'library.css', 'history-page.css', 'history-page.js',
   'history.css', 'anatomy-rotation.css', 'chart.css', 'assets/phosphor/fill.css',
-  'app-navigation.js', 'home.js', 'home-data.js', 'workout.js', 'workout-edit.js',
+  'app-navigation.js', 'home.js', 'home-week.js', 'home-data.js', 'workout.js', 'workout-edit.js',
   'workout-storage.js', 'program.js', 'program-setup.js', 'progression.js', 'coach.js',
   'coach.html', 'coach-ai.css', 'coach-ai-home.css', 'coach-ai.js', 'coach-ai-data.js', 'coach-ai-client.js', 'coach-ai-program.js', 'coach-ai-tasks.js', 'coach-ai-page.js', 'coach-ai-home.js',
   'exercise-catalog.js', 'exercise-catalog-data.js', 'equipment.js', 'library.js',

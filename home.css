@@ -9,6 +9,17 @@
 .home-settings:active { background: var(--surface-raised); color: var(--text); }
 .home-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin-bottom: var(--space-3); font-size: clamp(1.75rem, 3.4vw, 2.25rem); }
 .home-title-date { color: var(--muted); font-size: 1rem; font-weight: var(--weight-text); letter-spacing: var(--track-text); }
+/* This week's workouts and the week streak (2026-12-19): one quiet line, close under the title it belongs to. */
+.home-top-text { min-width: 0; }
+.home-title:has(+ .home-consistency:not([hidden])) { margin-bottom: 0; }
+/* A short phone (320 x 568) gives the line's 20 px back around the calendar, so Start workout stays clear of the tab bar
+   there too (review 2026-12-19, S1). */
+@media (max-height: 600px) {
+  .home .home-consistency { margin-bottom: var(--space-1); }
+  .home-top:has(.home-consistency:not([hidden])) ~ .home-calendar { margin-bottom: var(--space-2); }
+}
+/* It runs on under the gear, so it keeps to one line on a phone; the gear's icon sits above it. */
+.home-consistency { margin: 0 -46px var(--space-3) 0; color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
 .home-card-title { margin: 0; font-size: 1.25rem; line-height: 1.2; }
 .workout-feature > .home-card-title { display: flex; align-items: center; min-height: 44px; margin-bottom: var(--space-3); }
 /* Sections sit 40 apart so each reads as its own group; a heading sits 12 above its card. */
@@ -105,6 +116,18 @@
 .home-last-weight { font-size: 1.5rem; letter-spacing: var(--track-display); font-weight: var(--weight-title); line-height: 1.2; font-variant-numeric: tabular-nums; }
 /* Always its own line, even empty, so the card keeps one height (C6). */
 .home-last-change { min-height: 1.45em; color: var(--text-soft); font-size: var(--font-label); }
+
+/* Repeat is its own control, above the card's cover link, as Add food is. */
+.home-last-repeat { position: relative; z-index: 2; justify-self: start; min-width: 160px; }
+
+/* Last week (home-week.js, 2026-12-19): a row each, its name and its number. The calories' row is kept from the start. */
+.home-week { margin-top: var(--space-4); }
+.home-week-range { color: var(--muted); font-size: var(--font-label); font-weight: var(--weight-text); letter-spacing: 0; white-space: nowrap; }
+.home-week-rows > p { margin: 0; }
+.home-week-row { display: flex; justify-content: space-between; gap: var(--space-3); line-height: 1.5rem; white-space: nowrap; }
+.home-week-rows:not(.is-settled, :has([data-row="food"])) { padding-bottom: 1.5rem; }
+.home-week-label { color: var(--muted); font-size: var(--font-label); }
+.home-week-value { font-size: var(--font-label); font-variant-numeric: tabular-nums; }
 
 /* Exercise history and Your data left Home on 2026-12-19 (UX run U1): the data card's styles are in settings.css. */
 

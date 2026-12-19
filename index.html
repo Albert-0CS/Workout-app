@@ -25,10 +25,14 @@
   <script src="calendar-strip.js" defer></script>
   <script src="start-flow.js" defer></script>
   <script src="first-run.js" defer></script>
-  <script src="home.js" defer></script>
-  <script src="home-data.js" defer></script>
   <script src="nutrition-data.js" defer></script>
   <script src="nutrition-storage.js" defer></script>
+  <script src="weekly-sets.js" defer></script>
+  <script src="nutrition-history.js" defer></script>
+  <script src="progress-data.js" defer></script>
+  <script src="home-week.js" defer></script>
+  <script src="home.js" defer></script>
+  <script src="home-data.js" defer></script>
   <script src="home-nutrition.js" defer></script>
   <script src="coach-ai-home.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
@@ -52,7 +56,11 @@
          a Nutrition preview and a Last workout preview; the graphs moved to Progress. -->
     <!-- Settings (2026-12-19, UX run U1): the gear at the top right of Home opens settings.html. -->
     <div class="home-top">
-      <h1 class="home-title">Today <span class="home-title-date" data-calendar-month></span></h1>
+      <div class="home-top-text">
+        <h1 class="home-title">Today <span class="home-title-date" data-calendar-month></span></h1>
+        <!-- This week's workouts and the week streak (home-week.js, 2026-12-19): only when there is something to say. -->
+        <p class="home-consistency" data-consistency hidden></p>
+      </div>
       <a class="home-settings" href="settings.html" aria-label="Settings" data-settings-link><span class="app-icon" data-icon="gear" aria-hidden="true"></span></a>
     </div>
 
@@ -92,6 +100,16 @@
 
     <!-- The AI coach's row (coach-ai-home.js), under the Workout card so it never pushes Start down: shown only while the coach is on. -->
     <section class="home-coach" data-ai-coach hidden></section>
+
+    <!-- Last week (home-week.js, 2026-12-19): on Monday and Tuesday only, with at most four rows. Opens that week on Progress. -->
+    <section class="home-week home-preview" aria-labelledby="last-week-title" data-last-week hidden>
+      <div class="home-preview-head">
+        <h2 class="home-card-title" id="last-week-title"><a class="home-preview-link" href="history.html?view=workout" data-last-week-link>Last week</a><span class="home-sr">, </span> <small class="home-week-range" data-last-week-range></small></h2>
+        <span class="home-preview-go" aria-hidden="true">›</span>
+      </div>
+      <div class="home-week-rows" aria-hidden="true" data-last-week-rows></div>
+      <p class="home-sr" data-last-week-said></p>
+    </section>
 
     <div class="home-previews">
       <!-- Nutrition preview (home-nutrition.js; Food today until 2026-12-04, a compact preview since 2026-12-09). The
@@ -158,6 +176,7 @@
           <p class="home-last-name">No workouts yet</p>
           <p class="home-last-meta">Your first one shows here, with its top lift.</p>
         </div>
+        <button class="button home-last-repeat" type="button" data-repeat hidden>Repeat workout</button>
       </article>
     </div>
 

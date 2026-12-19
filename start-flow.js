@@ -12,6 +12,9 @@
   const EMPTY = 'workout.html?quick=1';
   const RESUME = 'workout.html';
 
+  // Repeat (2026-12-19): a finished workout's exercises again, as a new workout of its own (workout.js startRepeat).
+  const repeatHref = id => `workout.html?repeat=${encodeURIComponent(id)}`;
+
   // The address that starts one program workout, as Home has always built it.
   function dayHref(program, agenda, slot) {
     return `workout.html?day=${encodeURIComponent(slot.dayId)}${slot.date ? `&date=${slot.date}` : ''}` +
@@ -78,7 +81,7 @@
     const dialog = doc.createElement('dialog');
     dialog.className = 'start-sheet';
     dialog.setAttribute('aria-labelledby', 'start-sheet-title');
-    dialog.innerHTML = '<h2 id="start-sheet-title">Start a workout</h2>' +
+    dialog.innerHTML = '<h2 id="start-sheet-title"></h2>' +
       '<div class="start-sheet-actions">' +
       '<a class="button button-primary" data-start-day></a>' +
       '<a class="button" data-start-empty></a>' +
@@ -111,12 +114,14 @@
   // Shows the sheet for a 'choose' decision. Focus goes to the first choice; closing gives it back to the opener.
   function open(choice, opener) {
     if (!sheet || !sheet.isConnected) sheet = buildSheet();
+    sheet.querySelector('#start-sheet-title').textContent = choice.title ?? 'Start a workout';
     const day = sheet.querySelector('[data-start-day]');
     day.href = choice.href;
     day.textContent = choice.label;
     const empty = sheet.querySelector('[data-start-empty]');
-    empty.href = choice.emptyHref;
-    empty.textContent = choice.emptyLabel;
+    empty.hidden = !choice.emptyHref;
+    if (choice.emptyHref) empty.href = choice.emptyHref; else empty.removeAttribute('href');
+    empty.textContent = choice.emptyLabel ?? '';
     sheet.onclose = () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
     if (!sheet.open) {
       openedAt = root.performance.now();
@@ -124,6 +129,53 @@
     } else root.sheetMotion?.open(sheet);   // on its way out: it comes back
     day.focus();
     return sheet;
+  }
+
+  // What Repeat does: start the copy, or, with a workout in progress, offer Resume and nothing else. It never replaces one.
+  function decideRepeat({ draft = null, id }) {
+    if (draft) return { kind: 'busy', href: RESUME, label: 'Resume workout', title: 'You have a workout in progress' };
+    return { kind: 'repeat', href: repeatHref(id) };
+  }
+  // The exercises of a repeated workout, in its order: { items, left }. left: how many the library no longer has.
+  //   An exercise the program in use holds: { exerciseId, plan }, so it gets today's target by the rules. The plan is the one
+  //   on the day the workout was, else on the first day that holds it.
+  //   One that had a target but is in no program now: that day's working sets as its targets, with its rep range.
+  //   Any other: { exerciseId } alone, as if you added it; the logger shows its last sets.
+  // plans: program.js. known(id): whether the library has it.
+  function repeatItems({ source, program = null, plans = null, known = () => true }) {
+    const planned = new Map();
+    try {
+      const same = (program?.id ?? null) === (source.programId ?? null);
+      const days = [...(program?.days ?? [])].sort((a, b) => (same && b.id === source.programDayId) - (same && a.id === source.programDayId));
+      for (const day of days) for (const { exerciseId, plan } of plans.plans(program, day.id)) if (!planned.has(exerciseId)) planned.set(exerciseId, plan);
+    } catch { planned.clear(); /* a program that can't be read plans nothing */ }
+    const seen = new Set();
+    const items = [];
+    let left = 0;
+    for (const entry of source.exercises) {
+      const { exerciseId, plannedSets, repRange } = entry;
+      if (seen.has(exerciseId)) continue;
+      seen.add(exerciseId);
+      if (!known(exerciseId)) { left++; continue; }
+      const plan = planned.get(exerciseId);
+      const done = entry.sets.filter(set => set.warmup !== true);
+      const ranged = Array.isArray(repRange) && repRange.length === 2 && repRange.every(reps => Number.isInteger(reps) && reps > 0) && repRange[0] <= repRange[1];
+      if (plan) items.push({ exerciseId, plan });
+      else if (done.length && ranged && Number.isInteger(plannedSets) && plannedSets > 0 && plannedSets <= 20) {
+        items.push({ exerciseId, plannedSets, repRange: [...repRange], repeated: true, targetNote: 'From the workout you repeated.',
+          targets: Array.from({ length: plannedSets }, (unused, i) => { const { weight, unit, reps } = done[i] ?? done.at(-1); return { weight, unit, reps }; }) });
+      } else items.push({ exerciseId });
+    }
+    return { items, left };
+  }
+  function repeat(id, opener) {
+    let draft = null;
+    // A read that fails here is judged by the logger, which checks for a workout in progress again as it saves.
+    try { draft = root.workoutStorage.readDraft().workout; } catch { /* the logger says */ }
+    const choice = decideRepeat({ draft, id });
+    if (choice.kind === 'busy') open(choice, opener);
+    else root.location.assign(choice.href);
+    return choice;
   }
 
   // The "+" button: add an exercise (in the logger with a workout open), resume, offer the sheet, or start an empty
@@ -144,7 +196,7 @@
     return choice;
   }
 
-  const api = { EMPTY, RESUME, dayHref, decide, current, open, start };
+  const api = { EMPTY, RESUME, dayHref, repeatHref, decide, decideRepeat, repeatItems, current, open, start, repeat };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.startFlow = api;
 })(typeof window === 'object' ? window : globalThis);

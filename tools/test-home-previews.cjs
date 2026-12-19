@@ -178,7 +178,7 @@ test('Home\'s page: the graphs are gone, the previews link where the contract sa
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const home = fs.readFileSync(path.join(root, 'home.js'), 'utf8');
   const data = fs.readFileSync(path.join(root, 'home-data.js'), 'utf8');
-  assert.ok(!/data-stats|data-period|data-bodyweight|chart\.js|chart\.css|weekly-sets\.js/.test(html), 'no Stats or Body weight on Home');
+  assert.ok(!/data-stats|data-period|data-bodyweight|chart\.js|chart\.css/.test(html), 'no Stats or Body weight on Home');
   assert.ok(!/WorkoutChart|renderStats|renderChart|data-stats-scope/.test(home), 'no chart code in home.js');
   assert.ok(!/renderBodyweight|bodyweight-weight/.test(data), 'no weigh-in form in home-data.js');
   assert.ok(html.includes('href="nutrition.html" id="food-title"'), 'the Nutrition preview opens nutrition.html');
