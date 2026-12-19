@@ -686,7 +686,7 @@
   function effortOwed() {
     if (!askEffort || askEffort.exerciseId !== draft.active || $('#effort-ask').hidden) return false;
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
-    closeSheet();
+    closeSheetNow();
     announce('Pick how many reps you had left on ' + setName(current.sets, askEffort.index).toLowerCase() + ' first.');
     $('#effort-ask').scrollIntoView({ block: 'nearest' });
     $('#effort-ask button')?.focus({ preventScroll: true });
@@ -1601,10 +1601,19 @@
   let sheetDismissTimer;
   // Set by an action that closes the pop-up and moves focus itself.
   let sheetHandsFocus = false;
-  const closeSheet = () => {
+  // Both go through sheet-motion.js where it is loaded. closeSheet: wait for it, then draw and move focus (nothing behind an
+  // open pop-up can take focus). closeSheetNow: for code that goes on in the same breath (the picker opens next).
+  const BS = window.sheetMotion;
+  const closeSheet = async () => {
     if (!sheet.open) return;
     sheetHandsFocus = true;
-    sheet.close();
+    if (!BS) sheet.close();
+    else if (!await BS.close(sheet, { final: true })) sheetHandsFocus = false;
+  };
+  const closeSheetNow = () => {
+    if (!sheet.open) return;
+    sheetHandsFocus = true;
+    if (BS) BS.closeNow(sheet); else sheet.close();
   };
   function openSheet(id, kind, event, opener) {
     if (saving) return;
@@ -1618,8 +1627,8 @@
         sheet.closedBy = event?.detail ? 'closerequest' : 'any';
         if (event?.detail) sheetDismissTimer = setTimeout(() => { sheet.closedBy = 'any'; }, 500);
       }
-      sheet.showModal();
-    }
+      if (BS) BS.open(sheet, { guard: sheets.mayClose }); else sheet.showModal();
+    } else BS?.open(sheet, { guard: sheets.mayClose });   // on its way out: it comes back
     guardTaps(event);
     $('#sheet-title')?.focus({ preventScroll: true });
   }
@@ -1665,7 +1674,7 @@
     move: (id, direction, event) => moveExercise(id, direction, event),
     remove: (id, event) => removeExercise(id, event),
     startSwap: (id, event) => {
-      closeSheet();
+      closeSheetNow();
       startSwap(id, event);
     },
   });
@@ -1769,7 +1778,7 @@
     }
     // Seen as well as said: the banner, and the finished box's check, kept in view (as after Finish exercise).
     finishBanner = left?.done ? exerciseName(left.exerciseId) + ' done. Now: ' + exerciseName(result.active) : null;
-    closeSheet();
+    await closeSheet();
     render();
     announce((left?.done ? exerciseName(left.exerciseId) + ' done. ' : '') + 'Now: ' + exerciseName(result.active) + '.');
     focusOpened(result.active, left?.done ? left.exerciseId : null);
@@ -1808,7 +1817,7 @@
       editing = null;
       extraRowFor = null;
     }
-    closeSheet();
+    await closeSheet();
     render({ keepTyped: !isCurrent });
     announce(name + ' removed.');
     if (draft.active) focusForm();
@@ -2225,7 +2234,7 @@
       let pressedOutside = false;
       sheet.addEventListener('pointerdown', event => { pressedOutside = event.target === sheet && outside(event); });
       sheet.addEventListener('click', event => {
-        if (pressedOutside && event.target === sheet && outside(event)) sheet.close();
+        if (pressedOutside && event.target === sheet && outside(event)) { if (BS) BS.dismiss(sheet); else sheet.close(); }
         pressedOutside = false;
       });
     }
@@ -2779,7 +2788,7 @@
     canAddExercise,
     addExercise() {
       if (!canAddExercise() || saving) return false;
-      if (sheet.open) sheet.close();
+      if (sheet.open) { if (BS) BS.closeNow(sheet); else sheet.close(); }
       if (!picker.open) openPicker();
       return true;
     },

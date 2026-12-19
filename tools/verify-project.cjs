@@ -167,6 +167,7 @@ require('./test-food-units.cjs'); // units (conversions, the display note, the o
 require('./test-food-edit.cjs'); // editing a food as you log it, Save as my food, meal totals, the spelling-forgiving search and the older app meeting them (2026-12-09); prints its own PASS line, and sets a failing exit code itself
 require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barcode through the backup and main's frozen code, and the reader's own offline cache (2f); prints its own PASS line, and sets a failing exit code itself
 require('./test-start-flow.cjs'); // the one way to start a workout (start-flow.js) and the tab list (app-navigation.js), 2026-12-08; prints its own PASS line
+require('./test-motion.cjs'); // springs and draggable sheets (motion.js, sheet-motion.js), 2026-12-19; prints its own PASS line, and sets a failing exit code itself
 require('./test-app-shell.cjs'); // "+" after an update, the install icons, theme-color and the Content Security Policy (2026-12-09); prints its own PASS line
 require('./test-offline.cjs'); // the offline worker, offline-guides.json and Download all guides (library-offline.js), 2026-12-09; prints its own PASS line, and sets a failing exit code itself
 require('./test-home-previews.cjs'); // Home's Last workout preview (top lift, "vs last time") and first-open welcome (home.js), 2026-12-09; prints its own PASS line

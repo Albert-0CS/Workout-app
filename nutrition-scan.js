@@ -184,6 +184,12 @@
       }
       if (running?.ticket !== ticket) return;
       const counted = same.push(code);
+      if (counted && window.sheetMotion?.leaving(sheet)) {
+        // Read while the sheet was on its way out: it counts only if the sheet is brought back.
+        await window.sheetMotion.settled(sheet);
+        if (running?.ticket !== ticket) return;
+        if (!mine()) { stopCamera(); return; }
+      }
       if (counted) {
         stopCamera();
         onCode(counted);
@@ -225,6 +231,7 @@
       } catch {
         allowed = false;
       }
+      await window.sheetMotion?.settled(sheet);   // on its way out: wait, it may come back
       if (ticket !== openCount || !sheet.open) return;
     }
     // Only the caller's lookup (since the merge with the food search, D171; the stand-in global is gone).
@@ -256,6 +263,7 @@
       }
       const outcome = await B.lookup(code.lookup, api);
       // Left while it looked (Back, Done, another view): its answer is dropped.
+      await window.sheetMotion?.settled(sheet);
       if (mine !== lookupCount || !sheet.open || (waiting && !waiting.isConnected)) return;
       settle();
       // The scanned code is the one kept, whatever code the service files the product under (review 1, M4).

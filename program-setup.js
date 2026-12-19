@@ -602,15 +602,18 @@
       const opener = document.activeElement;
       const opened = performance.now();
       let picked = null;
+      // Through sheet-motion.js: a question is not dragged. The answer is given by 'close', once the sheet has left.
+      const SM = window.sheetMotion;
+      const shut = options => { if (SM) SM.close(sheet, options); else sheet.close(); };
       const sheet = el('dialog', { class: 'start-sheet program-sheet', 'aria-labelledby': 'program-sheet-title' },
         el('h2', { id: 'program-sheet-title', tabindex: '-1' }, title), ...lines.filter(Boolean).map(line => el('p', {}, line)),
         el('div', { class: 'start-sheet-actions' }, ...choices.map(({ label, value, primary: main }) => el('button', {
           class: `button${main ? ' button-primary' : ''}`, type: 'button', 'data-choice': value ?? 'close',
-          onclick: () => { if (performance.now() - opened < GUARD_MS) return; picked = value; sheet.close(); } }, label))));
+          onclick: () => { if (performance.now() - opened < GUARD_MS) return; picked = value; shut({ final: true }); } }, label))));
       sheet.addEventListener('click', event => {
         if (event.target !== sheet || (event.clientX === 0 && event.clientY === 0) || performance.now() - opened < GUARD_MS) return;
         const box = sheet.getBoundingClientRect();
-        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) sheet.close();
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) shut();
       });
       sheet.addEventListener('close', () => {
         if (opener?.isConnected) opener.focus({ preventScroll: true });
@@ -618,7 +621,7 @@
         resolve(picked);
       });
       document.body.append(sheet);
-      sheet.showModal();
+      if (SM) SM.open(sheet, { drag: false }); else sheet.showModal();
       sheet.querySelector('h2').focus();
     });
   }

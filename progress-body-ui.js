@@ -101,11 +101,18 @@
     if (node && !sheet.contains(node)) lastPressed = { node, at: Date.now() };
   }, true);
   body.addEventListener('input', () => { dirty = true; });
+  // The sheet opens and closes through sheet-motion.js; without it, as any dialog (as nutrition.js).
+  const SM = window.sheetMotion;
+  const closeSheet = options => SM ? SM.close(sheet, options) : Promise.resolve(sheet.close()).then(() => true);
+  const mayClose = () => {
+    if (dirty) keepTyping();
+    return !dirty;
+  };
   const keepTyping = () => toast('Not saved yet. Use Back or Done to leave without saving.');
   sheet.addEventListener('click', event => {
     if (event.target !== sheet) return;
     if (dirty) keepTyping();
-    else sheet.close();
+    else closeSheet();
   });
   sheet.addEventListener('cancel', event => {
     if (!dirty) return;
@@ -189,9 +196,12 @@
       const tapped = lastPressed && Date.now() - lastPressed.at < 1000 ? lastPressed.node : null;
       // The control just tapped first (a tap may leave focus on a field it did not move), else what has focus.
       opener = tapped ?? (active && active !== document.body && !sheet.contains(active) ? active : null);
-      sheet.showModal();
+      if (SM) SM.open(sheet, { guard: mayClose }); else sheet.showModal();
       placeToast();
-    } else body.querySelector('#sheet-title')?.focus({ preventScroll: true });
+    } else {
+      SM?.open(sheet, { guard: mayClose });   // on its way out: a new view brings it back
+      body.querySelector('#sheet-title')?.focus({ preventScroll: true });
+    }
   }
   // Starts a sheet: forgets earlier typing.
   function begin() { dirty = false; }
@@ -219,7 +229,7 @@
     return h('div', { class: 'sheet-top' },
       h('div', {}, h('h2', { id: 'sheet-title', tabindex: '-1', text: title }), line ? h('p', { text: line }) : null),
       back ? h('button', { class: 'button button-quiet', type: 'button', text: 'Back', autofocus: true, onclick: () => { dirty = false; back(); } })
-        : h('button', { class: 'button button-quiet', type: 'button', text: 'Done', autofocus: true, onclick: () => sheet.close() }));
+        : h('button', { class: 'button button-quiet', type: 'button', text: 'Done', autofocus: true, onclick: () => closeSheet() }));
   }
 
   function field(label, input, error) {
@@ -260,7 +270,7 @@
 
   // A database another window updated (it closed this page's connection): say so in the Body section, where the cards are.
   window.nutritionStorage?.onUpdate?.(() => {
-    if (sheet.open) sheet.close();
+    if (SM) SM.closeNow(sheet); else if (sheet.open) sheet.close();
     const box = $('[data-progress]');
     if (box) put(box, h('p', { class: 'food-message', role: 'status', text: 'The app was updated in another window. Reload to continue.' }));
   });
@@ -269,6 +279,6 @@
   // there is no day screen here.
   window.foodTab = Object.freeze({
     h, put, nowIso, toast, saveFailed, placeToast, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
-    closeSheet: () => sheet.close(), refreshDay: () => {},
+    closeSheet, refreshDay: () => {},
   });
 })();

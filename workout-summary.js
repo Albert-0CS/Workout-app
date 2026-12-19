@@ -263,15 +263,17 @@
         status.textContent = error?.name === 'AbortError' ? 'Not shared. You can share or save it any time.' : 'Sharing did not work here. Use Save image instead.';
       }
     }
+    // Both go through sheet-motion.js where it is loaded.
+    const shut = () => { if (root.sheetMotion) root.sheetMotion.close(dialog); else dialog.close(); };
     function open(card, name, event) {
       opener = event?.currentTarget instanceof HTMLElement ? event.currentTarget : $('#share-workout');
-      dialog.showModal();
+      if (root.sheetMotion) root.sheetMotion.open(dialog); else dialog.showModal();
       $('#share-title').focus({ preventScroll: true });
       prepare(card, name);
     }
     if (dialog) {
       $('#share-send').addEventListener('click', share);
-      $('#share-close').addEventListener('click', () => dialog.close());
+      $('#share-close').addEventListener('click', shut);
       // A page cannot know where a download went (an iPhone may show a preview instead), so it says what it started
       // (review 1, S12).
       $('#share-save').addEventListener('click', () => { $('#share-status').textContent = 'Saving. Look in your downloads.'; });
@@ -285,7 +287,7 @@
         let pressedOutside = false;
         dialog.addEventListener('pointerdown', event => { pressedOutside = event.target === dialog && outside(event); });
         dialog.addEventListener('click', event => {
-          if (pressedOutside && event.target === dialog && outside(event)) dialog.close();
+          if (pressedOutside && event.target === dialog && outside(event)) shut();
           pressedOutside = false;
         });
       }

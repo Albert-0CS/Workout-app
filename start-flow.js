@@ -52,6 +52,24 @@
     }
   }
 
+  // The sheet moves through sheet-motion.js. Pages without its tags (a profile, the library) fetch it here, with "+"; until it
+  // is there, or if it never comes, the sheet opens and closes as any dialog.
+  function fetchMotion(doc) {
+    if (root.sheetMotion) return;
+    const look = doc.createElement('link');
+    look.rel = 'stylesheet';
+    look.href = 'sheet-motion.css';
+    doc.head.append(look);
+    for (const src of ['motion.js', 'sheet-motion.js']) {
+      const script = doc.createElement('script');
+      script.src = src;
+      script.async = false;
+      script.onload = () => { if (sheet?.open) root.sheetMotion?.open(sheet); };
+      doc.head.append(script);
+    }
+  }
+  const shut = dialog => { if (root.sheetMotion) root.sheetMotion.close(dialog); else dialog.close(); };
+
   let sheet = null;
   function buildSheet() {
     const doc = root.document;
@@ -69,19 +87,20 @@
     dialog.addEventListener('click', event => {
       if (root.performance.now() - openedAt < GUARD_MS) { event.preventDefault(); event.stopPropagation(); }
     }, true);
-    dialog.querySelector('[data-start-cancel]').addEventListener('click', () => dialog.close());
+    dialog.querySelector('[data-start-cancel]').addEventListener('click', () => shut(dialog));
     // A tap on the dimmed page around the sheet closes it, as Escape does. The dialog itself is also the target of a tap
     // on its own padding, so the press position decides (review 2, S4). A keyboard click has no position (0, 0).
     dialog.addEventListener('click', event => {
       if (event.target !== dialog || (event.clientX === 0 && event.clientY === 0)) return;
       const box = dialog.getBoundingClientRect();
       const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-      if (!inside) dialog.close();
+      if (!inside) shut(dialog);
     });
     doc.body.append(dialog);
+    fetchMotion(doc);
     // Leaving the page (a start link, Back) closes it, so a page restored from the back/forward cache never shows a
     // sheet made for a moment that has passed (review 2, S5).
-    root.addEventListener('pagehide', () => { if (dialog.open) dialog.close(); });
+    root.addEventListener('pagehide', () => { if (root.sheetMotion) root.sheetMotion.closeNow(dialog); else if (dialog.open) dialog.close(); });
     return dialog;
   }
   const GUARD_MS = 400;
@@ -99,8 +118,8 @@
     sheet.onclose = () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
     if (!sheet.open) {
       openedAt = root.performance.now();
-      sheet.showModal();
-    }
+      if (root.sheetMotion) root.sheetMotion.open(sheet); else sheet.showModal();
+    } else root.sheetMotion?.open(sheet);   // on its way out: it comes back
     day.focus();
     return sheet;
   }

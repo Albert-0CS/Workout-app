@@ -60,6 +60,11 @@
   const body = $('[data-sheet-body]');
   const menu = $('[data-menu]');
   const skippedLine = $('[data-skipped]');
+  // The sheet opens and closes through sheet-motion.js; without it, as any dialog. closeSheet gives a promise: after a save
+  // wait for it (final: the sheet can't be brought back), so what follows finds the sheet closed.
+  const SM = window.sheetMotion;
+  const closeSheet = options => SM ? SM.close(sheet, options) : Promise.resolve(sheet.close()).then(() => true);
+  const closeNow = () => { if (SM) SM.closeNow(sheet); else if (sheet.open) sheet.close(); };
 
   function showMessage(text) {
     message.textContent = text;
@@ -69,7 +74,7 @@
     views.hidden = true;
     progressBox.hidden = true;
     menuButton.hidden = true;
-    if (sheet.open) sheet.close();
+    closeNow();
   }
 
   // ---------- toast with Undo ----------
@@ -587,7 +592,7 @@
         return;
       }
       if (done.error) { again({ amount: done.error }); return; }
-      sheet.close();
+      await closeSheet({ final: true });
       waterBumped = true;
       await load();
       toast(`Added ${D.waterText(read.ml, shownIn)} of water. ${D.waterText(done.record.value, shownIn)} ${whenText(day)}.`, undoAdd(day, read.ml, done.record, shownIn));
@@ -596,7 +601,7 @@
       if (others('total')) { again({ total: others('total') }); return; }
       // The field still holds what it opened with: nothing is written (the shown number is rounded, so writing it would
       // change the day; review 2026-12-04, optional 2).
-      if (!pending.total()) { sheet.close(); toast(`The day's total was not changed.`); return; }
+      if (!pending.total()) { await closeSheet({ final: true }); toast(`The day's total was not changed.`); return; }
       const read = D.readWater(total.value, shownIn, { zero: true });
       if (read.error) { again({ total: read.error }); return; }
       const id = `${day}:${D.waterSite}`;
@@ -611,7 +616,7 @@
         return;
       }
       if (done.error) { again({ total: done.error }); return; }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       toast(made ? `Water ${whenText(day)}: ${D.waterText(made.value, shownIn)}.` : `Cleared water ${whenText(day)}.`, async () => { await putBack(done.before, id); await load(); });
     };
@@ -627,7 +632,7 @@
         saveFailed();
         return;
       }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       toast(`Water goal: ${D.waterText(read.goal.ml, shownIn)} a day.`, async () => { await S.saveSetting('waterGoal', previous); await load(); });
     };
@@ -675,13 +680,13 @@
         return;
       }
       if (done.error) { again({ count: done.error }); return; }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       toast(made ? `Steps ${whenText(day)}: ${fmtInt(made.value)}.` : `Cleared steps ${whenText(day)}.`, async () => { await putBack(done.before, id); await load(); });
     };
     const saveGoal = async () => {
       // Nothing typed and no goal saved: nothing is written; the default stays yours.
-      if (!saved && !goal.value.trim()) { sheet.close(); toast('The goal was not changed.'); return; }
+      if (!saved && !goal.value.trim()) { await closeSheet({ final: true }); toast('The goal was not changed.'); return; }
       const read = D.readStepGoal(goal.value);
       if (read.error) { again({ goal: read.error }); return; }
       const previous = state.stepGoal;
@@ -692,7 +697,7 @@
         saveFailed();
         return;
       }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       toast(`Step goal: ${fmtInt(read.goal.steps)} a day.`, async () => { await S.saveSetting('stepGoal', previous); await load(); });
     };
@@ -706,7 +711,7 @@
         saveFailed();
         return;
       }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       toast(`Step goal: the default, ${fmtInt(D.stepGoalDefault(state.todayTarget))} a day.`, async () => { await S.saveSetting('stepGoal', previous); await load(); });
     };
@@ -865,10 +870,16 @@
   let dirty = false;
   body.addEventListener('input', event => { if (event.target.type !== 'search') dirty = true; });
   const keepTyping = () => toast('Not saved yet. Use Back or Done to leave without saving.');
+  // A drag down asks this first (sheet-motion.js): the same rule as the backdrop and Escape.
+  const mayClose = () => {
+    if (body.querySelector('[data-leave-confirm]')) return false;
+    if (dirty) keepTyping();
+    return !dirty;
+  };
   sheet.addEventListener('click', event => {
     if (event.target !== sheet) return;
     if (dirty) keepTyping();
-    else sheet.close();
+    else closeSheet();
   });
   sheet.addEventListener('cancel', event => {
     // While "Leave without saving?" is showing, Escape does nothing: the question is already on screen (review 1, Could 4).
@@ -986,9 +997,10 @@
       // A message from the day screen does not follow into a new sheet (its Undo ends when you start something else).
       clearTimeout(toastTimer);
       clearToast();
-      sheet.showModal();
+      if (SM) SM.open(sheet, { guard: mayClose }); else sheet.showModal();
       placeToast();
     } else {
+      SM?.open(sheet, { guard: mayClose });   // on its way out: a new view brings it back
       body.querySelector('#sheet-title')?.focus({ preventScroll: true });
       quiet();
     }
@@ -1026,7 +1038,12 @@
   // sheet (Keep editing, Discard changes), saying honestly what would be lost; nothing is thrown away silently.
   function top(title, back, line = null, { ask = false } = {}) {
     const forDay = line ?? (sheetDay === state.today ? null : `For ${D.dayDate(sheetDay, state.today)}`);
-    const leave = () => { dirty = false; if (back) back(); else sheet.close(); };
+    const leave = () => {
+      // What was typed stays marked until the sheet is closed: a finger can still bring it back (sheet-motion.js).
+      if (!back) { closeSheet(); return; }
+      dirty = false;
+      back();
+    };
     const go = event => {
       if (ask && dirty) { askLeave(leave, event.currentTarget); return; }
       leave();
@@ -1078,7 +1095,7 @@
       saveFailed();
       return;
     }
-    sheet.close();
+    await closeSheet({ final: true });
     bumped = { day: entry.day, slot: entry.slot, ids: [entry.id] };
     await load();
     toast(`Logged ${label} in ${D.slotNames[entry.slot]}.${winLine(before, entry.day)}`);
@@ -1734,7 +1751,7 @@
         saveFailed();
         return;
       }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreEntry(record); await load(); });
     };
@@ -1746,7 +1763,7 @@
         saveFailed();
         return;
       }
-      sheet.close();
+      await closeSheet({ final: true });
       bumped = { day: updated.day, slot: updated.slot, ids: [updated.id] };
       await load();
       toast(`Saved ${updated.name}.`);
@@ -2040,7 +2057,7 @@
       saveFailed();
       return;
     }
-    sheet.close();
+    await closeSheet({ final: true });
     bumped = { day: sheetDay, slot: addSlot, ids: entries.map(entry => entry.id) };
     await load();
     toast(`Logged ${meal.name} in ${D.slotNames[addSlot]}.${winLine(before, entries[0]?.day)}`, async () => {
@@ -2097,7 +2114,7 @@
         back();
         toast(`Saved ${saved.name}.`);
       } else {
-        sheet.close();
+        await closeSheet({ final: true });
         toast(`Saved the meal ${saved.name}. Find it under Meals when you add food.`);
       }
     };
@@ -2448,7 +2465,7 @@
       return;
     }
     dirty = false;
-    sheet.close();
+    await closeSheet({ final: true });
     await load();
     // The button that opened the sheet may be gone (Set your targets): focus goes to About your targets.
     $('[data-about-targets]')?.focus();
@@ -2683,7 +2700,7 @@
         return;
       }
       dirty = false;
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       $('[data-about-targets]')?.focus();
       toast('Diet style saved. It counts from today.');
@@ -2763,7 +2780,7 @@
         saveFailed();
         return;
       }
-      sheet.close();
+      await closeSheet({ final: true });
       await load();
       $('[data-about-targets]')?.focus();
       // Undo puts back exactly what that day had: its own record, or nothing (so earlier targets apply again).
@@ -2808,7 +2825,7 @@
   // The scanner (nutrition-scan.js) still uses these helpers here; on Progress, progress-body-ui.js gives the same set.
   window.foodTab = Object.freeze({
     h, put, nowIso, toast, saveFailed, placeToast, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
-    closeSheet: () => sheet.close(), refreshDay: () => load(),
+    closeSheet, refreshDay: () => load(),
   });
 
   // ---------- start ----------

@@ -191,6 +191,9 @@
         await ctx.saveSet(item.exerciseId, index === 'new' ? null : index, read.set);
       });
       drawEditor();
+      const typed = () => JSON.stringify([weight.value, unitPick.value, reps.value, warm, rir]);
+      const opened = typed();
+      setChanged = () => typed() !== opened;
       return element('tr', { className: 'sheet-editor-row' }, element('td', { colSpan: 4 }, editor));
     }
 
@@ -250,6 +253,8 @@
       const input = element('input', { id: 'sheet-note', type: 'text', maxLength: 140, autocomplete: 'off', enterKeyHint: 'done', value: typeof item.note === 'string' ? item.note : '',
         placeholder: 'e.g. Seat on 4, wide grip' });
       const saveNote = () => ctx.saveNote(item, input.value);
+      const opened = input.value;
+      noteChanged = () => input.value !== opened;
       input.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         event.preventDefault();
@@ -280,23 +285,38 @@
               ...(session.built ? [element('small', { className: 'why-built-note' }, 'Today\'s target builds on this one')] : [])))))));
       }
       if (promise) parts.push(element('p', { className: 'sheet-line' }, promise));
-      const done = sheetButton('Close', () => sheet.close(), 'button');
+      const done = sheetButton('Close', () => shut(), 'button');
       parts.push(element('div', { className: 'sheet-actions' }, done));
       return parts;
     }
 
+    // Through sheet-motion.js where it is loaded.
+    const shut = options => { if (root.sheetMotion) root.sheetMotion.close(sheet, options); else sheet.close(); };
+    // Something typed in the pop-up that is not saved: a set open for changes that differs from how it opened, or the note.
+    // A drag down, Escape and the backdrop then keep the pop-up open (mayClose); Cancel and Close still leave.
+    let setChanged = null;
+    let noteChanged = null;
+    const unsaved = () => Boolean(setChanged?.() || noteChanged?.());
+    function mayClose() {
+      if (!unsaved()) return true;
+      alert('Not saved yet. Save it first, or use Close to leave without saving.');
+      return false;
+    }
+
     // The pop-up as it should look now. Closes it when its exercise is gone.
     function draw() {
+      setChanged = null;
+      noteChanged = null;
       const shown = view();
       const item = shown && ctx.findItem(shown.id);
       if (!item) {
-        if (sheet.open) sheet.close();
+        if (sheet.open) shut({ final: true });
         return;
       }
       const { done, now } = ctx.groups();
       const why = shown.kind === 'why';
       const kind = why ? 'why' : item === now ? 'menu' : done.includes(item) ? 'done' : 'next';
-      const close = sheetButton(hidden(element('span', {}, '✕')), () => sheet.close(), 'button sheet-close');
+      const close = sheetButton(hidden(element('span', {}, '✕')), () => shut(), 'button sheet-close');
       close.setAttribute('aria-label', 'Close');
       const sub = kind === 'done' ? 'Done · ' + ctx.workingSummary(item.sets, item.exerciseId)
         : kind === 'next' ? 'Up next · ' + (item.plannedSets ? 'in today\'s program' : 'added by you')
@@ -330,7 +350,8 @@
       body.querySelector('.sheet-alert')?.remove();
       const box = element('div', { className: 'sheet-alert' }, element('p', { role: 'alert' }, message));
       if (reload) box.append(sheetButton('Reload page', ctx.reload));
-      body.prepend(box);
+      const head = body.querySelector('.sheet-head');   // under the header, which holds the grabber
+      if (head) head.after(box); else body.prepend(box);
       box.scrollIntoView({ block: 'nearest' });
     }
 
@@ -357,7 +378,7 @@
       results.scrollTop = 0;
     }
 
-    return { draw, alert, drawPicker };
+    return { draw, alert, drawPicker, mayClose };
   }
 
   const api = { create, pickerLists };

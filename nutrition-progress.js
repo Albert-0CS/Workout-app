@@ -188,7 +188,7 @@
         : h('p', { class: 'note', text: empty }));
   }
   const after = async (text, undo = null) => {
-    F.closeSheet();
+    await F.closeSheet({ final: true });
     await open();
     F.toast(text, undo ? async () => { await undo(); await open(); } : null);
   };
