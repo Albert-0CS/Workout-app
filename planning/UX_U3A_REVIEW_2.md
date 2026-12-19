@@ -72,3 +72,46 @@ None.
 - A real iPhone, Safari, Firefox; VoiceOver. The keyboard and the background were only simulated.
 - `d3-sw-update` (the phone's update through the service worker) was not run by the builder or by me; by reading, old pages with new lazily loaded files fall back to the plain dialog (every call site checks for `sheetMotion`). The lead should run it after the merge.
 - Port: 8416 was already in use by another agent's server (the ux-words checks), so I served the worktree on 8426 and the trial merge on 8427, and stopped only those.
+
+## Fix check (2026-12-19, `git diff acf5127 7a35e06`, changed lines only)
+
+**Verdict: ready.** Nothing in the fix round breaks what held before, and each of my Shoulds is closed. Three Coulds, none blocking. Driven in headless Chrome at 375 × 812 with touch, on port 8433 (scripts `f1` to `f3` beside the earlier ones); a real iPhone, Safari and Firefox still not tested.
+
+### What I checked, and what I saw
+
+- **Final closes (response 0.2) and `closeNow()` under reduced motion.**
+  - Add water closes about 150 ms after the tap (it was about 220). The promise comes back true, focus is on the Water card's button, the message is on the page, and the water is saved once.
+  - The field loses focus as the leave starts, with the sheet still open, so the keyboard goes down with the sheet.
+  - A sheet opened from the 'close' listener itself (Steps) opens whole.
+  - Reduced motion: a final close is done in the same breath (closed and listeners told before the call returns, promise true). Add water closes in about 10 ms with focus, message and one save. Done, which is not final, still fades in about 210 ms. Done followed by a final close during the fade gives true.
+  - Logger: Swap with current exercise closes in about 145 ms, 6 ms under reduced motion; Remove in 11 ms. The right exercise is open, focus is on its title and the pop-up is empty. The ⋯ menu opened as soon as the pop-up closed has its content.
+- **A save followed by another action.** A real tap on Add food as the saved sheet closes is ignored; 0.7 s later it opens. No second save.
+- **The press that stops a rising sheet.**
+  - A finger on the header while it rises stops it there and it stays (`held()` true); lifting sends it to its place.
+  - A tap on Done while it rises still closes it. A press the phone takes away, or the page hidden, leaves it in its place. Caught while rising and thrown down, it closes.
+- **The first pull with the keyboard up.** A pull up does nothing. The first pull down takes focus off the field and leaves the sheet where it is, not held. The next pull, keyboard gone, moves it.
+- **350 ms from the start of the leave.**
+  - A real tap on Add food 225, 279 and 311 ms after Done is ignored; at 376 ms it opens (it was about 570).
+  - Done tapped twice 40 to 280 ms apart: no click reaches the page. At 330 ms apart the second tap is past the 350 ms and lands on the page, as in the released app.
+  - The start sheet's Cancel tapped twice 40, 80, 120 and 160 ms apart: closed each time, same page (S3 fixed). Cancel, then caught and pulled up 60 px: it comes back, so a real drag still reverses it.
+- **A restore in Settings against Home in 8002f23.** By reading, then on the page:
+  - `home-data.js` uses `workoutStorage`, `nutritionData` and `nutritionStorage` only, then and now. `workout-storage.js` and `program.js` have not changed since 8002f23.
+  - `workout-storage.js` reaches one optional global, `workoutProgram` (`restoreWorkoutVariations`, `pause`, `resume`, `uniqueName`), and `program.js` needs no other script. Home's other scripts (catalog, progression, records, calendar, start flow) are not touched by a restore.
+  - On Settings all four are functions, with `program.js` before `home-data.js`. `connect-src 'self'` there raised no page error. I did not run the builder's `s-backup.cjs` comparison; the lead's suite has it.
+- **The AI Coach row.**
+  - Nothing saved, `on: false`, `on: "true"` (a word) and text that is not JSON all say "Off until you turn it on. It needs your own Anthropic key."
+  - `on: true` says "On. Open it to see what is sent, or to turn it off.", at load and after a `storage` event.
+  - It matches `coach-ai.js:507` (`on === true`).
+- **A barcode read while the sheet is held.** By reading (`nutrition-scan.js:187`, `sheet-motion.js:328`): a read made while a finger drags or holds the sheet is dropped before it is counted, so no lookup starts. A throw that follows is covered by the wait that was already there, and a sheet let back to its place reads again. Not driven by me (it needs the camera stand-in of `s-barcode.cjs`, which has the case).
+- **Others.**
+  - `::backdrop` opacity follows the drag (1, then 0.709 at 140 px, then 1) and a child of the sheet no longer sees `--sheet-dim` change.
+  - With `sheet-motion.css` blocked the script steps aside: no `sheet-moves`, the sheet's own exit only, no ghost, and Add water still closes and says so (C2 fixed).
+  - `tools/test-motion.cjs` 36 pass. `tools/verify-project.cjs` exit 0.
+
+### Could (none blocks the release)
+
+- **F1.** `nutrition-scan.js:187` calls `window.sheetMotion?.held(sheet)`. A `sheet-motion.js` without `held` would throw there and stop the scanner's loop without a word. No released version lacks it (9e74e72 never went out), so this is only for the future: `?.held?.(sheet)`.
+- **F2.** `steady().push(null)` (`nutrition-barcode.js:155`) does not forget the reads before the hold, so the first read after a sheet springs back may count at once rather than "afresh". The lookup still only starts with the sheet back in its place, which is what the finding asked.
+- **F3.** `settings.js:63`: with the AI coach on, the on-device line still ends "Nothing is sent anywhere, unless you turn on the AI coach", right above "On." True, but it reads oddly. When `aiOn()`, the line could end at "on this device."
+
+Port 8433 only; my server is stopped.
