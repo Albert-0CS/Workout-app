@@ -471,7 +471,7 @@
 
   function exportBlock() {
     const parts = [h('h3', { id: 'photo-export-title', text: 'Export and import' }),
-      h('p', { class: 'note', text: 'Photos are not in the backup file. Export them as a ZIP file and keep it somewhere other than this phone. Keep the file as it is. Import puts back the photos this phone does not have.' })];
+      h('p', { class: 'note', text: 'Photos are not in the backup file. Export them as a ZIP file and keep it somewhere other than this phone.' })];
     const actions = h('div', { class: 'progress-actions' });
     if (state.photos.length) {
       actions.append(h('button', { class: 'button', type: 'button', 'data-photo-export': true, 'data-focus': 'export', disabled: state.busy || null,
@@ -500,6 +500,11 @@
       parts.push(h('button', { class: 'button', type: 'button', 'data-photo-revive': true, 'data-focus': 'revive', disabled: state.busy || null,
         text: n === 1 ? 'Bring back the photo you deleted' : `Bring back the ${D.fmtInt(n)} photos you deleted`, onclick: reviveDeleted }));
     }
+    // How it works inside, closed (UX run U2, 2026-12-19); it stays open across redraws.
+    parts.push(h('details', { class: 'progress-more', 'data-photos-how': true, open: section.querySelector('[data-photos-how]')?.open || null },
+      h('summary', { 'data-focus': 'how', 'aria-label': 'How this works: Photos', text: 'How this works' }),
+      h('p', { class: 'note', text: 'Import puts back the photos this phone does not have. Keep the ZIP file as it is, so Import can read it.' }),
+      state.photos.length && !D.photoWarn(D.photoBytes(state.photos)) ? h('p', { class: 'note', 'data-photos-storage': true, text: D.photoStorageText(D.photoBytes(state.photos)) }) : null));
     return h('div', { class: 'photo-section photo-export', 'data-photo-export-block': true }, parts);
   }
 
@@ -533,16 +538,16 @@
       return;
     }
     const total = state.photos.length;
-    const onlyCopy = 'A photo you take here is not saved to your camera roll: until you export it, this app holds the only copy.';
-    if (!total) parts.push(h('p', { class: 'note', 'data-photos-intro': true, text: `Add front, side or back photos to see how you change over time. ${onlyCopy}` }));
+    const onlyCopy = 'Photos taken here are not in your camera roll. Until you export them, this app has the only copy.';
+    if (!total) parts.push(h('p', { class: 'note', 'data-photos-intro': true, text: `Add front, side or back photos to see how you change. ${onlyCopy}` }));
     else {
       const left = D.unexportedCount(state.photos);
       if (left) parts.push(h('p', { class: 'progress-line', 'data-photos-unexported': String(left), text: D.unexportedText(left) }));
       // The first time (D114): until a first export, the card says the app holds the only copy.
       if (!state.lastExport) parts.push(h('p', { class: 'note', 'data-photos-only-copy': true, text: onlyCopy }));
+      // The size stands beside its warning ("That is a lot ..."); without one it is under How this works.
       const bytes = D.photoBytes(state.photos);
-      parts.push(h('p', { class: 'note', 'data-photos-storage': true, text: D.photoStorageText(bytes) }));
-      if (D.photoWarn(bytes)) parts.push(h('p', { class: 'note is-warning', 'data-photos-warn': true, text: D.photoWarnText }));
+      if (D.photoWarn(bytes)) parts.push(h('p', { class: 'note', 'data-photos-storage': true, text: D.photoStorageText(bytes) }), h('p', { class: 'note is-warning', 'data-photos-warn': true, text: D.photoWarnText }));
     }
     const skipped = S.skippedPhotos();
     if (skipped) parts.push(h('p', { class: 'note', 'data-photos-skipped': true, text: skipped === 1 ? '1 saved photo could not be read, so it is not shown.' : `${D.fmtInt(skipped)} saved photos could not be read, so they are not shown.` }));

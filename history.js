@@ -233,7 +233,7 @@
         <p class="history-highlight" aria-live="polite"></p>
       </div>
       <div class="history-chart"${lastSession ? '' : ' hidden'}></div>
-      <p id="history-chart-hint" tabindex="-1"${lastSession ? '' : ' hidden'}>Hover or tap a bar for details. Click a bar, or choose a period under Chart values, to see its workouts.</p>
+      <p id="history-chart-hint" tabindex="-1"${lastSession ? '' : ' hidden'}>Tap a bar, or a period under Chart values, to see its workouts.</p>
       <section id="history-period-workouts" class="history-drill" aria-labelledby="history-drill-title" hidden>
         <div class="history-drill-heading">
           <h3 id="history-drill-title" tabindex="-1"></h3>

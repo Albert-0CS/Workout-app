@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = 'ef0ef02e14';
+const shellVersion = '626b5867bc';
 // The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
 const shellStamped = '2026-12-19';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;

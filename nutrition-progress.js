@@ -78,6 +78,14 @@
   }
   const fmt1 = n => D.round1(n).toLocaleString('en-US', { maximumFractionDigits: 1 });
 
+  // How a card works inside, closed under its one line (UX run U2, 2026-12-19). It stays open across redraws.
+  // name: the card's, added to the summary's spoken name, so the disclosures can be told apart in a list.
+  function how(key, name, ...lines) {
+    const shown = lines.filter(Boolean);
+    return shown.length ? h('details', { class: 'progress-more', 'data-how': key, open: box.querySelector(`[data-how="${key}"]`)?.open || null },
+      h('summary', { 'aria-label': `How this works: ${name}`, text: 'How this works' }), shown.map(line => (typeof line === 'string' ? h('p', { class: 'note', text: line }) : line))) : null;
+  }
+
   // ---------- the weight card ----------
   function weightCard() {
     const unit = unitNow();
@@ -93,11 +101,11 @@
       const lines = [report.rate, report.since].filter(Boolean);
       if (lines.length) parts.push(h('p', { class: 'progress-line', 'data-weight-rate': report.rate ? 'weekly' : 'since', text: lines[0] }));
       parts.push(h('p', { class: 'note', text: `Latest weigh-in: ${weighInText(latest)} on ${D.dayDate(latest.day, state.today)}.` }));
-      if (!report.showTrend) parts.push(h('p', { class: 'note', 'data-trend-wait': true, text: `The trend line starts at ${P.lineFrom} weigh-ins. You have ${report.count}.` }));
+      if (!report.showTrend) parts.push(h('p', { class: 'note', 'data-trend-wait': true, text: `Your trend starts at ${P.lineFrom} weigh-ins. You have ${report.count}.` }));
       else if (report.wait) parts.push(h('p', { class: 'note', 'data-rule-wait': true, text: report.wait }));
       if (report.future) parts.push(h('p', { class: 'note', 'data-weigh-in-future': true, text: `${report.future === 1 ? '1 weigh-in is' : `${report.future} weigh-ins are`} dated after today, so not shown yet.` }));
     } else {
-      parts.push(h('p', { class: 'note', text: 'Add your first weigh-in to start your trend. The line starts at three.' }));
+      parts.push(h('p', { class: 'note', text: 'Add your first weigh-in. Your trend starts at three.' }));
     }
     parts.push(weighInForm(unit));
     if (report.count) {
@@ -218,7 +226,7 @@
       await after(`Deleted the weigh-in on ${D.dayDate(entry.date, state.today)}.`, () => WS.saveBodyweight(entry));
     };
     F.show(F.top(D.dayDate(entry.date, state.today), showWeighIns, 'Weigh-in'), fieldNode,
-      h('p', { class: 'note', text: 'The same weigh-in shows on the Nutrition tab.' }),
+      h('p', { class: 'note', text: 'Also shown on the Nutrition tab.' }),
       F.actions(F.action('Save', 'data-save', save), F.action('Delete', 'data-delete', remove, 'button-danger')));
   }
 
@@ -227,6 +235,7 @@
     const unit = unitNow();
     const parts = [h('div', { class: 'progress-head' }, h('h2', { id: 'progress-goal', text: 'Goal weight' }))];
     const goalKg = D.goalKgOf(state.goal);
+    const inside = [];   // under How this works
     if (goalKg !== null) {
       // In the app's unit, as "to go" is (optional 12); the goal itself keeps the unit it was set in.
       parts.push(h('p', { class: 'progress-big', 'data-goal-headline': true }, h('span', { text: D.weightText(goalKg, unit) }),
@@ -235,15 +244,16 @@
         parts.push(h('p', { class: 'progress-line', 'data-goal-left': report.past ? 'past' : report.atGoal ? 'at' : 'to-go', text: report.left }));
         if (report.datesWait) parts.push(h('p', { class: 'note', 'data-goal-date': 'stale', text: report.datesWait }));
         else if (report.projectionText && report.projection.kind !== 'atGoal') parts.push(h('p', { class: 'note', 'data-goal-date': report.projection.kind, text: report.projectionText }));
-        else if (!report.past && !report.atGoal && !report.ready) parts.push(h('p', { class: 'note', 'data-goal-date': 'wait', text: 'A goal date at your measured pace shows once there is enough data for a weekly change.' }));
-        if (report.planned) parts.push(h('p', { class: 'note', 'data-goal-planned': true, text: report.planned }));
-        if (typeof state.goal.startTrendKg === 'number') parts.push(h('p', { class: 'note', 'data-goal-start': true, text: `Your trend was ${D.weightText(state.goal.startTrendKg, unit)} when you set it.` }));
+        else if (!report.past && !report.atGoal && !report.ready) inside.push(h('p', { class: 'note', 'data-goal-date': 'wait', text: 'A date at your measured pace shows once there are enough weigh-ins for a weekly change.' }));
+        // One date on the card: at your measured pace when there is one, else at the planned pace.
+        if (report.planned) (parts.some(part => part.dataset.goalDate) ? inside : parts).push(h('p', { class: 'note', 'data-goal-planned': true, text: report.planned }));
+        if (typeof state.goal.startTrendKg === 'number') inside.push(h('p', { class: 'note', 'data-goal-start': true, text: `Your trend was ${D.weightText(state.goal.startTrendKg, unit)} when you set it.` }));
       } else parts.push(h('p', { class: 'note', text: 'Log a weigh-in to see how far you have to go.' }));
     } else {
-      parts.push(h('p', { class: 'note', text: 'Set a goal weight to see how far you have to go and, with enough weigh-ins, when you could get there.' }));
+      parts.push(h('p', { class: 'note', text: 'Set one to see how far you have to go and when you could get there.' }));
     }
     parts.push(h('div', { class: 'progress-actions' },
-      h('button', { class: 'button', type: 'button', 'data-goal-open': true, text: goalKg !== null ? 'Change goal' : 'Set a goal weight', onclick: () => { F.begin(); showGoal(report, fat); } })));
+      h('button', { class: 'button', type: 'button', 'data-goal-open': true, text: goalKg !== null ? 'Change goal' : 'Set a goal weight', onclick: () => { F.begin(); showGoal(report, fat); } })), how('goal', 'Goal weight', ...inside));
     return h('section', { class: 'progress-card', 'aria-labelledby': 'progress-goal', 'data-card': 'goal' }, parts);
   }
 
@@ -279,7 +289,7 @@
     const clear = () => clearGoal();
     const fieldNode = F.field(`Goal weight in ${unit}`, input, error);
     F.show(F.top(goalKg !== null ? 'Change your goal' : 'Set a goal weight', null, ''), fieldNode,
-      h('p', { class: 'note', text: fat.count ? 'With your body fat logged, a goal that would take it under the line the app sets targets for is not set.' : 'Your goal follows your unit. You can change or clear it at any time.' }),
+      h('p', { class: 'note', text: fat.count ? 'A goal that would take your body fat under the line the app sets targets for is not set.' : 'You can change or clear it at any time.' }),
       F.actions(F.action('Save goal', 'data-goal-save', save), goalKg !== null ? F.action('Clear goal', 'data-goal-clear', clear, 'button-danger') : null));
     if (error) input.focus();
   }
@@ -305,8 +315,7 @@
       else parts.push(h('p', { class: 'note', 'data-fat-mass': 'none', text: 'Log a weigh-in within 30 days of your reading to see lean and fat mass.' }));
       if (fat.leanSince) parts.push(h('p', { class: 'progress-line', 'data-lean-since': true, text: fat.leanSince }));
       parts.push(h('p', { class: 'note', text: `Latest reading: ${fmt1(fat.latest.value)} % on ${D.dayDate(fat.latest.day, state.today)}.${fat.weightDay ? ` Weight from your trend on ${D.dayDate(fat.weightDay, state.today)}.` : ''}` }));
-      if (fat.others) parts.push(h('p', { class: 'note', 'data-fat-others': true, text: `${fat.others} ${fat.others === 1 ? 'reading' : 'readings'} by another method ${fat.others === 1 ? 'is' : 'are'} not in this line, so methods are never mixed.` }));
-      if (!fat.showTrend) parts.push(h('p', { class: 'note', text: `The trend starts at ${P.lineFrom} readings by the same method.` }));
+      if (fat.others) parts.push(h('p', { class: 'note', 'data-fat-others': true, text: `${fat.others} ${fat.others === 1 ? 'reading' : 'readings'} by another method ${fat.others === 1 ? 'is' : 'are'} not in this line.` }));
       if (fat.series.length) parts.push(chartBox(node => WorkoutChart.renderLine(node, {
         points: fat.series.map(point => ({ day: point.day, value: point.value, long: D.dayDate(point.day, state.today),
           details: [{ label: 'Reading', value: `${fmt1(point.value)} %` }, ...(fat.showTrend ? [{ label: 'Trend', value: `${fmt1(point.trend)} %` }] : [])] })),
@@ -314,12 +323,16 @@
         unit: '%', format: fmt1, to: state.today, height: 150, breakDays: P.chartBreakDays, ariaLabel: `Body fat by ${methodName(fat.method).toLowerCase()}: ${fat.series.length} readings.`,
       }), 'body-fat'));
     } else {
-      parts.push(h('p', { class: 'note', text: 'Log your body fat % to see your lean mass and fat mass. It also fills your targets setup.' }));
+      parts.push(h('p', { class: 'note', text: 'Log your body fat to see your lean and fat mass.' }));
     }
     const readings = D.bodyFatReadings(state.measurements);
     parts.push(h('div', { class: 'progress-actions' },
       h('button', { class: 'button', type: 'button', 'data-fat-log': true, text: 'Log body fat', onclick: () => { F.begin(); showBodyFat(null); } }),
       readings.length ? h('button', { class: 'button button-link', type: 'button', 'data-fat-list': true, text: `Readings (${readings.length})`, onclick: () => { F.begin(); showFatList(); } }) : null));
+    if (fat.count) parts.push(how('fat', 'Body fat', fat.showTrend ? null : `The trend starts at ${P.lineFrom} readings by the same method.`,
+      fat.others ? 'Readings by different methods are never mixed in one line.' : null,
+      'Your latest reading also fills your targets setup.',
+      fat.showMass ? 'Lean and fat mass come from each reading and your weight trend nearest it. Their lines follow your body fat trend, so they run behind the dots.' : null));
     if (fat.showMass) parts.push(massBlock(fat));
     if (fat.count || D.fatGoalOf(state.fatGoal) !== null) parts.push(fatGoalBlock(fat, weight));
     return h('section', { class: 'progress-card', 'aria-labelledby': 'progress-fat', 'data-card': 'body-fat' }, parts);
@@ -353,7 +366,7 @@
     };
     return h('div', { class: 'progress-site', role: 'group', 'aria-labelledby': 'progress-mass', 'data-mass': true },
       h('div', { class: 'progress-site-head' }, h('h3', { id: 'progress-mass', text: 'Lean and fat mass' })),
-      h('p', { class: 'note', text: `From each ${method}reading and your weight trend nearest it. Dots are the readings. The line follows your body fat trend, so it runs behind them.` }),
+      h('p', { class: 'note', text: 'Dots are your readings. The line is the trend.' }),
       chart('lean', 'Lean mass', point => point.leanKg, point => point.leanTrendKg),
       chart('fat', 'Fat mass', point => point.fatKg, point => point.fatTrendKg));
   }
@@ -361,6 +374,7 @@
   // ---------- the body-fat goal (D73, built 2026-12-05) ----------
   // Beside the goal weight, not instead of it: its own setting (settings.fatGoal), set from the body fat this card shows.
   function fatGoalBlock(fat, weight) {
+    const inside = [];   // under How this works
     const report = D.fatGoalReport({ goal: state.fatGoal, fat, weight, unit: unitNow(), today: state.today, sex: sexNow() });
     const parts = [h('div', { class: 'progress-site-head' }, h('h3', { id: 'progress-fat-goal', text: 'Body fat goal' }),
       report ? h('span', { class: 'progress-site-value', 'data-fat-goal-value': true, text: `${fmt1(report.percent)} %` }) : null)];
@@ -370,15 +384,15 @@
       if (report.underLine) parts.push(h('p', { class: 'note', 'data-fat-goal-under-line': true, text: report.underLine }));
       if (report.weightLine) parts.push(h('p', { class: 'note', 'data-fat-goal-weight': true, text: report.weightLine }));
       if (report.projectionText) parts.push(h('p', { class: 'note', 'data-fat-goal-date': report.projection.kind, text: report.projectionText }));
-      else if (report.dateWait) parts.push(h('p', { class: 'note', 'data-fat-goal-date': 'wait', text: report.dateWait }));
+      else if (report.dateWait) (/^A date shows/.test(report.dateWait) ? inside : parts).push(h('p', { class: 'note', 'data-fat-goal-date': 'wait', text: report.dateWait }));
       if (report.otherMethod) parts.push(h('p', { class: 'note', 'data-fat-goal-method': true, text: report.otherMethod }));
       const start = state.fatGoal.startPercent;
-      parts.push(h('p', { class: 'note', 'data-fat-goal-start': true, text: `Set ${D.dayDate(state.fatGoal.setOn, state.today)}${typeof start === 'number' ? `, when your body fat was ${fmt1(start)} %` : ''}.` }));
+      inside.push(h('p', { class: 'note', 'data-fat-goal-start': true, text: `Set ${D.dayDate(state.fatGoal.setOn, state.today)}${typeof start === 'number' ? `, when your body fat was ${fmt1(start)} %` : ''}.` }));
     } else {
-      parts.push(h('p', { class: 'note', text: 'Set a goal as a body fat % to see how far you have to go and what you would weigh there, with your lean mass held.' }));
+      parts.push(h('p', { class: 'note', text: 'Set one to see how far you have to go and what you would weigh there.' }));
     }
     parts.push(h('div', { class: 'progress-actions' },
-      h('button', { class: 'button', type: 'button', 'data-fat-goal-open': true, text: report ? 'Change body fat goal' : 'Set a body fat goal', onclick: () => { F.begin(); showFatGoal(fat); } })));
+      h('button', { class: 'button', type: 'button', 'data-fat-goal-open': true, text: report ? 'Change body fat goal' : 'Set a body fat goal', onclick: () => { F.begin(); showFatGoal(fat); } })), how('fat-goal', 'Body fat goal', ...inside));
     return h('div', { class: 'progress-site', role: 'group', 'aria-labelledby': 'progress-fat-goal', 'data-fat-goal': true }, parts);
   }
 
@@ -406,7 +420,7 @@
       await after(`Body fat goal set: ${fmt1(read.value)} %.`, () => S.saveSetting('fatGoal', before));
     };
     F.show(F.top(title, null, ''), F.field('Goal body fat %', input, error),
-      h('p', { class: 'note', text: `Whole or one decimal, 3 to 60. It is compared with the body fat shown under Body, now ${fmt1(fat.percent)} % (${methodName(fat.method).toLowerCase()}).` }),
+      h('p', { class: 'note', text: `From 3 to 60, with one decimal at most. You are at ${fmt1(fat.percent)} % now (${methodName(fat.method).toLowerCase()}).` }),
       F.actions(F.action('Save goal', 'data-fat-goal-save', save), now !== null ? F.action('Clear goal', 'data-fat-goal-clear', clearFatGoal, 'button-danger') : null));
     if (error) input.focus();
   }
@@ -468,7 +482,7 @@
       await after(`Deleted the body fat reading on ${D.dayDate(record.day, state.today)}.`, () => undoChange(before));
     };
     F.show(F.top(record ? 'Edit body fat' : 'Log body fat', back, ''),
-      F.field('Body fat %', valueInput, errors.value), h('p', { class: 'note', text: 'Whole or one decimal, 3 to 60. One reading a day: a second on the same day takes its place.' }),
+      F.field('Body fat %', valueInput, errors.value), h('p', { class: 'note', text: 'From 3 to 60, with one decimal at most. A second reading on the same day replaces the first.' }),
       h('div', { class: 'method-choice' }, method.node), dates,
       F.actions(errors.jump ? h('p', { class: 'hold-note', role: 'status', 'data-fat-jump': true, text: errors.jump }) : null,
         F.action('Save', 'data-fat-save', save), record ? F.action('Delete', 'data-fat-delete', remove, 'button-danger') : null));
@@ -501,7 +515,7 @@
     more.addEventListener('toggle', () => { state.more = more.open; if (more.open) drawCharts(); });
     return h('section', { class: 'progress-card', 'aria-labelledby': 'progress-measure', 'data-card': 'measurements' },
       h('div', { class: 'progress-head' }, h('h2', { id: 'progress-measure', text: 'Measurements' })),
-      h('p', { class: 'note', text: `In ${D.measureUnit(unitNow()) === 'in' ? 'inches' : 'cm'}, following your unit. Each is saved with its unit.` }),
+      h('p', { class: 'note', text: `In ${D.measureUnit(unitNow()) === 'in' ? 'inches' : 'cm'}, to match your weight unit.` }),
       siteBlock(first), more);
   }
   function showMeasureList(site) {
@@ -537,7 +551,7 @@
     };
     F.show(F.top(record ? `Edit ${site.name.toLowerCase()}` : `Log ${site.name.toLowerCase()}`, back, ''),
       F.field(`${site.name} in ${unit}`, valueInput, errors.value), site.hint ? h('p', { class: 'note', text: site.hint }) : null, dates,
-      h('p', { class: 'note', text: 'One a day for each measurement: a second on the same day takes its place.' }),
+      h('p', { class: 'note', text: 'A second measurement on the same day replaces the first.' }),
       F.actions(F.action('Save', 'data-measure-save', save), record ? F.action('Delete', 'data-measure-delete', remove, 'button-danger') : null));
   }
 

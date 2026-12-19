@@ -127,7 +127,7 @@
   function planText(counted) {
     const per = counted.per === 'rotation' ? (counted.days === 1 ? 'each day' : `each ${counted.days}-day rotation`)
       : counted.per === 'round' ? 'each time through your workouts' : 'each week';
-    const lead = `Working sets ${per}. A set counts for a muscle when it is a main muscle of the exercise. Sets where it only helps are shown beside it, not added in.`;
+    const lead = `Working sets ${per}. Counted for main muscles. Helper sets are shown beside them, not added in.`;
     const few = list => list.length <= 5;
     const noSets = !counted.noSets.length ? ''
       : few(counted.noSets) ? `No sets yet for ${listWords(counted.noSets)}. Add an exercise for ${them(counted.noSets)} if you want to train ${them(counted.noSets)} directly.`
