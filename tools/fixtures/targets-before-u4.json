@@ -1,0 +1,198 @@
+[
+ {
+  "name": "lose, kg",
+  "unit": "kg",
+  "raw": {
+   "sex": "male",
+   "birthYear": "1996",
+   "cm": "180",
+   "ft": "",
+   "inch": "",
+   "weight": "85",
+   "bodyFat": "",
+   "activity": "moderate",
+   "goal": "lose",
+   "pace": 0.5
+  },
+  "record": {
+   "from": "2026-12-19",
+   "v": 1,
+   "kcal": 2370,
+   "protein": 170,
+   "carbs": 274,
+   "fat": 66,
+   "edited": false,
+   "inputs": {
+    "sex": "male",
+    "birthYear": 1996,
+    "age": 30,
+    "heightCm": 180,
+    "weightKg": 85,
+    "activity": "moderate",
+    "goal": "lose",
+    "pacePercent": 0.5,
+    "bodyFat": null
+   },
+   "worked": {
+    "bmr": 1830,
+    "tdee": 2836.5,
+    "change": -467.5,
+    "realPaceKg": 0.424,
+    "floorApplied": false,
+    "capApplied": false,
+    "noDeficit": false,
+    "applied": ""
+   },
+   "createdAt": "2026-12-19T12:00:00.000Z",
+   "style": "balanced",
+   "split": null
+  }
+ },
+ {
+  "name": "hold, lb, body fat",
+  "unit": "lb",
+  "raw": {
+   "sex": "female",
+   "birthYear": "1986",
+   "cm": "",
+   "ft": "5",
+   "inch": "5.5",
+   "weight": "152.4",
+   "bodyFat": "27.5",
+   "activity": "light",
+   "goal": "hold",
+   "pace": null
+  },
+  "record": {
+   "from": "2026-12-19",
+   "v": 1,
+   "kcal": 2000,
+   "protein": 100,
+   "carbs": 274,
+   "fat": 56,
+   "edited": false,
+   "inputs": {
+    "sex": "female",
+    "birthYear": 1986,
+    "age": 40,
+    "heightCm": 166.37,
+    "weightKg": 69.128,
+    "activity": "light",
+    "goal": "hold",
+    "pacePercent": 0,
+    "bodyFat": 27.5
+   },
+   "worked": {
+    "bmr": 1452.54,
+    "tdee": 1997.24,
+    "change": 0,
+    "realPaceKg": 0,
+    "floorApplied": false,
+    "capApplied": false,
+    "noDeficit": false,
+    "applied": ""
+   },
+   "createdAt": "2026-12-19T12:00:00.000Z",
+   "style": "balanced",
+   "split": null
+  }
+ },
+ {
+  "name": "gain, kg, not said",
+  "unit": "kg",
+  "raw": {
+   "sex": "unsaid",
+   "birthYear": "2001",
+   "cm": "175",
+   "ft": "",
+   "inch": "",
+   "weight": "70",
+   "bodyFat": "",
+   "activity": "very",
+   "goal": "gain",
+   "pace": 0.25
+  },
+  "record": {
+   "from": "2026-12-19",
+   "v": 1,
+   "kcal": 2940,
+   "protein": 112,
+   "carbs": 438,
+   "fat": 82,
+   "edited": false,
+   "inputs": {
+    "sex": "unsaid",
+    "birthYear": 2001,
+    "age": 25,
+    "heightCm": 175,
+    "weightKg": 70,
+    "activity": "very",
+    "goal": "gain",
+    "pacePercent": 0.25,
+    "bodyFat": null
+   },
+   "worked": {
+    "bmr": 1590.75,
+    "tdee": 2744.04,
+    "change": 192.5,
+    "realPaceKg": -0.178,
+    "floorApplied": false,
+    "capApplied": false,
+    "noDeficit": false,
+    "applied": ""
+   },
+   "createdAt": "2026-12-19T12:00:00.000Z",
+   "style": "balanced",
+   "split": null
+  }
+ },
+ {
+  "name": "17 by the count",
+  "unit": "lb",
+  "raw": {
+   "sex": "male",
+   "birthYear": "2009",
+   "cm": "",
+   "ft": "5",
+   "inch": "10",
+   "weight": "160",
+   "bodyFat": "18",
+   "activity": "sitting",
+   "goal": "lose",
+   "pace": 1
+  },
+  "record": {
+   "from": "2026-12-19",
+   "v": 1,
+   "kcal": 1500,
+   "protein": 131,
+   "carbs": 142,
+   "fat": 45,
+   "edited": false,
+   "inputs": {
+    "sex": "male",
+    "birthYear": 2009,
+    "age": 17,
+    "heightCm": 177.8,
+    "weightKg": 72.575,
+    "activity": "sitting",
+    "goal": "lose",
+    "pacePercent": 1,
+    "bodyFat": 18
+   },
+   "worked": {
+    "bmr": 1655.45,
+    "tdee": 1986.54,
+    "change": -486.54,
+    "realPaceKg": 0.442,
+    "floorApplied": true,
+    "capApplied": true,
+    "noDeficit": false,
+    "applied": "fatFloor"
+   },
+   "createdAt": "2026-12-19T12:00:00.000Z",
+   "style": "balanced",
+   "split": null
+  }
+ }
+]

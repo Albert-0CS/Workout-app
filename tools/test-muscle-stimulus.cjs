@@ -158,7 +158,7 @@ test('a push day (the real library): assisting sets can make a muscle darkest; t
   // Review 2, M1: bench 5, overhead press 4, pushdowns 4: the triceps are darkest; the legend explains why in words.
   const push = S.compute([workout('2026-12-08', [ex('flat-bench-press', sets(5)), ex('overhead-press', sets(4)), ex('tricep-pushdowns', sets(4))])], {}, catalog);
   assert.match(S.describe(push), /^Darkest on the figure: Triceps, Front Delts, Chest\./);
-  assert.match(S.legendText(push), /a quarter for the muscles that assist/);
+  assert.match(S.legendText(push), /^Darker means more training/);
   assert.equal(push.muscles[0].name, 'Chest', 'the list still leads with the most main sets');
 });
 
@@ -301,7 +301,7 @@ test('the figure\'s description and legend name the darkest muscles without numb
   assert.ok(!/list|\d+ sets?/.test(text), 'no set counts, no pointer to the list');
   assert.equal(S.describe(S.compute([], {}, lab)), 'No sets in this period, so no muscle is colored.');
   assert.equal(S.describe(S.compute([workout('2026-12-08', [ex('twice', sets(1))])], {}, lab)), 'Darkest on the figure: Chest, Triceps. Darker color means more training.');
-  const meaning = 'Darker color means more training. A set counts fully for the muscles it mainly works and a quarter for the muscles that assist. Drag the figure to turn it.';
+  const meaning = 'Darker means more training. Drag the figure to turn it.';
   assert.equal(S.legendText(result), meaning);
   assert.equal(S.legendText(), meaning);
   assert.equal(S.legendText(S.compute([], {}, lab)), 'No sets in this period, so the figure stays grey. Drag the figure to turn it.');

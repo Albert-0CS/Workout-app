@@ -750,7 +750,7 @@ test('targets: the setup\'s answers, the age gate, body fat and the ranges (D29,
   assert.equal(r({ weight: '49.9', bodyFat: '60' }).errors.bodyFat !== undefined, true);
   assert.equal(r({ cm: '', ft: '5', inch: '5', weight: '66', bodyFat: '60' }, 'lb').errors.bodyFat, 'With this weight and body fat your lean mass would be under 44 lb, which cannot be right. Check both numbers.');
   // The Lose guard (D54): under 8 % (male), 16 % (female), 12 % (prefer not to say), Lose is not offered.
-  const guard = 'Losing weight isn\'t offered at this body fat. You can hold or gain.';
+  const guard = 'Losing weight isn\'t offered at this body fat. You can maintain or gain.';
   const lose = (sex, bodyFat) => r({ sex, bodyFat, goal: 'lose', pace: '0.5' });
   assert.deepEqual([['male', '7.9'], ['male', '8'], ['female', '15.9'], ['female', '16'], ['unsaid', '11.9'], ['unsaid', '12']].map(([sex, bf]) => [lose(sex, bf).lowFat, lose(sex, bf).errors.goal ?? null]),
     [[true, guard], [false, null], [true, guard], [false, null], [true, guard], [false, null]]);

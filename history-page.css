@@ -28,8 +28,8 @@
   color: var(--text);
   text-decoration: none;
 }
-a.workout-row:hover { border-color: var(--primary-border); background: var(--surface-raised); }
-a.workout-row:hover .workout-row-name { color: var(--primary-hover); }
+@media (hover: hover) { a.workout-row:hover { border-color: var(--primary-border); background: var(--surface-raised); } }
+@media (hover: hover) { a.workout-row:hover .workout-row-name { color: var(--primary-hover); } }
 .workout-row-date { display: grid; flex-shrink: 0; justify-items: center; width: 40px; line-height: 1.1; }
 .workout-row-date span { color: var(--muted); font-size: .75rem; }
 .workout-row-date strong { font-size: 1.25rem; font-weight: var(--weight-title); }

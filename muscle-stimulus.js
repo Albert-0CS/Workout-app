@@ -201,7 +201,7 @@
   }
   // The legend's sentence: what the color means, how a set counts toward it, and that the figure turns.
   const turn = 'Drag the figure to turn it.';
-  const meaning = `Darker color means more training. A set counts fully for the muscles it mainly works and a quarter for the muscles that assist. ${turn}`;
+  const meaning = `Darker means more training. ${turn}`;
   function legendText(result) {
     if (result && !darkest(result).length) return `No sets in this period, so the figure stays grey. ${turn}`;
     return meaning;

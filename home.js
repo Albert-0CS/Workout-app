@@ -136,8 +136,8 @@ if (typeof document === 'object') (() => {
   // its scripts from the new one; review 2, S1): reload once to get the matching page. A sessionStorage flag makes it
   // once only, so it can never loop; a second miss stops here and draws nothing rather than throwing half way.
   const reloadFlag = 'workout-optimizer:home-markup-reload';
-  // Since 2026-12-19 (UX run U1) the mark is also the gear to Settings, which only the new page has.
-  if (!document.querySelector('[data-last-workout-body]') || !document.querySelector('[data-settings-link]')) {
+  // Since 2026-12-19 (UX run U1) the marks are also the gear to Settings and the first run's box (U4), which only the new page has.
+  if (!document.querySelector('[data-last-workout-body]') || !document.querySelector('[data-settings-link]') || !document.querySelector('[data-first-run]')) {
     let again = false;
     try { again = sessionStorage.getItem(reloadFlag) === '1'; if (!again) sessionStorage.setItem(reloadFlag, '1'); } catch { again = true; }
     if (!again) location.reload();
@@ -164,34 +164,31 @@ if (typeof document === 'object') (() => {
   const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
   // ---------- first open: the welcome and the install hint (2026-12-09) ----------
-  // Drawn before the first paint (this script runs before app-navigation.js, which holds the render), so it never
-  // pushes Home down after it is drawn. It shows on every visit until Got it, which writes the key.
+  // The install card is drawn before the first paint (this script runs before app-navigation.js, which holds the render),
+  // so it never pushes Home down after it is drawn. It shows on every visit until Got it, which writes the key.
   function setUpWelcome() {
     const box = $('[data-welcome]');
-    if (!box) return;
-    const installed = window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || navigator.standalone === true;
+    const steps = $('[data-first-run]');
+    if (!box || !steps) return;
+    const installed = Boolean(window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: fullscreen)').matches || navigator.standalone === true);
     // A browser whose storage cannot be read cannot keep Got it either: it is not shown there, so it never nags.
-    let dismissed = true;
-    try { dismissed = H.welcomeDismissed(localStorage.getItem(H.welcomeKey)); } catch { /* left out */ }
-    if (!H.showWelcome({ dismissed, installed: Boolean(installed), preview })) return;
+    const dismissed = () => { try { return H.welcomeDismissed(localStorage.getItem(H.welcomeKey)); } catch { return true; } };
+    const dismiss = () => {
+      try { localStorage.setItem(H.welcomeKey, JSON.stringify({ v: 1, dismissedAt: new Date().toISOString(), dismissed: true })); } catch { /* hidden for now */ }
+    };
+    // Focus continues at the page's main action (C9), or the main content.
+    const leave = () => ($('[data-workout-panel] :is(a.button, button)') ?? $('#main-content')).focus({ preventScroll: true });
     // Only this device's own instruction; on a computer, "this device" rather than "this phone" (review 1, S2, C8).
     const platform = H.platformOf(navigator.userAgent, navigator.maxTouchPoints || 0);
-    for (const line of box.querySelectorAll('[data-welcome-how]')) line.hidden = platform !== 'both' && line.dataset.welcomeHow !== platform;
-    if (platform === 'both') box.querySelector('[data-welcome-device]').textContent = 'device';
-    // Someone who already logs here needs the install hint, not the introduction (C8).
-    let hasData = false;
-    try { hasData = workoutStorage.readWorkouts().length > 0; } catch { /* treated as new */ }
-    if (hasData) {
-      box.querySelector('[data-welcome-title]').textContent = 'Install the app';
-      box.querySelector('[data-welcome-intro]').hidden = true;
-    }
-    box.hidden = false;
-    box.querySelector('[data-welcome-done]').addEventListener('click', () => {
-      try { localStorage.setItem(H.welcomeKey, JSON.stringify({ v: 1, dismissedAt: new Date().toISOString(), dismissed: true })); } catch { /* hidden for now */ }
-      box.hidden = true;
-      // Focus continues at the page's main action (C9), or the main content.
-      ($('[data-workout-panel] :is(a.button, button)') ?? $('#main-content')).focus({ preventScroll: true });
-    });
+    const how = [...box.querySelectorAll('[data-welcome-how]')].filter(line => platform === 'both' || line.dataset.welcomeHow === platform);
+    for (const line of box.querySelectorAll('[data-welcome-how]')) line.hidden = !how.includes(line);
+    const device = platform === 'both' ? 'device' : 'phone';
+    box.querySelector('[data-welcome-device]').textContent = device;
+    const showInstall = on => { box.hidden = !on || !H.showWelcome({ dismissed: dismissed(), installed, preview }); };
+    box.querySelector('[data-welcome-done]').addEventListener('click', () => { dismiss(); box.hidden = true; leave(); });
+    // With nothing saved here, the three steps of the first run (first-run.js, 2026-12-19); else this install card.
+    if (window.firstRun) window.firstRun.start({ box: steps, preview, installed, dismissed, device, how, showInstall, dismiss, leave });
+    else showInstall(true);
   }
 
   // ---------- data ----------

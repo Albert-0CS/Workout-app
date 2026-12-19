@@ -65,7 +65,7 @@
   font-variant-numeric: tabular-nums;
 }
 .history-row-arrow { flex-shrink: 0; color: var(--primary); font-size: 1.15em; }
-.history-section .history-last-session:hover, .history-section .history-workouts :is(a, button):hover { background: var(--surface); }
+@media (hover: hover) { .history-section .history-last-session:hover, .history-section .history-workouts :is(a, button):hover { background: var(--surface); } }
 
 .history-controls {
   margin-block: 16px;
@@ -96,9 +96,7 @@
   cursor: pointer;
 }
 
-.history-section button:hover {
-  color: var(--text);
-}
+@media (hover: hover) { .history-section button:hover { color: var(--text); } }
 
 .history-section button[aria-pressed="true"] {
   background: var(--surface-tonal);
@@ -190,7 +188,7 @@
   color: var(--text);
   font-size: clamp(1.4rem, 3vw, 2rem);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.035em;
+  letter-spacing: var(--track-display);
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
@@ -228,7 +226,7 @@
   white-space: normal;
   text-underline-offset: 3px;
 }
-.history-volume-values tbody button:hover { text-decoration: underline; }
+@media (hover: hover) { .history-volume-values tbody button:hover { text-decoration: underline; } }
 
 @media (max-width: 430px) {
   .history-section .history-last-session, .history-section .history-workouts :is(a, button) {
@@ -253,9 +251,7 @@
   cursor: pointer;
 }
 
-.history-volume-values summary:hover {
-  color: var(--text);
-}
+@media (hover: hover) { .history-volume-values summary:hover { color: var(--text); } }
 
 .history-table {
   width: 100%;
@@ -321,7 +317,7 @@
   color: var(--text);
   font-size: clamp(1.2rem, 2.6vw, 1.6rem);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.025em;
+  letter-spacing: var(--track-title);
   line-height: 1.15;
   overflow-wrap: anywhere;
 }

@@ -11,6 +11,7 @@
   <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="first-run.css">
   <link rel="stylesheet" href="coach-ai-home.css">
   <link rel="stylesheet" href="sheet-motion.css">
   <script src="motion.js" defer></script>
@@ -23,6 +24,7 @@
   <script src="records.js" defer></script>
   <script src="calendar-strip.js" defer></script>
   <script src="start-flow.js" defer></script>
+  <script src="first-run.js" defer></script>
   <script src="home.js" defer></script>
   <script src="home-data.js" defer></script>
   <script src="nutrition-data.js" defer></script>
@@ -54,15 +56,15 @@
       <a class="home-settings" href="settings.html" aria-label="Settings" data-settings-link><span class="app-icon" data-icon="gear" aria-hidden="true"></span></a>
     </div>
 
-    <!-- First open (2026-12-09): three lines and how to install. home.js shows it on every visit to Home until Got it,
-         before the first paint, never in the installed app or the sample preview. It shows only this device's own
-         instruction, and with data already saved it skips the first line and is titled Install the app. -->
+    <!-- First open: with nothing saved, the first run's three steps (first-run.js draws them here, 2026-12-19); else the
+         short install card, on every visit to Home until Got it, never in the installed app or the sample preview. It
+         shows only this device's own instruction. -->
+    <section class="home-welcome first-run" aria-labelledby="first-run-title" data-first-run hidden></section>
     <section class="home-welcome" aria-labelledby="welcome-title" data-welcome hidden>
       <div class="home-welcome-head">
-        <h2 class="home-card-title" id="welcome-title" data-welcome-title>Welcome</h2>
+        <h2 class="home-card-title" id="welcome-title" data-welcome-title>Install the app</h2>
         <button class="button home-welcome-done" type="button" data-welcome-done>Got it</button>
       </div>
-      <p data-welcome-intro>Log workouts, food and body weight. Every target comes with its reason.</p>
       <p>Everything stays on this <span data-welcome-device>phone</span> unless you turn on the AI coach. No account.</p>
       <p>Add it to your Home Screen: it works with no signal, and a browser tab can lose your data if left unopened.</p>
       <p class="home-welcome-how" data-welcome-how="ios">In Safari, tap Share <svg class="home-welcome-share" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M7 11H5.5v9.5h13V11H17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>, then Add to Home Screen.</p>

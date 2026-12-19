@@ -27,7 +27,7 @@
   font: inherit;
   font-size: 1rem;
 }
-.library-field :is(input, select):hover { border-color: var(--primary-border); }
+@media (hover: hover) { .library-field :is(input, select):hover { border-color: var(--primary-border); } }
 .library-field select { cursor: pointer; }
 .library-toolbar, .library-actions {
   display: flex;
@@ -53,7 +53,7 @@
 .library-path li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .library-path :is(a, [aria-current]) { display: flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .library-path a { color: var(--primary); text-underline-offset: .2em; }
-.library-path a:hover { color: var(--primary-hover); }
+@media (hover: hover) { .library-path a:hover { color: var(--primary-hover); } }
 .library-path [aria-current] { font-weight: var(--weight-text); }
 .library-path li:has(.path-divider) [aria-current] { color: var(--primary); }
 .path-divider { color: var(--muted); }
@@ -147,7 +147,7 @@
 .offline-guides-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .library-about { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); margin-block-start: var(--space-8); color: var(--muted); font-size: var(--font-label); }
 .library-about a { display: inline-flex; align-items: center; min-height: 44px; color: var(--primary); text-underline-offset: .2em; }
-.library-about a:hover { color: var(--primary-hover); }
+@media (hover: hover) { .library-about a:hover { color: var(--primary-hover); } }
 
 /* Pressed states (P6) on the library's own buttons and tags. */
 .library :is(.button, .exercise-tags button):active { transform: scale(.97); }
@@ -190,14 +190,15 @@
 .exercise-result h2 {
   font-size: clamp(1.125rem, 2.5vw, 1.4rem);
   font-weight: var(--weight-title);
-  letter-spacing: -.01em;
+  letter-spacing: var(--track-title);
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 .exercise-result-link { text-decoration: none; }
 .exercise-result-link::after { content: ''; position: absolute; inset: 0; }
-.exercise-result:has(.exercise-result-link:hover) { background: var(--surface-raised); }
-.exercise-result-link:hover { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .15em; }
+@media (hover: hover) { .exercise-result:has(.exercise-result-link:hover) { background: var(--surface-raised); } }
+.exercise-result:has(.exercise-result-link:active) { background: var(--surface-raised); }
+@media (hover: hover) { .exercise-result-link:hover { text-decoration: underline; text-decoration-color: var(--primary); text-underline-offset: .15em; } }
 .exercise-result-link:focus-visible { outline: none; }
 .exercise-result-link:focus-visible::after { border-radius: var(--radius-lg); outline: 2px solid var(--primary); outline-offset: -2px; }
 .exercise-result-link span { margin-inline-start: .15em; color: var(--primary); }

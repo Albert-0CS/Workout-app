@@ -23,15 +23,15 @@
 .segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
 
 .button-link { border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
-.button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+@media (hover: hover) { .button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; } }
 
 /* Date row */
 .date-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
 .date-step { width: 44px; padding: 0; background: var(--surface); font-size: 1.375rem; line-height: 1; }
 .date-step:disabled { opacity: .35; cursor: default; }
-.date-step:disabled:hover { border-color: transparent; background: var(--surface); }
+@media (hover: hover) { .date-step:disabled:hover { border-color: transparent; background: var(--surface); } }
 .date-label { display: grid; justify-items: center; min-height: 52px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
-.date-label:hover { border-color: var(--primary-border); }
+@media (hover: hover) { .date-label:hover { border-color: var(--primary-border); } }
 .date-label strong { font-size: 1rem; font-weight: var(--weight-title); }
 .date-label span { color: var(--muted); font-size: .8125rem; }
 .date-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -41,7 +41,7 @@
 /* Summary card */
 .summary { display: grid; gap: var(--space-4); margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--primary-border); border-radius: var(--radius-xl); background: var(--surface); }
 .kcal-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.kcal-value { font-size: 2.25rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.kcal-value { font-size: 2.25rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
 .kcal-of { color: var(--muted); font-size: var(--font-label); }
 .kcal-left { margin-top: var(--space-1); color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
 .kcal-left.is-over, .macro-left.is-over { color: var(--muted); }
@@ -66,7 +66,7 @@
 .slots { display: grid; gap: var(--space-3); margin-top: var(--space-5); }
 .slot { padding: var(--space-4) var(--space-4) var(--space-2); border-radius: var(--radius-lg); background: var(--surface); }
 .slot-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.slot-head h2 { font-size: 1rem; font-weight: var(--weight-title); }
+.slot-head h2 { font-size: 1rem; font-weight: var(--weight-title); letter-spacing: var(--track-text); }
 .slot-kcal { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
 /* A meal's own totals (2026-12-09): kcal and its share of the day, then P, C and F, right-aligned in small type; at
    320 px the two lines still fit beside the meal's name. */
@@ -79,7 +79,7 @@
 .slot-macros { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .entries { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--surface-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.row:hover { border-color: var(--primary-border); }
+@media (hover: hover) { .row:hover { border-color: var(--primary-border); } }
 .row-main { min-width: 0; }
 .row-name { display: block; font-weight: var(--weight-text); overflow-wrap: anywhere; }
 /* A long USDA name is cut to two lines on the day only (2026-12-17); the saved name, the button's name and the sheet it
@@ -128,7 +128,7 @@ dialog.sheet {
   /* A focused field scrolls in above the sticky action row, not behind it. */
   scroll-padding-bottom: 120px;
 }
-dialog.sheet::backdrop { background: #000a; }
+dialog.sheet::backdrop { background: #000b; }
 .sheet-inner { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4) var(--space-4) 0; }
 /* The space under the last row; the sticky action row may cover it while it sticks. */
 .sheet-inner::after { content: ''; height: env(safe-area-inset-bottom, 0px); }
@@ -183,10 +183,10 @@ dialog.sheet::backdrop { background: #000a; }
 .more-rows { justify-self: start; }
 .stepper { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; gap: var(--space-2); }
 .stepper .button { min-height: 52px; padding: 0; border-color: var(--border); background: var(--surface-raised); font-size: 1.375rem; }
-.stepper output { display: grid; justify-items: center; text-align: center; font-size: 1.5rem; font-weight: var(--weight-title); font-variant-numeric: tabular-nums; }
-.stepper output small { color: var(--muted); font-size: .8125rem; font-weight: var(--weight-text); overflow-wrap: anywhere; }
+.stepper output { display: grid; justify-items: center; text-align: center; font-size: 1.5rem; letter-spacing: var(--track-display); font-weight: var(--weight-title); font-variant-numeric: tabular-nums; }
+.stepper output small { letter-spacing: var(--track-text); color: var(--muted); font-size: .8125rem; font-weight: var(--weight-text); overflow-wrap: anywhere; }
 .live { display: grid; gap: 2px; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); font-variant-numeric: tabular-nums; }
-.live strong { font-size: 1.125rem; }
+.live strong { font-size: 1.125rem; letter-spacing: var(--track-title); }
 .big { min-height: 52px; font-size: 1rem; }
 .serving-rows { display: grid; gap: var(--space-2); }
 .serving-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 44px; align-items: end; gap: var(--space-2); }
@@ -195,7 +195,7 @@ dialog.sheet::backdrop { background: #000a; }
    in sight above the on-screen keyboard however long the view is. */
 .sheet-actions { position: sticky; z-index: 1; bottom: 0; display: grid; gap: var(--space-2); margin-inline: calc(var(--space-4) * -1); padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); background: var(--surface); }
 .button-danger { border-color: var(--border); background: transparent; color: var(--error); }
-.button-danger:hover { border-color: var(--error); background: transparent; }
+@media (hover: hover) { .button-danger:hover { border-color: var(--error); background: transparent; } }
 
 /* Targets (2c): the links under the summary, the training-day chip, the 2 kg prompt, and the setup and result views. */
 .target-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: calc(var(--space-2) * -1) 0 calc(var(--space-2) * -1) calc(var(--space-2) * -1); }

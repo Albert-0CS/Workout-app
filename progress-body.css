@@ -4,9 +4,9 @@
 .history-page { --dock-height: 0px; }
 .food-message { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
 .button-link { border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
-.button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; }
+@media (hover: hover) { .button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; } }
 .button-danger { border-color: var(--border); background: transparent; color: var(--error); }
-.button-danger:hover { border-color: var(--error); background: transparent; }
+@media (hover: hover) { .button-danger:hover { border-color: var(--error); background: transparent; } }
 .big { min-height: 52px; font-size: 1rem; }
 .note { color: var(--muted); font-size: .8125rem; text-wrap: pretty; }
 .note.is-warning { color: var(--amber); }
@@ -21,7 +21,7 @@
 /* Rows in a sheet's list (weigh-ins, readings, measurements). */
 .picks { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); background: var(--surface-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.row:hover { border-color: var(--primary-border); }
+@media (hover: hover) { .row:hover { border-color: var(--primary-border); } }
 .row-main { min-width: 0; }
 .row-name { display: block; font-weight: var(--weight-text); overflow-wrap: anywhere; }
 .row-sub { display: block; color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
@@ -57,7 +57,7 @@ dialog.sheet {
   overscroll-behavior: contain;
   scroll-padding-bottom: 120px;
 }
-dialog.sheet::backdrop { background: #000a; }
+dialog.sheet::backdrop { background: #000b; }
 .sheet-inner { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4) var(--space-4) 0; }
 .sheet-inner::after { content: ''; height: env(safe-area-inset-bottom, 0px); }
 .sheet-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
@@ -84,7 +84,7 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 .progress-card { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
 .progress-head h2 { font-size: 1rem; font-weight: var(--weight-title); }
 .progress-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.progress-big span { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.progress-big span { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
 .progress-big small { color: var(--muted); font-size: var(--font-label); }
 .progress-line { font-weight: var(--weight-text); text-wrap: pretty; }
 .progress-mass { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-weight: var(--weight-text); font-variant-numeric: tabular-nums; }

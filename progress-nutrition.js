@@ -88,7 +88,7 @@
       // The first impression (P7): what will show here, and the way in.
       const start = el('a', { class: 'button button-primary history-start', href: 'nutrition.html?add=1', 'data-nw-log': '' }, 'Log food');
       setLead(future ? `No food logged up to today. ${plural(future, 'day')} logged after today ${future === 1 ? 'is' : 'are'} not shown yet. `
-        : 'No food logged yet. Log your first meal and your week shows up here: calories against your target, and protein, carbs and fat. ', start);
+        : 'No food logged yet. Log your first meal to see your week here. ', start);
       lead.classList.add('history-empty');
       box.hidden = true;
       model = null;
@@ -194,7 +194,7 @@
 
   // What the dashed line is, in words (P5, P16), or why there is none.
   function keyText(target, shown, what, text) {
-    if (target === null) return 'No target for these days. Set your targets on the Nutrition tab to see them here.';
+    if (target === null) return 'No target for these days. Set targets on the Nutrition tab.';
     if (shown === 'empty' || !shown) return `Your ${what}: ${text(target)}.`;
     return `Dashed line: your ${what}, ${text(target)}.`;
   }
@@ -241,7 +241,7 @@
     else row('average', 'Average a day', 'Nothing logged', 'No food logged in this week.');
     // A past week counts all 7 days; this week counts today once something is logged (review 2, S5).
     row('logged', 'Days logged', `${D.fmtInt(s.logged.logged)} of ${D.fmtInt(s.logged.of)}`,
-      week.current ? 'Counted from your first logged day, today once something is logged.' : 'Counted from your first logged day.');
+      week.current ? 'Since your first logged day. Today counts once you log food.' : 'Since your first logged day.');
     if (s.within.of) row('within', 'Near your calorie target', `${D.fmtInt(s.within.within)} of ${plural(s.within.of, 'day')}`, `Within ${Math.round(H.settings.withinShare * 100)} % of that day's target.`);
     else if (!week.logged) row('within', 'Near your calorie target', 'Nothing logged', `No food logged ${week.current ? 'this week yet' : 'that week'}.`);
     else row('within', 'Near your calorie target', 'No target', model.picker.any ? 'None of these days had a target.' : 'Set your targets on the Nutrition tab to compare.');

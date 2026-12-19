@@ -4,7 +4,7 @@
 .program-setup h1 { margin-bottom: var(--space-2); }
 .program-setup h1:focus { outline: none; }
 .program-setup h2 { margin: var(--space-6) 0 var(--space-2); }
-.program-setup h3 { margin: 0 0 var(--space-2); font-size: 1rem; font-weight: var(--weight-title); letter-spacing: -.01em; }
+.program-setup h3 { margin: 0 0 var(--space-2); font-size: 1rem; font-weight: var(--weight-title); letter-spacing: var(--track-text); }
 .program-lead, .program-hint { max-width: 60ch; color: var(--text-soft); }
 .program-hint { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); }
 .program-step-count { display: inline-block; margin-bottom: var(--space-2); padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--surface-raised); color: var(--muted); font-size: .75rem; }
@@ -228,7 +228,7 @@ html:has(.program-save:not([hidden])) { scroll-padding-bottom: calc(var(--app-ta
   text-align: start;
   cursor: pointer;
 }
-.program-picker-result:hover .program-exercise-name { color: var(--primary-hover); }
+@media (hover: hover) { .program-picker-result:hover .program-exercise-name { color: var(--primary-hover); } }
 .program-picker-result[aria-disabled="true"] { cursor: default; }
 .program-picker-result[aria-disabled="true"] .program-exercise-name { color: var(--muted); }
 .program-picker-add { flex-shrink: 0; color: var(--primary); font-size: var(--font-label); }

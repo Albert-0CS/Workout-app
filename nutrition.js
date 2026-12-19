@@ -144,6 +144,9 @@
   // Home's links say ?water=1 or ?steps=1; Settings' rows (2026-12-19) say ?targets=1, ?water=goal and ?steps=goal.
   const askedWith = key => new URLSearchParams(location.search).get(key);
   let askedFor = ['water', 'steps'].find(key => ['1', 'goal'].includes(askedWith(key))) ?? (askedWith('targets') === '1' ? 'targets' : null);
+  // The first run (first-run.js) also sends the goal picked there, and then=program when the program setup comes next.
+  const askedAim = askedFor === 'targets' && D.goals.includes(askedWith('goal')) ? askedWith('goal') : null;
+  const askedThen = askedFor === 'targets' && askedWith('then') === 'program';
   const askedGoal = askedFor !== null && askedWith(askedFor) === 'goal';
   let loadCount = 0;
   async function load() {
@@ -180,7 +183,11 @@
         if (state.view === 'day' && state.shown === state.today) {
           extraOpener = open === 'targets' ? (state.todayTarget ? 'data-open-menu' : 'data-set-targets') : open === 'water' ? 'data-water-edit' : 'data-steps-edit';
           begin();
-          if (open === 'targets') showTargetSetup(); else if (open === 'water') showWater(); else showSteps();
+          if (open === 'targets') {
+            // Saved or not, closing the sheet goes on to the program setup picked in the first run.
+            if (askedThen) sheet.addEventListener('close', () => { location.href = 'program.html?new=1'; }, { once: true });
+            showTargetSetup(setupDraft(askedAim));
+          } else if (open === 'water') showWater(); else showSteps();
           const goal = askedGoal ? body.querySelector(`[data-${open}-goal]`) : null;
           goal?.focus({ preventScroll: true });
           goal?.scrollIntoView({ block: 'center' });
@@ -419,7 +426,7 @@
     if (!check || check.date === state.notNow) { put(box); return; }
     const unit = unitNow();
     const text = check.kind === 'lowFat'
-      ? `Your ${now?.from === 'log' ? 'latest body fat reading' : 'saved body fat'} is ${check.bodyFat} %, under ${check.line} %. Losing weight isn't offered at this body fat. You can hold or gain. Work your targets out again?`
+      ? `Your ${now?.from === 'log' ? 'latest body fat reading' : 'saved body fat'} is ${check.bodyFat} %, under ${check.line} %. Losing weight isn't offered at this body fat. You can maintain or gain. Work your targets out again?`
       : `Your weight trend is ${D.weekly(check.kg, unit)} ${check.kg > 0 ? 'up' : 'down'} from when you set your targets. Work them out again with your new weight?`;
     const notNow = async () => {
       try {
@@ -870,23 +877,33 @@
   let dirty = false;
   body.addEventListener('input', event => { if (event.target.type !== 'search') dirty = true; });
   const keepTyping = () => toast('Not saved yet. Use Back or Done to leave without saving.');
-  // A drag down asks this first (sheet-motion.js): the same rule as the backdrop and Escape.
-  const mayClose = () => {
-    if (body.querySelector('[data-leave-confirm]')) return false;
-    if (dirty) keepTyping();
-    return !dirty;
-  };
-  sheet.addEventListener('click', event => {
-    if (event.target !== sheet) return;
-    if (dirty) keepTyping();
-    else closeSheet();
+  // The one way out of the sheet for a tap outside, Escape and a drag down: it closes, or a view that has its own question
+  // asks it (the targets setup), or it says how to leave. True when the sheet closed, so a drag knows to spring back.
+  // from: what has focus, which Keep editing gives back. A press takes focus before its click comes, so for one it is
+  // what had it as the press began (heldFocus).
+  let heldFocus = null;
+  sheet.addEventListener('pointerdown', () => { heldFocus = document.activeElement; }, true);
+  function leaveSheet(from = document.activeElement) {
+    const asking = body.querySelector('[data-leave-keep]');
+    if (asking) { asking.focus(); return false; }
+    if (!dirty) { closeSheet(); return true; }
+    const text = body.querySelector('[data-leave-ask]')?.dataset.leaveAsk;
+    if (text) askLeave(() => closeSheet(), from, text); else keepTyping();
+    return false;
+  }
+  sheet.addEventListener('click', event => { if (event.target === sheet) leaveSheet(heldFocus); });
+  // Escape is taken at the key: Chrome lets a page refuse only the first cancel, so a second Escape would close the sheet.
+  sheet.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing || !dirty) return;
+    event.preventDefault();
+    leaveSheet();
   });
   sheet.addEventListener('cancel', event => {
     // While "Leave without saving?" is showing, Escape does nothing: the question is already on screen (review 1, Could 4).
     if (body.querySelector('[data-leave-confirm]')) { event.preventDefault(); return; }
     if (!dirty) return;
     event.preventDefault();
-    keepTyping();
+    leaveSheet();
   });
   sheet.addEventListener('close', () => { dirty = false; placeToast(); quiet(); });
 
@@ -895,9 +912,16 @@
   // on Log, nor the second tap of Log on the tab bar under the closed sheet, nor an entry's Save on Add food. The logger
   // guards its ticks the same way (guardTaps). Taps made by script are never held.
   let quietUntil = 0;
-  const quiet = () => { quietUntil = Date.now() + 350; };
+  // Quick taps on the setup's Back all count. Its Next is held like the rest, so a double tap never passes a question
+  // unseen (body fat may be left blank).
+  let quietFrom = null;
+  const quiet = () => {
+    quietUntil = Date.now() + 350;
+    quietFrom = pressed?.matches('[data-setup-back]') ? '[data-setup-back]' : null;
+  };
   document.addEventListener('click', event => {
     if (!event.isTrusted || Date.now() >= quietUntil) return;
+    if (quietFrom && event.target.closest?.(quietFrom)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
@@ -997,10 +1021,10 @@
       // A message from the day screen does not follow into a new sheet (its Undo ends when you start something else).
       clearTimeout(toastTimer);
       clearToast();
-      if (SM) SM.open(sheet, { guard: mayClose }); else sheet.showModal();
+      if (SM) SM.open(sheet, { guard: leaveSheet }); else sheet.showModal();
       placeToast();
     } else {
-      SM?.open(sheet, { guard: mayClose });   // on its way out: a new view brings it back
+      SM?.open(sheet, { guard: leaveSheet });   // on its way out: a new view brings it back
       body.querySelector('#sheet-title')?.focus({ preventScroll: true });
       quiet();
     }
@@ -1036,6 +1060,7 @@
   // today whatever day is shown).
   // ask (P15, 2026-12-09): on a food's form, Back or Done with changes typed first asks "Leave without saving?" in the
   // sheet (Keep editing, Discard changes), saying honestly what would be lost; nothing is thrown away silently.
+  // ask as a text: that question, also for a tap outside, Escape and a drag down (leaveSheet).
   function top(title, back, line = null, { ask = false } = {}) {
     const forDay = line ?? (sheetDay === state.today ? null : `For ${D.dayDate(sheetDay, state.today)}`);
     const leave = () => {
@@ -1045,20 +1070,25 @@
       back();
     };
     const go = event => {
-      if (ask && dirty) { askLeave(leave, event.currentTarget); return; }
+      if (ask && dirty) { askLeave(leave, event.detail ? heldFocus : event.currentTarget, ask === true ? undefined : ask); return; }
       leave();
     };
     return h('div', { class: 'sheet-top' },
       h('div', {}, h('h2', { id: 'sheet-title', tabindex: '-1', text: title }), forDay ? h('p', { text: forDay }) : null),
       // Back leaves the view without saving, so what was typed there no longer holds the sheet open.
-      h('button', { class: 'button button-quiet', type: 'button', text: back ? 'Back' : 'Done', autofocus: true, 'data-sheet-leave': true, onclick: go }));
+      h('button', { class: 'button button-quiet', type: 'button', text: back ? 'Back' : 'Done', autofocus: true, 'data-sheet-leave': true, 'data-leave-ask': typeof ask === 'string' ? ask : null, onclick: go }));
   }
-  function askLeave(leave, from) {
+  function askLeave(leave, from, text = 'Leave without saving? The changes you made to this food will be lost.') {
     body.querySelector('[data-leave-confirm]')?.remove();
-    const keep = h('button', { class: 'button', type: 'button', text: 'Keep editing', 'data-leave-keep': true, onclick: () => { box.remove(); from?.focus(); } });
+    const keep = h('button', { class: 'button', type: 'button', text: 'Keep editing', 'data-leave-keep': true, onclick: () => {
+      box.remove();
+      // Gone (a choice is drawn again at each pick) or no control: the first one of the screen.
+      const controls = [...body.querySelectorAll('input, select, textarea, button, a[href]')].filter(usable);
+      (controls.includes(from) ? from : controls.find(node => !node.closest('.sheet-top')) ?? controls[0])?.focus();
+    } });
     const box = h('div', { class: 'leave-confirm', role: 'group', 'aria-labelledby': 'leave-confirm-text', 'data-leave-confirm': true },
       // No alert role: the group's name is the question, spoken once as focus moves into it (review 1, Could 4).
-      h('p', { id: 'leave-confirm-text', text:'Leave without saving? The changes you made to this food will be lost.' }),
+      h('p', { id: 'leave-confirm-text', text }),
       h('div', { class: 'leave-actions' }, keep,
         h('button', { class: 'button button-danger', type: 'button', text: 'Discard changes', 'data-leave-discard': true, onclick: leave })));
     body.querySelector('.sheet-top')?.after(box);
@@ -2185,7 +2215,7 @@
   }
 
   // ---------- targets (2c) ----------
-  // Spec: "Nutrition - Targets". The setup asks a few questions on one screen, the result shows each number with its
+  // Spec: "Nutrition - Targets". The setup asks one question a screen (2026-12-19, target-steps.js), the result shows each number with its
   // reason and lets you change any of them, and Save writes a targets record from today (earlier days keep theirs).
   // The arithmetic is nutritionData's (calculateTargets, editTargets, readSetup, readTargetNumbers).
   const T = D.targetSettings;
@@ -2196,21 +2226,23 @@
   const sexNames = { male: 'Male', female: 'Female', unsaid: 'Prefer not to say' };
   // Under 14 by the strict count (D50): typing your own only.
   const underAgeText = 'Calculated targets are for ages 14 and up. You can type your own targets.';
-  const goalNames = { lose: 'Lose', hold: 'Hold', gain: 'Gain' };
+  const goalNames = { lose: 'Lose', hold: 'Maintain', gain: 'Gain' };
+  const lowFatText = 'Losing weight isn\'t offered at this body fat. You can maintain or gain.';
   const fmtPercent = n => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
   // Where the setup starts: your earlier answers, and the weight from your latest weigh-in (in the app's unit, D6).
-  function setupDraft() {
+  // aim: the goal picked in the first run; targets you already have keep theirs.
+  function setupDraft(aim = null) {
     const unit = unitNow();
     const profile = state.profile && typeof state.profile === 'object' ? state.profile : {};
     const before = state.todayTarget?.inputs ?? {};
     const latest = weighIns().at(-1);
-    const draft = { unit, sex: D.sexes.includes(profile.sex) ? profile.sex : null, birthYear: Number.isInteger(profile.birthYear) ? String(profile.birthYear) : '',
+    const draft = { unit, touched: false, sex: D.sexes.includes(profile.sex) ? profile.sex : null, birthYear: Number.isInteger(profile.birthYear) ? String(profile.birthYear) : '',
       cm: '', ft: '', inch: '', weight: '', weightFrom: null,
       // From your latest logged body fat (2d), else your saved answers.
       bodyFat: typeof profile.bodyFat === 'number' && Number.isFinite(profile.bodyFat) ? String(profile.bodyFat) : '', bodyFatFrom: null,
       activity: D.activities.some(a => a.key === profile.activity) ? profile.activity : null,
-      goal: D.goals.includes(before.goal) ? before.goal : 'lose', pace: before.pacePercent > 0 ? before.pacePercent : null };
+      goal: D.goals.includes(before.goal) ? before.goal : aim ?? 'lose', pace: before.pacePercent > 0 ? before.pacePercent : null };
     const cm = typeof profile.heightCm === 'number' && profile.heightCm > 0 ? profile.heightCm : null;
     if (cm && unit === 'kg') draft.cm = String(D.round1(cm));
     if (cm && unit === 'lb') {
@@ -2228,6 +2260,10 @@
       draft.bodyFat = String(now.value);
       draft.bodyFatFrom = now.day;
     }
+    // With your answers already saved it opens on a short list of them (listed), so changing one takes a tap or two.
+    const ready = D.readSetup(draft, { unit, year: thisYear() });
+    draft.listed = Boolean(state.todayTarget?.inputs) || (ready.ok && !ready.underAge);
+    draft.step = draft.listed ? 'list' : 'sex';
     return draft;
   }
 
@@ -2263,78 +2299,142 @@
     return { node: h('div', { class: 'target-q' }, h('p', { class: 'target-q-label', id: `choice-${key}-label`, text: label }), group, errorNode), draw };
   }
 
-  function showTargetSetup(draft = setupDraft(), errors = {}) {
+  // draft.step: the screen shown, kept in the draft, so Back from the result returns to it. from: the way it slides in
+  // ('16px' going on, '-16px' going back), null when it only redraws.
+  // A first setup goes one question a screen. With draft.listed it opens on the list of answers ('list'): a row opens its
+  // screen, where Back drops what was changed there and Keep answer keeps it, and both return to the list.
+  function showTargetSetup(draft = setupDraft(), errors = {}, from = null) {
+    const steps = window.targetSteps;
+    // An older nutrition.html with this script (the moment an update lands): the page is read again to get its match, once
+    // a visit (Home's mark for the same thing, home.js), then it says so.
+    if (!steps) {
+      const mark = 'workout-optimizer:home-markup-reload';
+      let again = false;
+      try { again = sessionStorage.getItem(mark) === '1'; if (!again) sessionStorage.setItem(mark, '1'); } catch { again = true; }
+      if (again) toast(updated); else location.reload();
+      return;
+    }
+    const onList = draft.step === 'list';
+    const step = draft.step = onList ? 'list' : steps.move(draft, draft.step, 0);
     const unit = draft.unit;
-    const bind = (node, key) => { node.addEventListener('input', () => { draft[key] = node.value; clearError(node); update(); }); return node; };
-    const sex = choice({ label: 'Sex used by the formula', key: 'sex', error: errors.sex, get: () => draft.sex, set: value => { draft.sex = value; },
-      options: () => D.sexes.map(value => ({ value, name: sexNames[value] })) });
-    const born = bind(numberInput(draft.birthYear, 'numeric', { 'data-t': 'birthYear', maxlength: 4 }), 'birthYear');
-    const underAgeNote = h('p', { class: 'note', 'data-under-14': true, hidden: true, text: underAgeText });
-    const heightPart = unit === 'kg'
-      ? field('Height in cm', bind(numberInput(draft.cm, 'decimal', { 'data-t': 'cm' }), 'cm'), errors.height)
-      : h('div', { class: 'target-height' }, h('div', { class: 'grid-2' },
-        field('Height ft', bind(numberInput(draft.ft, 'numeric', { 'data-t': 'ft' }), 'ft'), errors.height),
-        field('in', bind(numberInput(draft.inch, 'decimal', { 'data-t': 'inch' }), 'inch'))));
-    const weightField = field(`Current weight in ${unit}`, bind(numberInput(draft.weight, 'decimal', { 'data-t': 'weight' }), 'weight'), errors.weight);
-    const weightNote = draft.weightFrom ? h('p', { class: 'note', text: `From your weigh-in on ${D.dayDate(draft.weightFrom, state.today)}. Change it if it is not right now.` }) : null;
-    // Body fat (D53): optional. With it, resting energy and protein come from your lean mass.
-    const fatField = field('Body fat % (optional)', bind(numberInput(draft.bodyFat, 'decimal', { 'data-t': 'bodyFat' }), 'bodyFat'), errors.bodyFat);
-    const fatNote = h('p', { class: 'note', 'data-fat-from': draft.bodyFatFrom ? true : null,
-      text: draft.bodyFatFrom ? `From your body fat reading on ${D.dayDate(draft.bodyFatFrom, state.today)}. Leave blank if you don't know it.` : 'Leave blank if you don\'t know it.' });
-    const activity = choice({ label: 'How active are you?', key: 'activity', list: true, error: errors.activity, get: () => draft.activity, set: value => { draft.activity = value; },
-      options: () => D.activities.map(level => ({ value: level.key, name: level.name, text: level.text })) });
-    const activityNote = h('p', { class: 'note', text: 'Your workouts are already counted in this, so calories burned in training are not added back.' });
-    const lowFatNote = h('p', { class: 'note', 'data-low-fat': true, hidden: true, text: 'Losing weight isn\'t offered at this body fat. You can hold or gain.' });
+    const bind = (node, key) => { node.addEventListener('input', () => { draft[key] = node.value; draft.touched = true; clearError(node); update(); }); return node; };
+    const typed = (key, mode, attrs = {}) => bind(numberInput(draft[key], mode, { 'data-t': key, enterkeyhint: 'next', ...attrs }), key);
+    const ask = options => choice({ error: errors[options.key], ...options, set: value => { options.set(value); draft.touched = true; } });
+    const note = (text, attrs = {}) => h('p', { class: 'note', ...attrs, text });
     const read = () => D.readSetup(draft, { unit, year: thisYear() });
-    const startPace = goal => T.startPace[goal];
-    const goal = choice({ label: 'Your goal', key: 'goal', error: errors.goal, get: () => (draft.goal === 'lose' && read().lowFat ? null : draft.goal),
-      set: value => { draft.goal = value; draft.pace = value === 'hold' ? null : startPace(value); delete errors.goal; delete errors.pace; },
-      options: () => D.goals.map(value => ({ value, name: goalNames[value], unavailable: value === 'lose' && read().lowFat })),
-      after: () => update() });
-    const paceBox = h('div', { 'data-pace-box': true });
-    const drawPace = () => {
-      if (!draft.goal || draft.goal === 'hold' || (draft.goal === 'lose' && read().lowFat)) { put(paceBox); return; }
-      const weightKg = read().values.weightKg;
-      const pace = choice({ label: `How fast to ${draft.goal}, as a share of your weight a week`, key: 'pace',
-        error: errors.pace, get: () => draft.pace, set: value => { draft.pace = value; delete errors.pace; }, after: () => drawPace(),
-        options: () => T.paces[draft.goal].map(value => ({ value, name: `${fmtPercent(value)} %` })) });
-      const chosen = draft.pace && weightKg ? `${fmtPercent(draft.pace)} % = ${D.paceText(draft.pace, weightKg, unit)}.` : 'The pace in your unit shows once your weight is in.';
-      put(paceBox, pace.node, h('p', { class: 'note', 'data-pace-text': true, text: chosen }));
+    const nav = h('div', { class: 'setup-nav' });
+    const count = h('span', { 'data-setup-count': true, role: 'status' });
+    // As you type or pick: the notes that depend on the answers so far. A screen adds its own.
+    let onChange = () => {};
+    const handLink = () => h('button', { class: 'button button-link', type: 'button', text: 'Type your own targets instead', 'data-hand-entry': true, onclick: () => toHand() });
+    // The list: each answer's name and value. One with something to fix says so; Work it out opens it.
+    const answers = {
+      sex: () => ['Sex', sexNames[draft.sex]],
+      birthYear: () => ['Birth year', draft.birthYear],
+      height: () => ['Height', unit === 'kg' ? `${draft.cm} cm` : `${draft.ft} ft ${draft.inch || 0} in`],
+      weight: () => ['Weight', `${draft.weight} ${unit}`],
+      bodyFat: () => ['Body fat', draft.bodyFat ? `${draft.bodyFat} %` : 'Not given'],
+      activity: () => ['Activity', D.activities.find(level => level.key === draft.activity)?.name],
+      goal: () => ['Goal', goalNames[draft.goal]],
+      pace: () => ['Pace', `${fmtPercent(draft.pace)} % a week`],
     };
-    // As you type: the under-14 note (D50), and Lose struck through under the body-fat line (D54). The pick and pace are
-    // kept, so a half-typed number ("3" on the way to "30") forgets nothing; Work it out refuses Lose under the line
-    // (M3, second review).
-    function update() {
-      const now = read();
-      underAgeNote.hidden = !now.underAge;
-      lowFatNote.hidden = !now.lowFat;
-      goal.draw();
-      drawPace();
+    const screens = {
+      list: () => {
+        const wrong = read().errors;
+        return [h('div', { class: 'setup-answers', role: 'group', 'aria-label': 'Your answers' }, steps.list(draft).map(key => {
+          const [name, value] = answers[key]();
+          return h('button', { class: 'button setup-answer', type: 'button', 'data-answer': key, onclick: () => openAnswer(key) },
+            h('span', { text: name }), ' ', h('span', { class: 'setup-answer-value', text: wrong[key] ? 'Needs an answer' : value }));
+        })), handLink()];
+      },
+      sex: () => [draft.listed ? null : note('A few questions, and the app works out a daily calorie target and a protein, carbs and fat split. You can change any number after.'),
+        ask({ label: 'Sex used by the formula', key: 'sex', get: () => draft.sex, set: value => { draft.sex = value; }, options: () => D.sexes.map(value => ({ value, name: sexNames[value] })) }).node,
+        draft.listed ? null : handLink()],
+      birthYear: () => {
+        const underAgeNote = note(underAgeText, { 'data-under-14': true, hidden: true });
+        onChange = now => { underAgeNote.hidden = !now.underAge; };
+        return [field('Birth year', typed('birthYear', 'numeric', { maxlength: 4 }), errors.birthYear), underAgeNote];
+      },
+      height: () => [unit === 'kg' ? field('Height in cm', typed('cm', 'decimal'), errors.height)
+        : h('div', { class: 'target-height' }, h('div', { class: 'grid-2' }, field('Height ft', typed('ft', 'numeric'), errors.height), field('in', typed('inch', 'decimal'))))],
+      weight: () => [field(`Current weight in ${unit}`, typed('weight', 'decimal'), errors.weight),
+        draft.weightFrom ? note(`From your weigh-in on ${D.dayDate(draft.weightFrom, state.today)}. Change it if it is not right now.`) : null],
+      // Body fat (D53): optional. With it, resting energy and protein come from your lean mass.
+      bodyFat: () => [field('Body fat % (optional)', typed('bodyFat', 'decimal'), errors.bodyFat),
+        note(draft.bodyFatFrom ? `From your body fat reading on ${D.dayDate(draft.bodyFatFrom, state.today)}. Leave blank if you don't know it.` : 'Leave blank if you don\'t know it.', { 'data-fat-from': draft.bodyFatFrom ? true : null })],
+      activity: () => [ask({ label: 'How active are you?', key: 'activity', list: true, get: () => draft.activity, set: value => { draft.activity = value; },
+        options: () => D.activities.map(level => ({ value: level.key, name: level.name, text: level.text })) }).node,
+        note('Your workouts are already counted in this, so calories burned in training are not added back.')],
+      // Lose is struck through under the body-fat line (D54). The pick is kept, and Next refuses it there (M3, second review).
+      goal: () => [ask({ label: 'Your goal', key: 'goal', error: errors.goal && read().lowFat ? lowFatText : errors.goal, get: () => (draft.goal === 'lose' && read().lowFat ? null : draft.goal),
+        set: value => { draft.goal = value; draft.pace = value === 'hold' ? null : T.startPace[value]; }, after: () => update(),
+        options: () => D.goals.map(value => ({ value, name: goalNames[value], unavailable: value === 'lose' && read().lowFat })) }).node,
+        read().lowFat ? note(lowFatText, { 'data-low-fat': true }) : null],
+      pace: () => {
+        const paceText = note('', { 'data-pace-text': true });
+        onChange = now => { paceText.textContent = draft.pace && now.values.weightKg ? `${fmtPercent(draft.pace)} % = ${D.paceText(draft.pace, now.values.weightKg, unit)}.` : 'The pace in your unit shows once your weight is in.'; };
+        return [ask({ label: `How fast to ${draft.goal}, as a share of your weight a week`, key: 'pace', get: () => draft.pace, set: value => { draft.pace = value; }, after: () => update(),
+          options: () => T.paces[draft.goal].map(value => ({ value, name: `${fmtPercent(value)} %` })) }).node, paceText];
+      },
+    };
+    const go = (key, way, wrong = {}) => { draft.step = key; showTargetSetup(draft, wrong, way); };
+    const openAnswer = (key, wrong) => { draft.opened = key; draft.before = { ...draft, before: null }; go(key, '16px', wrong); };
+    function toHand(underAge = false) {
+      dirty = Boolean(draft.touched);
+      showTargetHand({ underAge, sex: draft.sex, back: () => showTargetSetup(draft) });
     }
     const work = async () => {
       const now = read();
-      if (now.underAge) { dirty = false; showTargetHand({ underAge: true, sex: now.values.sex, back: () => showTargetSetup(draft) }); return; }
-      if (!now.ok) {
-        showTargetSetup(draft, now.errors);
-        // Focus goes to the first thing to fix: a field, or the first button of a choice.
-        const first = body.querySelector('[aria-invalid="true"]');
-        (first?.matches('[data-choice]') ? first.querySelector('button') : first)?.focus();
-        return;
-      }
-      const calc = D.calculateTargets(now.values);
-      showTargetResult({ inputs: now.values, calc, draft });
+      if (now.underAge) { toHand(true); return; }
+      const wrong = steps.firstWrong(draft, now.errors);
+      if (wrong && onList) { openAnswer(wrong, steps.errorsOn(now.errors, wrong)); return; }
+      if (wrong) { go(wrong, wrong === step ? null : steps.at(draft, wrong) < steps.at(draft, step) ? '-16px' : '16px', steps.errorsOn(now.errors, wrong)); return; }
+      showTargetResult({ inputs: now.values, calc: D.calculateTargets(now.values), draft });
     };
-    show(top(state.todayTarget ? 'Change your targets' : 'Set your targets', null, 'From today'),
-      h('p', { class: 'note', text: 'A few questions, and the app works out a daily calorie target and a protein, carbs and fat split. You can change any number after.' }),
-      sex.node,
-      field('Birth year', born, errors.birthYear), underAgeNote,
-      heightPart, weightField, weightNote, fatField, fatNote,
-      activity.node, activityNote,
-      goal.node, lowFatNote, paceBox,
-      h('button', { class: 'button button-link', type: 'button', text: 'Type your own targets instead', 'data-hand-entry': true,
-        onclick: () => { dirty = false; showTargetHand({ sex: draft.sex, back: () => showTargetSetup(draft) }); } }),
-      actions(action('Work it out', 'data-work-out', work)));
+    // Only this screen's answer holds you here; under 14 (D50) nothing more is asked, as no target is worked out.
+    const next = async () => {
+      const now = read();
+      if (step === 'birthYear' && now.underAge) { toHand(true); return; }
+      const wrong = steps.errorsOn(now.errors, step);
+      if (wrong[step]) go(step, null, wrong); else if (draft.listed) go('list', '-16px'); else go(steps.move(draft, step, 1), '16px');
+    };
+    const back = async () => {
+      if (draft.listed) { Object.assign(draft, draft.before); go('list', '-16px'); } else go(steps.move(draft, step, -1), '-16px');
+    };
+    let lastDrawn = null;
+    function update() {
+      const last = onList || (!draft.listed && steps.isLast(draft, step));
+      const place = draft.listed ? '' : `Question ${steps.at(draft, step) + 1} of ${steps.list(draft).length}`;
+      if (count.textContent !== place) count.textContent = place;
+      // Only Maintain changes the button (there is no pace screen after it); else it stays, so a tap on it is never lost.
+      if (last !== lastDrawn) put(nav, !onList && (draft.listed || steps.at(draft, step)) ? action('Back', 'data-setup-back', back, 'big') : null,
+        last ? action('Work it out', 'data-work-out', work) : draft.listed ? action('Keep answer', 'data-setup-keep', next) : action('Next', 'data-setup-next', next));
+      lastDrawn = last;
+      onChange(read());
+    }
+    const box = h('div', { class: 'setup-step', 'data-setup-step': step }, screens[step]());
+    // Enter (a keyboard's Next key) goes to the next field of the screen, the inches after the feet, and on from the last.
+    box.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || !event.target.matches('input')) return;
+      event.preventDefault();
+      const fields = [...box.querySelectorAll('input')];
+      const after = fields[fields.indexOf(event.target) + 1];
+      if (after) after.focus(); else nav.lastElementChild.click();
+    });
+    const head = top(state.todayTarget ? 'Change your targets' : 'Set your targets', null, 'From today', { ask: 'Leave without saving? Your answers will be lost.' });
+    if (!draft.listed) head.querySelector('p').append(' · ', count);
+    show(head, box, actions(nav));
     update();
+    // Back from the result or another screen: what was typed is still not saved.
+    dirty = Boolean(draft.touched);
+    if (from !== null) {
+      box.style.setProperty('--swap-from', from);
+      box.classList.add('swap-in');
+    }
+    // A new screen, or one with something to fix: focus goes to its field, or to the pick of its choice (else the first).
+    // Back on the list: the row that was opened, or the first when it is gone (no pace on Maintain).
+    if (onList && from !== null) (box.querySelector(`[data-answer="${draft.opened}"]`) ?? box.querySelector('[data-answer]')).focus();
+    else if (from !== null || Object.keys(errors).length) (box.querySelector('input') ?? box.querySelector('[data-choice] [aria-pressed="true"]') ?? box.querySelector('[data-choice] button'))?.focus({ preventScroll: true });
   }
 
   // The four numbers as editable fields. With calc (the worked-out result), editing calories rescales carbs and
@@ -2825,7 +2925,7 @@
   // The scanner (nutrition-scan.js) still uses these helpers here; on Progress, progress-body-ui.js gives the same set.
   window.foodTab = Object.freeze({
     h, put, nowIso, toast, saveFailed, placeToast, show, begin, top, actions, action, field, numberInput, choice, unitNow, weighIns,
-    closeSheet, refreshDay: () => load(),
+    closeSheet, leaveSheet, refreshDay: () => load(),
   });
 
   // ---------- start ----------

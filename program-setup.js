@@ -84,6 +84,7 @@
     mode: null, program: null, dayId: null, openExercise: null, picker: null, moved: null, unitNote: null,
     // As it was read: original is its template (no skips), opened the whole program, originalSnapshot the stored text.
     original: null, opened: null, originalSnapshot,
+    coachHowOpen: false, // the coach's How this works, open or closed across redraws
     setsOpen: false,     // the Sets per muscle list and the Program settings, open or closed across redraws
     manageOpen: false,
   };
@@ -291,8 +292,10 @@
       choice('on', 'On-device coach', 'It looks at how your last sessions went, on this device.'));
   };
   const coachNotice = () => el('div', { class: 'program-coach-notice' },
-    el('p', {}, 'By itself, the coach can only change a target in three ways: one step lighter, one more rep at the same weight, or one step heavier early when every set was easy. Each change says why, with a button to use the rule\'s target instead.'),
-    el('p', {}, 'A back-off, a swap or a wider rep range it only asks about. Nothing is sent anywhere, unless you turn on the AI coach.'));
+    el('p', {}, 'It can nudge a target and says why. It asks before bigger changes. Nothing is sent anywhere, unless you turn on the AI coach.'),
+    el('details', { class: 'program-sets-details', 'data-coach-how': '', open: state.coachHowOpen === true, ontoggle: event => { state.coachHowOpen = event.target.open; } }, el('summary', { 'data-key': 'coach-how' }, 'How this works'),
+      el('p', {}, 'By itself it can change a target in only three ways: one step lighter, one more rep at the same weight, or one step heavier early when every set was easy. Each change has a button to use the rule\'s target instead.'),
+      el('p', {}, 'It asks before a back-off, a swap or a wider rep range.')));
   const cardCount = n => `${n} ${n === 1 ? 'card' : 'cards'}`;
   let coachMessage = '';
   function downloadCoachLog() {
@@ -392,7 +395,7 @@
         el('span', { class: 'program-split-detail' }, `${split.perWeek} · ${[...new Set(split.days.map(day => day.name))].join(', ')}`))));
     return [
       heading('Which split fits your schedule?', 1),
-      el('p', { class: 'program-lead' }, 'First pick how often you want to train each muscle. The splits for that are listed underneath.'),
+      el('p', { class: 'program-lead' }, 'Pick how often to train each muscle, then a split.'),
       tabs,
       isCustom() ? customEditor() : el('fieldset', { class: 'program-split-picker' },
         el('legend', {}, `Each muscle about ${state.frequency}× a week`), ...options),
@@ -423,7 +426,7 @@
       el('input', { type: 'radio', name: 'custom-schedule', value, checked: custom.schedule === value, onchange: () => { custom.schedule = value; render(`input[value="${value}"]`); } }),
       el('span', { class: 'program-split-copy' }, el('span', { class: 'program-split-name' }, name), el('span', { class: 'program-split-detail' }, detail)));
     return el('div', { class: 'program-custom' },
-      el('p', { class: 'program-lead' }, 'Name your own days and pick what each one trains. After that it works like any other split.'),
+      el('p', { class: 'program-lead' }, 'Name your days and pick what each one trains.'),
       field('Split name', el('input', { type: 'text', maxlength: '40', placeholder: 'Custom split', value: custom.name, oninput: event => { custom.name = event.target.value; } })),
       el('fieldset', { class: 'program-split-picker program-question' }, el('legend', {}, 'How are the days scheduled?'),
         schedule('weekly', 'Fixed weekdays', 'The same weekdays every week'),
@@ -482,7 +485,7 @@
       el('span', { class: 'program-inline' }, number(state.steps[kind], event => { state.steps[kind] = Number(event.target.value); }, `${label}, in ${state.unit}`), state.unit));
     return [
       heading('A few quick questions', 3),
-      el('p', { class: 'program-lead' }, 'Each one starts on a sensible answer, so you can go straight on.'),
+      el('p', { class: 'program-lead' }, 'Sensible answers are already picked. Change any you like.'),
       question('Pounds or kilograms?', el('div', { class: 'program-chips', role: 'group', 'aria-label': 'Weight unit' },
         ...['lb', 'kg'].map(choice => toggle(choice, state.unit === choice, () => {
           if (state.unit === choice) return;
@@ -864,7 +867,7 @@
       words.noSets ? el('p', { class: 'program-sets-missing', 'data-sets-none': '' }, words.noSets) : null,
       words.helperOnly ? el('p', { class: 'program-sets-note', 'data-sets-helper': '' }, words.helperOnly) : null,
       words.done ? el('p', { class: 'program-sets-note', 'data-sets-done': '' }, words.done) : null,
-      counted.unknown ? el('p', { class: 'program-hint' }, `${counted.unknown} ${counted.unknown === 1 ? 'set is' : 'sets are'} of exercises the library here doesn't list, so ${counted.unknown === 1 ? 'it isn\'t' : 'they aren\'t'} counted for a muscle.`) : null,
+      counted.unknown ? el('p', { class: 'program-hint' }, `${counted.unknown} ${counted.unknown === 1 ? 'set is' : 'sets are'} not counted: the exercise isn't in this library.`) : null,
       el('details', { class: 'program-sets-details', open: state.setsOpen, ontoggle: event => { state.setsOpen = event.target.open; } },
         el('summary', { 'data-key': 'sets-check' }, `Sets for each muscle (${counted.muscles.length})`),
         el('ul', { class: 'program-sets-list' }, ...counted.muscles.map(muscle => {
