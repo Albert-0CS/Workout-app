@@ -175,7 +175,9 @@
     } catch (error) {
       renderBackup(error?.message === 'unfinished-workout'
         ? 'Finish or discard your unfinished workout first, then restore with its program. Or restore without the program.'
-        : 'The backup could not be restored. This browser may be out of space. Nothing was changed.');
+        : error?.message === 'no-room'
+          ? 'This file would leave too little room on this phone to save a workout. Nothing was restored.'
+          : 'The backup could not be restored. This browser may be out of space. Nothing was changed.');
     }
     dataPanel.querySelector('[data-backup-download]')?.focus();
   }

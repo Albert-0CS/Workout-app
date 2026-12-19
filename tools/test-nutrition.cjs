@@ -397,6 +397,9 @@ test('readNutrition: every record checked, bad ones skipped and counted (D31)', 
   r = N.readNutrition({ deleted: [{ store: 'foods', id: 'f', at: '2026-11-01T00:00:00Z' }, { store: 'foods', id: 'f', at: '2026-12-01T00:00:00Z' }] });
   assert.deepEqual(r.data.deleted, [{ store: 'foods', id: 'f', at: '2026-12-01T00:00:00Z' }]);
   for (const nothing of [null, undefined, [], 'food', 5]) assert.equal(N.readNutrition(nothing).total, 0, String(nothing));
+  // Security pass (2026-12-18): a record is copied whole, so one far larger than the app makes is left out and counted.
+  r = N.readNutrition({ entries: [{ ...entry(oats, 120, 'g'), id: 'big', unread: 'x'.repeat(100 * 1024) }, entry(oats, 120, 'g')] });
+  assert.deepEqual([r.skipped.entries, r.data.entries.length], [1, 1]);
 });
 
 test('mergePlan: add-only, tombstones respected, measurements never blocked, the same file twice adds nothing (D9, D10)', () => {

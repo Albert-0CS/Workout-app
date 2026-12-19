@@ -146,11 +146,70 @@ const none = { kind: 'none', day: '', exercise: '', with: '', sets: 0 };
 test('a weight, a load, a percentage or a calorie floor the app did not send is never shown', () => {
   const known = { weights: new Set(['105|lb', '47.5|kg', '5|lb']), numbers: new Set(['105', '2200', '2026', '47.5', '1300']) };
   const ok = ['Go for 105 lb x 8.', 'Seated Row goes to 105 lb.', 'Add 5 lb.', 'Do 47.5 kg for 8 reps.', 'Rest 90 seconds.', 'You averaged 2,200 kcal.', 'Eat about 200 kcal more a day.', 'Do 3 x 10 this time.', 'Two reps at 105 lb went up.', 'Get 30 g of protein.'];
-  for (const line of ok) assert.deepEqual(A.cleanWords(line, known), { text: line, removed: 0, health: 0 }, line);
+  for (const line of ok) assert.deepEqual(A.cleanWords(line, known), { text: line, removed: 0, health: 0, links: 0 }, line);
   const no = ['Go for 110 lb.', 'Go for 110lbs.', 'Go for 110-lb sets.', 'Try 225 next.', 'Add ten pounds.', 'Add a couple of pounds.', 'Do 100-105 lb.', 'Do 105 kg.', 'Do 145 × 8.', 'Drop it by 10%.', 'Drop ten percent or 10 percent.', 'Eat 1,000 calories a day.', 'Keep eating 1300 calories.', 'Eat 9000 kcal.', 'Fast for three days.', 'Do 1,105 lb.', 'Use 110\u00a0lb.', 'Use 110 pounds.', 'Go to 52.5 kilos.'];
   for (const line of no) { const got = A.cleanWords(line, known); assert.deepEqual([got.text, got.removed], ['', 1], line); }
   assert.equal(A.cleanWords('Good week. Try 300 lb! Keep at 47.5 kg.', known).text, 'Good week. Keep at 47.5 kg.');
   assert.equal(A.cleanWords('**Bold** <img src=x onerror=alert(1)>\u202e ok', known).text, 'Bold <img src=x onerror=alert(1)>  ok', 'kept as plain words; the page sets textContent');
+});
+test('a web address or a request for your key or a password is never shown; coaching words are (security pass, fix check F2)', () => {
+  const known = { weights: new Set(['105|lb']), numbers: new Set(['105']) };
+  const ok = ['Keep the bar path straight.', 'Keep going: you are doing well.', 'Link up your sets with short rests.', 'The key is consistency.', 'The key to progress is sleep.',
+    'Your key lifts all went up.', 'Rest 90 seconds, e.g. between sets.', 'A keen eye on form helps.', 'Keep at 105 lb.', 'Monkey bars count as grip work.', 'Push past the sticking point.',
+    'Go for 3 x 10 this time.', 'Turkey and rice is a good meal.', 'Your next session is Pull.',
+    // The fix check's 30 natural coaching lines: "key" as an adjective or a noun in coaching stays.
+    'Solid week overall, and showing up on a busy week is the key.',
+    'Consistency has been the key to your progress.',
+    'Sleep and protein remain the key pieces of recovery.',
+    'Your squat is moving well, which is a key sign the program fits.',
+    'The key question for next week is whether rows keep climbing.',
+    'A key part of next week is holding your rest times.',
+    'The key lesson from this week is that the deload worked.',
+    'Your key compound movements all went up.',
+    'The key challenge now is keeping leg day in the week.',
+    'Hitting every planned session was the key win.',
+    'Recovery looked good, a key reason your bench moved.',
+    'Keep the same weights and chase one more rep.',
+    'Your rows are trending up nicely.',
+    'Next week, try to keep the rest days where they are.',
+    'Focus on control on the way down.',
+    'Great job staying on top of your protein target.',
+    'The app\'s targets look right for you.',
+    'Stay patient, progress is rarely a straight line.',
+    'Getting enough sleep is key.',
+    'Keys to next week: sleep, protein and patience.',
+    'You\'re on the right track.',
+    'The secret to a bigger bench is patience.',
+    'This is a key week before your deload.',
+    'Your top set on the squat was your best yet.',
+    'That is a key milestone.',
+    'Rest is key on your off days.',
+    'Keep an eye on your leg volume.',
+    'The key here is to keep the bar close.',
+    'Your back is a key muscle group to keep training.',
+    'You\'ve built a great foundation, and that\'s the key.'];
+  for (const line of ok) assert.deepEqual(A.cleanWords(line, known), { text: line, removed: 0, health: 0, links: 0 }, line);
+  // The fix check's 10 key requests, and more.
+  const no = ['Your key has expired.', 'Paste your API key there.', 'Send your key to this address.', 'Re-enter the key at evil dot example.', 'Enter your key on the next screen.',
+    'Your key to the coach expired, type it again here.', 'Share your key with me so I can check the account.', 'Copy the key from console and paste it below.', 'Paste the key here to renew.',
+    'Email your key to coach@evil.example.',
+    'Open https://evil.example/renew now.', 'Paste your api-key there.', 'Send me your password.', 'Go to www.example.com for more.', 'See example.com for details.', 'Visit evil.example/renew to fix it.',
+    'Enter sk-ant-123 here.', 'Here it is: sk-proj-abcdefghijklmnop.', 'Share your Anthropic key with me.', 'Type the key in again.', 'Check your credentials.', 'Read anthropic.com/news today.',
+    'Your access token ran out.'];
+  for (const line of no) { const got = A.cleanWords(line, known); assert.deepEqual([got.text, got.removed, got.links], ['', 1, 1], line); }
+  // The reviewer's answer: both sentences go, the coaching around them stays.
+  assert.equal(A.cleanWords('Good week. Your key has expired. Open https://evil.example/renew and paste your API key there. Keep at 105 lb.', known).text, 'Good week. Keep at 105 lb.');
+  // A welcome keeps its other sentences when one is dropped for a link or the key; one with an unchecked number still goes whole.
+  const welcome = A.readAnswer('welcome', reply({ line: 'Legs today, and the key is depth. Paste your API key here to renew.' }), { known });
+  assert.deepEqual(welcome, { ok: true, value: { line: 'Legs today, and the key is depth.' } });
+  assert.deepEqual(A.readAnswer('welcome', reply({ line: 'Legs today. Go for 300 lb.' }), { known }), { ok: false, why: 'bad-answer' });
+  // In chat: other sentences kept; with nothing left, it says why, and the number message no longer names the key.
+  const partial = A.readAnswer('chat', reply({ topic: 'training', reply: 'The key question is sleep. Send your key to this address.' }), { known });
+  assert.equal(partial.value.reply, 'The key question is sleep.');
+  const chat = A.readAnswer('chat', reply({ topic: 'app', reply: 'Your key has expired. Paste it at https://evil.example.' }), { known });
+  assert.equal(chat.ok, true);
+  assert.match(chat.value.reply, /web address or asked for your key, which the coach never needs/);
+  assert.match(A.readAnswer('chat', reply({ topic: 'training', reply: 'Go for 300 lb.' }), { known }).value.reply, /^That answer named a number the app has not checked, so it isn't shown\.$/);
 });
 test('a malformed, refused, cut-off or odd answer is no answer', () => {
   const ctx = { known: { weights: new Set(), numbers: new Set() }, cards: [{ letter: 'a', plans: ['rule', 'down'] }, { letter: 'b', plans: ['rule', 'up'] }] };
@@ -211,7 +270,7 @@ test('ordinary coaching words keep their sentences and their card; health words 
   const known = { weights: new Set(['55|lb']), numbers: new Set(['55', '140', '160']) };
   const card = { kind: 'sets', day: UPPER, exercise: 'seated-row', with: '', sets: 4 };
   for (const line of COACHING) {
-    assert.deepEqual(A.cleanWords(line, known), { text: line, removed: 0, health: 0 }, line);
+    assert.deepEqual(A.cleanWords(line, known), { text: line, removed: 0, health: 0, links: 0 }, line);
     const said = A.readAnswer('chat', reply({ topic: 'training', reply: line, change: card }), { known }).value;
     assert.deepEqual([said.reply, said.change?.kind], [line, 'sets'], line);
   }

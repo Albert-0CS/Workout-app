@@ -221,6 +221,7 @@
   function outcomeNote(outcome) {
     switch (outcome?.status) {
       case 'not-found': return 'This barcode isn\'t in Open Food Facts. Add the food once, and the next scan finds it.';
+      case 'off': return 'Online lookup is off, so only your own foods were checked. Type the food in below, and the next scan finds it.';
       case 'offline': return 'No signal, so only your own foods were checked. Add the food once, and the next scan finds it, offline too.';
       case 'error': return outcome.message || 'Open Food Facts didn\'t answer. Add the food yourself, or go back and try again.';
       default: return 'Add the food once, and the next scan of this barcode finds it, offline too.';

@@ -2427,6 +2427,8 @@
   // recheckNotNow is never in a backup. The body-fat goal (2026-12-05, D73) joins them; a file without it reads as before.
   const backupSettings = ['profile', 'goal', 'waterGoal', 'stepGoal', 'fatGoal'];
 
+  const MAX_RESTORE_RECORD = 64 * 1024;
+  const MAX_RESTORE_RECORDS = 200000;
   // Checks every record of a file's nutrition part. A bad record is left out and counted, never thrown (D31); a
   // record that appears twice is kept once. Gives { data, skipped: { per part }, total }.
   function readNutrition(raw) {
@@ -2438,8 +2440,11 @@
       if (list === undefined || list === null) continue;
       if (!Array.isArray(list)) { skipped[store]++; continue; }
       const kept = new Map();
-      for (const record of list) {
-        if (!checks[store](record)) { skipped[store]++; continue; }
+      // A record larger than any the app makes, or more of them than years of logging, is left out and counted (security
+      // pass, 2026-12-18): a record is copied whole, so a file could otherwise carry megabytes no screen shows.
+      skipped[store] += Math.max(list.length - MAX_RESTORE_RECORDS, 0);
+      for (const record of list.slice(0, MAX_RESTORE_RECORDS)) {
+        if (!checks[store](record) || JSON.stringify(record).length > MAX_RESTORE_RECORD) { skipped[store]++; continue; }
         if (kept.has(keyOf[store](record))) continue;
         const copy = JSON.parse(JSON.stringify(record));
         // A water day's list this version can't use is dropped and the day kept: the total is the water (D103, S1).

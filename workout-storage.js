@@ -357,6 +357,7 @@ window.workoutStorage = (() => {
       if (!readExercises(exercises).some(exercise => exercise.sets.length)) throw new RangeError('no-sets');
       const note = typeof change?.note === 'string' ? change.note.trim().slice(0, 500) : old.note;
       const { note: oldNote, ...rest } = old;
+      // A new field here must be in the restore's field list too (workoutFields; tools/test-backup.cjs checks it).
       const updated = { ...rest, exercises, ...(note ? { note } : {}), editedAt: now.toISOString() };
       const next = workouts.slice();
       next[index] = updated;
@@ -673,11 +674,77 @@ window.workoutStorage = (() => {
 
   // A workout from a file counts when it has a plain id (letters, digits and . _ : -, as this app makes them, so it
   // is always safe in a link), a real date and at least one set this app can read.
-  const restorable = workout => isWorkout(workout) && typeof workout.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(workout.id) &&
+  const plainId = id => typeof id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(id);
+  const restorable = workout => isWorkout(workout) && plainId(workout.id) &&
     readExercises(workout.exercises).some(exercise => exercise.sets.length);
   // A program from a file counts when it has a plain id, as this app makes them, and a list of days. program.js judges
-  // the rest when it is opened.
-  const restorableProgram = program => isProgram(program) && typeof program.id === 'string' && /^[A-Za-z0-9._:-]{1,200}$/.test(program.id) && Array.isArray(program.days);
+  // the rest when it is opened. One larger than any program the app makes (a few KB) is left out (security pass).
+  const MAX_PROGRAM = 200 * 1024;
+  const MAX_PROGRAMS = 100;
+  const restorableProgram = program => isProgram(program) && plainId(program.id) && Array.isArray(program.days) &&
+    JSON.stringify(program).length <= MAX_PROGRAM;
+
+  // ---------- what a restore copies (security pass, 2026-12-18) ----------
+  // A file's workout is copied field by field: only the fields this app saves, each held to its type and a length, so
+  // a file can't fill the phone with something no screen shows (a 4.8 MB field nothing reads). The fields keep their
+  // order, so a workout copied unchanged still matches the one here (restoreBackup's answers check).
+  const MAX_EXERCISES = 100;
+  const MAX_SETS = 200;
+  const MAX_TAGS = 30;
+  const fitText = max => value => typeof value === 'string' && value.length <= max ? value : undefined;
+  const cutText = max => value => typeof value === 'string' ? value.slice(0, max) : undefined;
+  // A number, true or false, null, or a short text (older versions may have saved a weight as text).
+  const plainValue = value => value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && value.length <= 40) ? value : undefined;
+  const orNull = check => value => value === null ? null : check(value);
+  const listOf = (max, check) => value => Array.isArray(value) ? value.slice(0, max).map(check).filter(item => item !== undefined) : undefined;
+  const pick = (object, fields) => {
+    const out = {};
+    for (const [key, value] of Object.entries(object)) {
+      if (!Object.prototype.hasOwnProperty.call(fields, key)) continue;
+      const kept = fields[key](value);
+      if (kept !== undefined) out[key] = kept;
+    }
+    return out;
+  };
+  const setFields = { weight: plainValue, unit: plainValue, reps: plainValue, rir: plainValue, warmup: plainValue };
+  const exerciseFields = {
+    exerciseId: fitText(100), sets: listOf(MAX_SETS, set => (isProgram(set) ? pick(set, setFields) : undefined)),
+    plannedSets: plainValue, repRange: listOf(4, plainValue), lowerNext: plainValue, backedOff: plainValue,
+    targetSource: fitText(40), note: cutText(140),
+  };
+  const workoutFields = {
+    id: fitText(200), date: fitText(10), name: cutText(200), focusTags: listOf(MAX_TAGS, fitText(60)),
+    exercises: listOf(MAX_EXERCISES, exercise => (isProgram(exercise) ? pick(exercise, exerciseFields) : undefined)),
+    format: plainValue, note: cutText(500), programId: orNull(fitText(200)), programDayId: fitText(200), programDate: orNull(fitText(40)),
+    programName: cutText(200), startedAt: fitText(40), finishedAt: fitText(40), editedAt: fitText(40),
+  };
+  const copyWorkout = workout => pick(workout, workoutFields);
+  // KEEP IN STEP with every writer of a saved workout (fix check F1): the logger's finish (workout.js, the completed
+  // object, its exercise map, finishedAt and startedAt), its sets (logger-extras.js readTypedSet) and updateWorkout and
+  // editedSets here. A field missing from these lists is dropped by every restore. tools/test-backup.cjs reads the
+  // writers and fails when one is missing.
+  const restoreFields = Object.freeze({ workout: Object.keys(workoutFields), exercise: Object.keys(exerciseFields), set: Object.keys(setFields) });
+  // The answers in a file: the four this app keeps, each id plain, and no more of them than a restore of deleted ids.
+  // A later version's own kind of answer has always been kept through a restore (phone-update.cjs checks it), so up to
+  // 20 other keys are kept too, each 4 KB at most as text; anything larger is left out.
+  function copyAnswers(answers) {
+    if (!isProgram(answers)) return null;
+    const ids = list => (Array.isArray(list) ? list.filter(plainId).slice(-MAX_DELETED) : []);
+    const entries = (map, ok) => Object.fromEntries(Object.entries(isProgram(map) ? map : {})
+      .filter(([exerciseId, value]) => /^[a-z0-9-]{1,100}$/.test(exerciseId) && ok(value)).slice(0, 2000));
+    const own = ['confirmed', 'setAside', 'oldWarmups', 'stallReset'];
+    const later = Object.entries(answers).filter(([key, value]) => !own.includes(key) && /^[A-Za-z0-9_-]{1,40}$/.test(key) &&
+      value !== undefined && JSON.stringify(value).length <= 4096).slice(0, 20);
+    return { ...Object.fromEntries(later), confirmed: ids(answers.confirmed), setAside: ids(answers.setAside),
+      oldWarmups: entries(answers.oldWarmups, value => typeof value === 'boolean'), stallReset: entries(answers.stallReset, plainId) };
+  }
+  // The room a restore leaves: a browser holds about 5 MB for a site (counted in characters, keys too). A restore that
+  // would leave less than 500 KB free is refused before anything is written, so a file can never leave the phone unable
+  // to save today's workout. 500 KB is some 450 workouts; 200 real workouts take about 220 KB.
+  const BROWSER_ROOM = 5 * 1024 * 1024;
+  const KEEP_FREE = 500 * 1024;
+  const roomLeft = (added, used = storageUsed()) => (used === null ? Infinity : BROWSER_ROOM - used - added);
   // The programs a restore adds to the saved ones: every one in the file that isn't here by id. The file's program in
   // use is among them when it isn't taken as the one in use here.
   // A program with no id at all (none made by any version since 2026-12-01) is given one from its own content, so it is
@@ -717,14 +784,17 @@ window.workoutStorage = (() => {
     if (data?.app !== BACKUP.app || data?.kind !== BACKUP.kind) return { ok: false, error: 'The file isn\'t a backup from this app.' };
     if (!Number.isInteger(data.version) || data.version > BACKUP.version) return { ok: false, error: 'The backup was made by a newer version of the app.' };
     const unique = new Map();
-    for (const workout of Array.isArray(data.workouts) ? data.workouts : []) if (restorable(workout) && !unique.has(workout.id)) unique.set(workout.id, workout);
+    // Each workout is copied field by field (copyWorkout), and judged on its copy.
+    for (const workout of (Array.isArray(data.workouts) ? data.workouts : []).filter(isProgram).map(copyWorkout)) if (restorable(workout) && !unique.has(workout.id)) unique.set(workout.id, workout);
     const weighIns = new Map();
     for (const entry of (Array.isArray(data.bodyweight) ? data.bodyweight : []).map(readWeighIn).filter(Boolean)) weighIns.set(entry.date, entry);
-    const program = data.program && typeof data.program === 'object' && !Array.isArray(data.program) ? data.program : null;
+    // The program in use is held to the same check as the saved ones (security pass); one with no id is kept as it is.
+    const program = isProgram(data.program) && restorableProgram(withId(data.program)) ? data.program : null;
     const listed = new Set([idOf(program)]);   // each program once, also in a file that names one twice
-    const programs = (Array.isArray(data.programs) ? data.programs : []).map(withId).filter(other => restorableProgram(other) && !listed.has(other.id) && listed.add(other.id));
-    const answers = data.answers && typeof data.answers === 'object' && !Array.isArray(data.answers) ? data.answers : null;
-    const deleted = Array.isArray(data.deleted) ? [...new Set(data.deleted.filter(isId))].slice(-MAX_DELETED) : [];
+    const programs = (Array.isArray(data.programs) ? data.programs : []).map(withId).filter(other => restorableProgram(other) && !listed.has(other.id) && listed.add(other.id)).slice(0, MAX_PROGRAMS);
+    const answers = copyAnswers(data.answers);
+    // Only ids as this app makes them: no screen lists deleted ids, so nothing else could ever be removed (security pass).
+    const deleted = Array.isArray(data.deleted) ? [...new Set(data.deleted.filter(plainId))].slice(-MAX_DELETED) : [];
     // The food log's part is passed through untouched; nutrition-data.js reads it (readNutrition).
     const nutrition = data.nutrition && typeof data.nutrition === 'object' && !Array.isArray(data.nutrition) ? data.nutrition : null;
     const backup = { workouts: [...unique.values()], program, answers, unit: ['lb', 'kg'].includes(data.unit) ? data.unit : null, bodyweight: [...weighIns.values()], deleted, nutrition, ...(programs.length ? { programs } : {}),
@@ -737,6 +807,18 @@ window.workoutStorage = (() => {
     const ids = new Set([...here.map(workout => workout?.id), draftId()]);
     const gone = new Set([...readDeleted(), ...deleted]);
     const dates = new Set(readBodyweight().map(entry => entry.date));
+    // What the restore would add to this browser's storage, at most (the food log is kept elsewhere, in IndexedDB).
+    const size = value => JSON.stringify(value).length + 1;
+    const goneHere = new Set(readDeleted());
+    const added = backup.workouts.filter(workout => !ids.has(workout.id)).reduce((sum, workout) => sum + size(workout), 0) +
+      backup.bodyweight.filter(entry => !dates.has(entry.date)).reduce((sum, entry) => sum + size(entry), 0) +
+      deleted.filter(id => !goneHere.has(id)).reduce((sum, id) => sum + size(id), 0) +
+      newPrograms(backup, false).reduce((sum, other) => sum + size(other), 0);
+    const left = roomLeft(added);
+    if (added > 0 && left < KEEP_FREE) {
+      return { ok: false, error: `This file would leave too little room on this phone to save a workout. It adds ${sizeText(added)}, and ` +
+        `${sizeText(Math.max(left + added, 0))} is free. Nothing was restored.` };
+    }
     return { ok: true, backup, summary: {
       workouts: backup.workouts.length,
       newWorkouts: backup.workouts.filter(workout => !ids.has(workout.id) && !gone.has(workout.id)).length,
@@ -814,7 +896,7 @@ window.workoutStorage = (() => {
       const here = readAll();
       const ids = new Set([...here.map(workout => workout?.id), draftId()]);
       const deletedHere = readDeleted();
-      const fileDeleted = Array.isArray(backup.deleted) ? backup.deleted.filter(isId) : [];
+      const fileDeleted = Array.isArray(backup.deleted) ? backup.deleted.filter(plainId) : [];
       const gone = new Set([...deletedHere, ...fileDeleted]);
       const fresh = backup.workouts.filter(workout => !ids.has(workout.id));
       const added = fresh.filter(workout => !gone.has(workout.id));
@@ -850,6 +932,12 @@ window.workoutStorage = (() => {
       if (program && backup.unit) pairs.push([keys.unit, JSON.stringify(backup.unit)]);
       const deletions = fileDeleted.filter(id => !deletedHere.includes(id)).length;
       if (deletions) pairs.push([keys.deleted, JSON.stringify(addDeleted(deletedHere, fileDeleted))]);
+      // Checked again here, on exactly what is written: a restore that would leave too little room writes nothing.
+      const grows = pairs.reduce((sum, [key, text]) => {
+        const old = localStorage.getItem(key);
+        return sum + text.length - (old === null ? -key.length : old.length);
+      }, 0);
+      if (grows > 0 && roomLeft(grows) < KEEP_FREE) throw new Error('no-room');
       writeTogether(pairs);
       return { workouts: added.length, weighIns: newWeighIns.length, program, skipped, deletions, ...(joined.length ? { programs: joined.length } : {}), ...(own ? { kept: own.name } : {}) };
     });
@@ -983,7 +1071,7 @@ window.workoutStorage = (() => {
     saveUnit: unit => write('unit', unit),
     hasDraft: () => localStorage.getItem(keys.draft) !== null,
     readBodyweight, saveBodyweight, removeBodyweight,
-    exportAll, backupName, readBackup, restoreBackup,
+    exportAll, backupName, readBackup, restoreBackup, restoreFields,
     readLastExport, markExported, readExportMarks, lastFoodExport, lastFoodSettings, backupMarks, fingerprint, nutritionSettings, backupReminder, dataSize, storageUsed, sizeText, askToKeep, keepState,
   };
 })();

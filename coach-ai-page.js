@@ -75,7 +75,7 @@
     return el('section', { class: 'coach-card', 'aria-labelledby': 'coach-notice' },
       el('h2', { id: 'coach-notice' }, 'Before you turn it on'),
       fact('What it does', 'Writes a weekly overview and a short welcome on training days, settles close calls on your targets, and answers questions. It can suggest a change to your program. Nothing changes until you tap Yes.'),
-      fact('What is sent', 'To Anthropic, the company that runs the model: exercise names, sets, reps, effort, dates, your program, your averages for calories, protein, body weight and steps, and what you type in chat.'),
+      fact('What is sent', 'To Anthropic, the company that runs the model: exercise names, each set\'s weight, reps and effort, dates, your program, and the names you gave your program, its days and your workouts, word for word, so keep anything private out of them. Also your calorie and protein targets, your averages for calories, protein, body weight and steps, and what you type in chat. As with any website, Anthropic\'s server also sees your phone\'s internet address and this app\'s web address.'),
       fact('Never sent', 'Photos, notes, the names of foods and body measurements. Your key goes only to Anthropic, to pay for the request.'),
       fact('How long they keep it', 'Anthropic deletes it within 30 days. What its safety checks flag can stay up to 2 years, and their safety scores up to 7. By default it isn\'t used to train models. ',
         outside('https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data', 'Read their terms'), '.'),
@@ -90,13 +90,21 @@
     ($('#coach-key') ?? $('.coach-views .button'))?.focus();
   }
   function keyForm() {
-    // Marked so password managers leave it alone where they honour it; type password keeps it hidden on screen.
-    const input = el('input', { id: 'coach-key', type: 'password', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true,
+    // A text field masked by CSS (-webkit-text-security, coach-ai.css), not a password field (security pass, 2026-12-18):
+    // Safari and Chrome ignore autocomplete="off" on a password field and may offer to save the key to iCloud Keychain
+    // or Google Password Manager when the form goes away. Marked so password managers leave it alone too. Show unmasks it.
+    const input = el('input', { id: 'coach-key', class: 'coach-key-input', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true, 'data-form-type': 'other',
       'aria-describedby': 'coach-key-note coach-key-error', 'aria-invalid': keyIssue ? 'true' : null });
+    const reveal = el('button', { class: 'button coach-key-show', type: 'button', 'aria-pressed': 'false', 'aria-controls': 'coach-key' }, 'Show');
+    reveal.addEventListener('click', () => {
+      const shown = input.classList.toggle('is-shown');
+      reveal.setAttribute('aria-pressed', String(shown));
+      reveal.textContent = shown ? 'Hide' : 'Show';
+    });
     const error = el('p', { class: 'coach-error', id: 'coach-key-error', role: 'alert' }, keyIssue);
     const save = el('button', { class: 'button button-primary', type: 'submit' }, 'Save key');
     const back = replacing && !keyIssue ? button('Cancel', () => { replacing = false; draw(); $('[data-key-replace]')?.focus(); }) : button('Turn off', turnOff);
-    const form = el('form', { class: 'coach-form' }, el('label', { for: 'coach-key' }, 'API key'), input, error, el('div', { class: 'coach-actions' }, save, back));
+    const form = el('form', { class: 'coach-form' }, el('label', { for: 'coach-key' }, 'API key'), el('div', { class: 'coach-key-row' }, input, reveal), error, el('div', { class: 'coach-actions' }, save, back));
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const saved = client.saveKey(input.value);
@@ -184,7 +192,7 @@
   function bubble(entry) {
     return el('li', { class: `coach-message coach-message-${entry.from}`, 'data-id': entry.id ?? '' }, el('p', { class: 'coach-sr' }, entry.from === 'you' ? 'You' : 'Coach'), el('p', { class: 'coach-words' }, entry.text),
       entry.from === 'coach' && entry.local && el('p', { class: 'coach-muted' }, 'A fixed answer from the app.'),
-      entry.removed && el('p', { class: 'coach-muted' }, 'A line was left out: it named a number the app has not checked, or a health matter the coach doesn\'t answer.'),
+      entry.removed && el('p', { class: 'coach-muted' }, 'A line was left out: it named a number the app has not checked, a web address or your key, or a health matter the coach doesn\'t answer.'),
       entry.refused && el('p', { class: 'coach-muted' }, 'It suggested a change that doesn\'t fit your program, so it isn\'t offered.'),
       entry.cardId && el('div', { class: 'coach-card-slot', 'data-card': entry.cardId }, changeCard(entry.cardId)));
   }
@@ -283,7 +291,7 @@
     return el('section', { class: 'coach-card coach-week' }, el('p', { class: 'coach-muted' }, `${day(week.monday)} to ${day(W.addDays(week.monday, 6))} · ${week.facts}`),
       el('h2', { tabindex: first ? -1 : null }, week.headline || 'Your week'), ...bullets('Went well', week.good ?? []), ...bullets('Keep an eye on', week.watch ?? []),
       ...(week.next ? [el('h3', {}, 'Next week'), el('p', {}, week.next)] : []),
-      week.removed ? el('p', { class: 'coach-muted' }, 'A line was left out: it named a number the app has not checked.') : null, week.cardId && changeCard(week.cardId));
+      week.removed ? el('p', { class: 'coach-muted' }, 'A line was left out: it named a number the app has not checked, a web address or your key.') : null, week.cardId && changeCard(week.cardId));
   }
   function weekView() {
     const weeks = [...tasks.readMade().weeks].reverse();

@@ -287,6 +287,7 @@
     if (!Number.isFinite(reps) || reps < 1) return { field: 'reps', message: 'Enter the reps, 1 or more.' };
     if (!Number.isInteger(reps)) return { field: 'reps', message: 'Enter whole reps.' };
     if (!Number.isSafeInteger(reps)) return { field: 'reps', message: 'Enter a smaller number of reps.' };
+    // A saved set's fields. A new one must be in the restore's setFields too (workout-storage.js; tools/test-backup.cjs).
     const set = { weight: number, unit, reps };
     if (warmup) set.warmup = true;
     else if (Number.isInteger(rir) && rir >= 0 && rir <= 4) set.rir = rir;

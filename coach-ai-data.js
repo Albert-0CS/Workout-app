@@ -48,7 +48,7 @@
   const time = workout => Date.parse(workout.finishedAt) || 0;
   const sorted = workouts => [...workouts].sort((a, b) => a.date.localeCompare(b.date) || time(a) - time(b));
   const between = (list, from, to, field = 'date') => list.filter(entry => entry[field] >= from && entry[field] < to);
-  const nameOf = (snap, id) => snap.catalog.find(entry => entry.id === id)?.name ?? id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+  const nameOf = (snap, id) => snap.catalog.find(entry => entry.id === id)?.name ?? id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ').slice(0, 40);
   const average = list => list.reduce((sum, value) => sum + value, 0) / list.length;
 
   // ---------- food, weight, steps: averages only ----------

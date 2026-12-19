@@ -2528,6 +2528,8 @@
       // where its targets came from (the rules or the coach). The targets themselves are not kept.
       // And your note on it, typed in its box or saved before (added 2026-12-02).
       // In the order on screen (Done, then the open one, then Up next), which a draft from before the redesign may not be in.
+      // What a finished workout saves. A new field here, below or in completed must be added to the restore's field
+      // list in workout-storage.js (workoutFields, exerciseFields), or a restore drops it; tools/test-backup.cjs checks.
       const exercises = O.ordered(withTypedNote(draft).exercises, draft.active).filter(exercise => exercise.sets.length).map(({ exerciseId, sets, plannedSets, repRange, lowerNext, backedOff, targetSource, note }) => ({
         exerciseId, sets, ...(plannedSets ? { plannedSets, repRange } : {}), ...(typeof lowerNext === 'boolean' ? { lowerNext } : {}),
         ...(backedOff === true ? { backedOff: true } : {}), ...(plannedSets && typeof targetSource === 'string' ? { targetSource } : {}),

@@ -294,6 +294,7 @@ test('what the new food form says for each outcome', () => {
   assert.match(B.outcomeNote({ status: 'found' }), /next scan of this barcode finds it/);
   assert.match(B.outcomeNote({ status: 'not-found' }), /isn't in Open Food Facts/);
   assert.match(B.outcomeNote({ status: 'offline' }), /^No signal/);
+  assert.match(B.outcomeNote({ status: 'off' }), /^Online lookup is off, so only your own foods were checked\. Type the food in/); // brand search off, security pass
   assert.equal(B.outcomeNote({ status: 'error', message: 'Busy.' }), 'Busy.');
   assert.match(B.outcomeNote({ status: 'error', message: null }), /didn't answer/);
   assert.match(B.outcomeNote({ status: 'unavailable' }), /next scan of this barcode finds it/);

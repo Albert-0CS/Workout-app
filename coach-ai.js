@@ -342,21 +342,35 @@ ${changeRules}`,
     }
     return null;
   }
+  // A web address, or a sentence that asks you to hand over your key or a password, or holds something shaped like a key
+  // (security pass, 2026-12-18; narrowed in the fix check, F2): the coach never needs either, so such a sentence is
+  // left out like a health one, counted in removed and in links. "Key" as coaching words ("the key is consistency",
+  // "the key question", "your key lifts") stays: only beside a handing-over verb or an expiry word does it count.
+  const webAddress = /\bhttps?:|\bwww\.|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,24}\/|\b[a-z0-9-]+\.(?:com|net|org|io|ai|app|dev|co|me|info|xyz|ly|gg|link|site|online|biz|us|uk|ru|cn|tk|top|click)\b/i;
+  const keyWords = new RegExp([
+    '\\bapi[\\s_-]*keys?\\b', '\\bsk-ant', '\\bsk-[a-z0-9_-]{12,}', '\\bpass(?:word|code|phrase)s?\\b', '\\b(?:api|access|auth|bearer)[\\s_-]*tokens?\\b',
+    '\\bcredentials?\\b(?![^.!?]*\\blifter)',
+    // give, paste, send, enter or share ... a key or token, within a few words
+    '\\b(?:paste|enter|re-?enter|type|send|share|e-?mail|submit|copy|renew|reset|verify|confirm|update)\\b[^.!?]{0,30}\\b(?:keys?|tokens?)\\b',
+    // a key that expired or must be renewed
+    '\\bkeys?\\b[^.!?]{0,25}\\b(?:expired?|expiring|invalid|revoked|renew(?:ed|al)?|reset|leaked|stolen)\\b',
+  ].join('|'), 'i');
+  const linkOrKey = sentence => webAddress.test(sentence) || keyWords.test(sentence);
   // The words that may be shown, as plain text with the sentences that fail left out: { text, removed }.
   function cleanWords(value, known, { most = 900, kcalFloor = settings.kcalFloor.other } = {}) {
     if (typeof value !== 'string') return null;
     const plain = value.replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/[*_`#]{1,3}/g, '').trim();
-    if (!plain) return { text: '', removed: 0 };
+    if (!plain) return { text: '', removed: 0, links: 0 };
     const all = sentences(plain);
     // A sentence about pain, injury, illness or medicine is never shown: the coach doesn't answer those.
     const health = all.filter(sentence => healthWords.test(sentence.replace(/[\u2018\u2019]/g, '\'')) || unsafe(sentence) === 'food').length;
-    const kept = all.filter(sentence => !healthWords.test(sentence.replace(/[\u2018\u2019]/g, '\'')) && unsafe(sentence) !== 'food' && !badSentence(sentence, known, kcalFloor));
+    const kept = all.filter(sentence => !healthWords.test(sentence.replace(/[\u2018\u2019]/g, '\'')) && unsafe(sentence) !== 'food' && !linkOrKey(sentence) && !badSentence(sentence, known, kcalFloor));
     let out = '';
     for (const sentence of kept) {
       if (out.length + sentence.length + 1 > most) break;
       out += (out ? ' ' : '') + sentence;
     }
-    return { text: out, removed: all.length - kept.length, health };
+    return { text: out, removed: all.length - kept.length, health, links: all.filter(linkOrKey).length };
   }
 
   // ---------- reading an answer ----------
@@ -395,7 +409,9 @@ ${changeRules}`,
     const words = (value, most) => cleanWords(value, known, { most, kcalFloor: ctx.kcalFloor });
     if (task === 'welcome') {
       const line = words(answer.line, 320);
-      return line?.text && !line.removed ? { ok: true, value: { line: line.text } } : bad('bad-answer');
+      // A sentence left out for a web address or your key doesn't cost the whole welcome (fix check, F2); one with an
+      // unchecked number or a health matter still does, as before.
+      return line?.text && line.removed === line.links ? { ok: true, value: { line: line.text } } : bad('bad-answer');
     }
     const list = value => Array.isArray(value) ? value.slice(0, 3).map(entry => words(entry, 260)) : null;
     if (task === 'overview') {
@@ -414,7 +430,8 @@ ${changeRules}`,
     if (!said2.text && !said2.removed) return bad('bad-answer');
     // Health words in the answer: those sentences go, and so does any card. With nothing left, the app's own health answer.
     if (said2.health && !said2.text) return { ok: true, value: { topic, reply: healthAnswer, change: null, removed: 0, fixed: true } };
-    return { ok: true, value: { topic, reply: said2.text || 'That answer named a number the app has not checked, so it isn\'t shown.', removed: said2.removed, change: said2.health || topic === 'other' ? null : readChange(answer.change) } };
+    return { ok: true, value: { topic, reply: said2.text || (said2.links === said2.removed ? 'That answer held a web address or asked for your key, which the coach never needs, so it isn\'t shown.'
+      : 'That answer named a number the app has not checked, so it isn\'t shown.'), removed: said2.removed, change: said2.health || topic === 'other' ? null : readChange(answer.change) } };
   }
 
   // ---------- what went wrong ----------

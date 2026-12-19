@@ -1397,9 +1397,12 @@
       // The notice at the Scan tap (the lead's ruling, D171): Continue is remembered, as from the search; Not now still
       // opens the camera, with no online lookup for this scan. With no signal it is not shown: nothing could be sent, and
       // an unknown code says only your own foods were checked.
+      // Brand search off (D187) covers scans too (security pass, 2026-12-18): no notice, no lookup, a line saying so.
       beforeLookup: async () => {
         if (!ON) return false;
-        if (await readAgreed()) { agreed = true; return true; }
+        const known = await readAgreed();
+        if (brandOff) return false;
+        if (known) { agreed = true; return true; }
         if (!onLine()) return true;
         return new Promise(resolve => {
           const go = async () => {
@@ -1413,8 +1416,9 @@
         });
       },
       // Never sends a code unless the notice was agreed to; offline it answers at once, from no request.
+      onlineOff: () => brandOff,
       lookup: async code => {
-        if (!ON) return { status: 'unavailable' };
+        if (!ON || brandOff) return { status: brandOff ? 'off' : 'unavailable' };
         if (!agreed) return onLine() ? { status: 'unavailable' } : { status: 'offline' };
         return ON.scanLookup(code);
       },
@@ -2768,13 +2772,14 @@
       h('li', {}, h('button', { class: 'button', type: 'button', text: 'Meals', onclick: () => { menu.close(); begin(); showMeals('manage'); } })),
       h('li', {}, h('button', { class: 'button', type: 'button', text: state.todayTarget ? 'Change targets' : 'Set your targets', onclick: () => { menu.close(); begin(); showTargetSetup(); } })),
       h('li', {}, h('button', { class: 'button', type: 'button', text: 'About your targets', onclick: () => { menu.close(); begin(); showTargetsAbout(); } })),
-      // Brand search on or off (D187, review 1, S7): off, the food search sends nothing to Open Food Facts.
+      // Brand search on or off (D187, review 1, S7): off, the food search and barcode scans send nothing to Open Food
+      // Facts (scans since the security pass, 2026-12-18).
       h('li', {}, h('button', { class: 'button', type: 'button', text: brandOff ? 'Turn brand search on' : 'Turn brand search off', 'data-brand-toggle': true, onclick: async () => {
         menu.close();
         const off = !brandOff;
         try { await S.saveSetting('brandSearch', off ? 'off' : 'on'); } catch (error) { console.warn(error); saveFailed(); return; }
         brandOff = off;
-        toast(off ? 'Brand search is off. The food search sends nothing to Open Food Facts.' : 'Brand search is on. Brands are searched only when you ask.');
+        toast(off ? 'Brand search is off. The food search and barcode scans send nothing to Open Food Facts.' : 'Brand search is on. Brands are searched only when you ask.');
       } })));
     clearTimeout(toastTimer);
     clearToast();

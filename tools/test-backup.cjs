@@ -821,6 +821,149 @@ const test = async (name, run) => { await run(); passed.push(name); };
     assert.equal(JSON.stringify([...here.data]), before, 'everything is exactly as it was');
   });
 
+  // ---------- security pass (2026-12-18): a restore copies known fields only, and keeps room to save a workout ----------
+  const FILE = extra => JSON.stringify({ app: 'workout-optimizer', kind: 'backup', version: 2, workouts: [], program: null, unit: 'lb', bodyweight: [], ...extra });
+  const used = here => [...here.data].reduce((sum, [key, text]) => sum + key.length + text.length, 0);
+
+  await test('every field the logger saves comes back from a restore, in its order, and nothing else does', async () => {
+    const full = { id: 'f1', date: '2026-12-10', name: 'Push A', focusTags: ['chest', 'triceps'], format: 2, note: 'Felt strong',
+      programId: 'p1', programDayId: 'push-a', programDate: '2026-12-10', programName: 'Push Pull Legs',
+      exercises: [{ exerciseId: 'flat-bench-press', sets: [set(95, 10, { warmup: true }), set(185, 6, { rir: 2 })], plannedSets: 3, repRange: [6, 10],
+        lowerNext: false, backedOff: true, targetSource: 'rules', note: 'Pause on the chest' }],
+      finishedAt: '2026-12-10T18:00:00.000Z', startedAt: '2026-12-10T17:00:00.000Z', editedAt: '2026-12-11T08:00:00.000Z' };
+    const first = browser({ [KEY('workouts')]: [full], [KEY('program')]: PROGRAM, [KEY('deleted')]: ['gone-1'],
+      [KEY('answers')]: { confirmed: ['f1'], setAside: [], oldWarmups: { 'flat-bench-press': true }, stallReset: { 'flat-bench-press': 'f1' } } });
+    const file = JSON.stringify(first.storage.exportAll(new Date('2026-12-12T10:00:00Z')));
+    const wiped = browser();
+    const read = wiped.storage.readBackup(file);
+    assert.equal(read.ok, true);
+    await wiped.storage.restoreBackup(read.backup, { useProgram: true });
+    assert.equal(wiped.get('workouts'), JSON.stringify([full]), 'the workout is written exactly as it was saved');
+    assert.deepEqual(wiped.json('answers'), first.json('answers'));
+    assert.deepEqual(wiped.json('deleted'), ['gone-1']);
+    // An unknown field anywhere in a workout is left out; the rest of the workout is kept.
+    const odd = { ...full, id: 'f2', extra: 'x', exercises: [{ ...full.exercises[0], extra: { a: 1 }, sets: [{ ...set(185, 6), extra: 'y', weight: 185 }] }] };
+    const other = browser();
+    const readOdd = other.storage.readBackup(FILE({ workouts: [odd] }));
+    await other.storage.restoreBackup(readOdd.backup);
+    const saved = other.json('workouts')[0];
+    assert.equal('extra' in saved || 'extra' in saved.exercises[0] || 'extra' in saved.exercises[0].sets[0], false);
+    assert.equal(saved.note, 'Felt strong');
+  });
+
+  await test('reviewer payload 1: a workout with a 4.8 MB field nothing reads restores without the field', async () => {
+    const here = browser({ [KEY('workouts')]: [workout('a', '2026-12-01')] });
+    const file = FILE({ workouts: [{ ...workout('big', '2026-12-02'), unread: 'x'.repeat(4.8 * 1024 * 1024) }] });
+    const read = here.storage.readBackup(file);
+    assert.equal(read.ok, true);
+    assert.equal(read.summary.newWorkouts, 1);
+    await here.storage.restoreBackup(read.backup);
+    assert.equal(here.json('workouts').length, 2);
+    assert.ok(used(here) < 2000, `the field is not saved (${used(here)} characters used)`);
+    assert.ok(!JSON.stringify(here.storage.exportAll()).includes('xxxx'), 'and no later backup carries it');
+    // Texts that are kept are held to a length: a 4 MB name is cut to 200 characters.
+    const named = browser();
+    const readNamed = named.storage.readBackup(FILE({ workouts: [{ ...workout('n', '2026-12-02'), name: 'n'.repeat(4 * 1024 * 1024) }] }));
+    await named.storage.restoreBackup(readNamed.backup);
+    assert.equal(named.json('workouts')[0].name.length, 200);
+  });
+
+  await test('reviewer payload 2: a 4 MB "deleted" entry is not kept, and the file restores nothing', async () => {
+    const here = browser({ [KEY('workouts')]: [workout('a', '2026-12-01')], [KEY('deleted')]: ['old'] });
+    const before = JSON.stringify([...here.data]);
+    const read = here.storage.readBackup(FILE({ deleted: ['d'.repeat(4 * 1024 * 1024)] }));
+    assert.equal(read.ok, false);
+    assert.equal(read.error, 'The backup has nothing in it to restore.');
+    assert.equal(JSON.stringify([...here.data]), before, 'nothing on the phone changed');
+    // Beside a real deleted id, only the real one is restored.
+    const mixed = here.storage.readBackup(FILE({ deleted: ['d'.repeat(4 * 1024 * 1024), 'real-1', '<img src=x>'] }));
+    assert.deepEqual(p(mixed.backup.deleted), ['real-1']);
+  });
+
+  await test('a file that would leave too little room to save a workout is refused, and nothing changes', async () => {
+    // A phone already holding 4.4 MB (its own coach log, say): 200 KB of new workouts would leave under 500 KB.
+    const here = browser({ [KEY('workouts')]: [workout('a', '2026-12-01')], [KEY('coach-log')]: 'z'.repeat(4.4 * 1024 * 1024) });
+    const before = JSON.stringify([...here.data]);
+    const many = Array.from({ length: 2000 }, (_, i) => ({ ...workout(`w${i}`, '2026-11-01'), note: 'n'.repeat(80) }));
+    const read = here.storage.readBackup(FILE({ workouts: many }));
+    assert.equal(read.ok, false);
+    assert.match(read.error, /^This file would leave too little room on this phone to save a workout\. It adds \d+ KB, and \d+ KB is free\. Nothing was restored\.$/);
+    assert.equal(JSON.stringify([...here.data]), before);
+    // The same file on a phone with room restores, and a file whose workouts are all here already adds nothing to refuse.
+    const roomy = browser();
+    const ok = roomy.storage.readBackup(FILE({ workouts: many }));
+    assert.equal(ok.ok, true);
+    await roomy.storage.restoreBackup(ok.backup);
+    assert.equal(roomy.json('workouts').length, 2000);
+    roomy.data.set(KEY('coach-log'), 'z'.repeat(4.4 * 1024 * 1024));
+    assert.equal(roomy.storage.readBackup(FILE({ workouts: many })).ok, true, 'restoring your own backup again is never refused');
+    // The second check, on what is written: the phone filled up between the confirm step and Restore.
+    const late = browser();
+    const confirmed = late.storage.readBackup(FILE({ workouts: many }));
+    late.data.set(KEY('coach-log'), 'z'.repeat(4.4 * 1024 * 1024));
+    const lateBefore = JSON.stringify([...late.data]);
+    await assert.rejects(late.storage.restoreBackup(confirmed.backup), /no-room/);
+    assert.equal(JSON.stringify([...late.data]), lateBefore);
+  });
+
+  await test('the restore\'s field lists hold every field a writer saves (fix check F1)', async () => {
+    const root = path.join(__dirname, '..');
+    const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+    // Keys of an object literal's text: shorthand names and "name:" at the start of an entry, at any depth.
+    const keysOf = text => [...text.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)\s*(?=[,:}])/g)].map(match => match[1]);
+    const grab = (text, pattern, label) => { const found = text.match(pattern); assert.ok(found, `${label}: not found; update this test with the writer`); return found[1]; };
+    const logger = read('workout.js');
+    const extras = read('logger-extras.js');
+    const storage = read('workout-storage.js');
+    const saved = {
+      workout: [
+        ...keysOf(grab(logger, /const completed = (\{[\s\S]*?\});/, 'workout.js completed')),
+        ...[...logger.matchAll(/\bcompleted\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map(match => match[1]),
+        ...keysOf(grab(storage, /const updated = (\{[^;]*\});/, 'updateWorkout updated')),
+      ],
+      exercise: [
+        ...grab(logger, /exercise\.sets\.length\)\.map\(\(\{([^}]*)\}\) =>/, 'workout.js exercise map').split(',').map(name => name.trim()),
+        ...keysOf(grab(logger, /exercise\.sets\.length\)\.map\(\(\{[^}]*\}\) => \((\{[\s\S]*?\})\)\);/, 'workout.js exercise map output')),
+        'note',   // withExerciseNote
+      ],
+      set: [
+        ...keysOf(grab(extras, /const set = (\{[^;]*\});/, 'logger-extras.js readTypedSet')),
+        ...[...grab(extras, /function readTypedSet([\s\S]*?)\n  \}/, 'readTypedSet body').matchAll(/\bset\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map(match => match[1]),
+        ...keysOf(grab(storage, /const clean = (\{[^;]*\});/, 'editedSets clean')),
+        ...[...grab(storage, /function editedSets([\s\S]*?)\n  \}/, 'editedSets body').matchAll(/\bclean\.([A-Za-z_$][\w$]*)\s*=(?!=)/g)].map(match => match[1]),
+      ],
+    };
+    // Spread sources, not fields: ...rest is the old workout, kept as it was.
+    const notFields = new Set(['rest']);
+    const lists = browser().storage.restoreFields;
+    for (const kind of ['workout', 'exercise', 'set']) {
+      const missing = [...new Set(saved[kind])].filter(name => !notFields.has(name) && !lists[kind].includes(name));
+      assert.deepEqual(missing, [], `${kind} fields saved but dropped by a restore: add them to ${kind}Fields in workout-storage.js`);
+    }
+    // The reading itself works: it finds the fields known today.
+    for (const name of ['id', 'programName', 'finishedAt', 'startedAt', 'editedAt', 'format']) assert.ok(saved.workout.includes(name), name);
+    for (const name of ['exerciseId', 'targetSource', 'backedOff', 'note']) assert.ok(saved.exercise.includes(name), name);
+    for (const name of ['weight', 'unit', 'reps', 'rir', 'warmup']) assert.ok(saved.set.includes(name), name);
+  });
+
+  await test('answers from a file: the four kinds with plain ids, and a later version\'s small ones; nothing large', async () => {
+    const here = browser();
+    const read = here.storage.readBackup(FILE({ workouts: [workout('a', '2026-12-01')], answers: { confirmed: ['a', 'x'.repeat(300)], setAside: [], oldWarmups: { 'leg-press': true, 'Bad Id': true },
+      stallReset: { 'leg-press': 'a' }, later: 'kept', huge: 'h'.repeat(1024 * 1024) } }));
+    assert.deepEqual(p(read.backup.answers), { later: 'kept', confirmed: ['a'], setAside: [], oldWarmups: { 'leg-press': true }, stallReset: { 'leg-press': 'a' } });
+  });
+
+  await test('the program in use from a file is held to the saved programs\' check', async () => {
+    const here = browser();
+    const read = here.storage.readBackup(FILE({ workouts: [workout('a', '2026-12-01')], program: { id: 'x'.repeat(300), name: 'Odd', days: [] } }));
+    assert.equal(read.summary.program, null, 'an id no version makes: the program is left out, the workouts restore');
+    const noDays = here.storage.readBackup(FILE({ workouts: [workout('a', '2026-12-01')], program: { id: 'p9', name: 'Odd', days: 'many' } }));
+    assert.equal(noDays.summary.program, null);
+    const noId = here.storage.readBackup(FILE({ program: { id: null, name: 'Mine', days: [] } }));
+    assert.equal(noId.summary.program, 'Mine', 'a program with no id, as older versions made, still restores');
+    assert.equal(p(noId.backup.program).id, null, 'and is kept as it was');
+  });
+
   console.log(`PASS: ${passed.length} backup and body-weight tests`);
 })().catch(error => {
   console.error(error);

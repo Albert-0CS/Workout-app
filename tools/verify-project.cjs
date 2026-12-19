@@ -101,6 +101,9 @@ assert.ok(!profiles.includes('index.html'), 'index.html is the homepage and must
 const home = read('index.html');
 assert.ok(home.includes('id="main-content"') && home.includes('href="#main-content"'), 'index.html: skip navigation');
 assert.ok(home.includes('href="library.html"') && home.includes('src="home.js"'), 'index.html: library link and home script');
+// .nojekyll (security pass, 2026-12-18): without it GitHub Pages renders every markdown note as an HTML page on the
+// app's own address, with no Content Security Policy, where a quoted tag in a note would run next to the key and the log.
+assert.ok(fs.existsSync(path.join(root, '.nojekyll')), '.nojekyll must exist at the root, so Pages serves notes as plain text');
 // Open Exercise Preview.html is git-ignored and may sit in a local checkout. Other legacy files are in archive/
 // (2026-12-03), which nothing loads and these checks skip.
 const legacyPages = ['Open Exercise Preview.html'];

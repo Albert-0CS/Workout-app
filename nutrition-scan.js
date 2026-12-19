@@ -14,7 +14,8 @@
 // back(), and optionally settle() (the sheet's "not saved yet" guard is cleared), and the merge hooks: lookup(code)
 // (the online lookup, nutritionOnline.scanLookup; without it, no online lookup), beforeLookup() (awaited at the Scan
 // tap, for the privacy notice; false means no online lookup for this scan) and found(food, gtin) (where a food the
-// lookup found goes: the food search's check screen; without it, newFood with the code and the plain line). The contract is written
+// lookup found goes: the food search's check screen; without it, newFood with the code and the plain line), and
+// onlineOff() (true when brand search is off: no lookup, and a line saying so; security pass). The contract is written
 // out in planning/PROGRESSION_HANDOFF.md. Uses window.foodTab (nutrition.js) for the sheet; every text goes on screen
 // as textContent.
 (() => {
@@ -228,6 +229,11 @@
     }
     // Only the caller's lookup (since the merge with the food search, D171; the stand-in global is gone).
     const api = allowed && typeof ctx.lookup === 'function' ? { lookupBarcode: ctx.lookup } : null;
+    // Online lookup turned off (brand search off, security pass 2026-12-18): a line on the scan and typed views says
+    // so, and an unknown code opens the new food form with a note saying only your own foods were checked.
+    const off = !api && typeof ctx.onlineOff === 'function' && ctx.onlineOff() === true;
+    const offLine = () => (off ? h('p', { class: 'note', 'data-scan-online-off': true,
+      text: 'Online lookup is off, so only your own foods are checked. A new food opens a form to type it in. Brand search in the menu turns it back on.' }) : null);
 
     // Your own foods first, then the online lookup, then the new food form (or the caller's check screen).
     // typed: the code was typed, so the waiting view keeps the typed view's title.
@@ -254,7 +260,7 @@
       settle();
       // The scanned code is the one kept, whatever code the service files the product under (review 1, M4).
       if (outcome.status === 'found' && typeof ctx.found === 'function') ctx.found(outcome.food, code.gtin);
-      else ctx.newFood({ barcode: code.gtin, note: B.outcomeNote(outcome) });
+      else ctx.newFood({ barcode: code.gtin, note: B.outcomeNote(off ? { status: 'off' } : outcome) });
     }
 
     function scanView() {
@@ -267,6 +273,7 @@
         h('div', { class: 'scan-box', 'data-scan-box': true }, video, h('div', { class: 'scan-guide', 'aria-hidden': 'true' })),
         status,
         h('p', { class: 'note', text: 'Hold the barcode level, inside the frame. Your own foods are checked first, so foods you saved work offline.' }),
+        offLine(),
         credit,
         actions(h('div', { class: 'scan-actions' },
           h('button', { class: 'button', type: 'button', text: 'Type the number', 'data-scan-type': true, onclick: () => { stopCamera(); resume = null; typeView(); } }),
@@ -311,6 +318,7 @@
         problem ? h('p', { class: 'note is-warning', role: 'alert', 'data-scan-problem': true, text: problem }) : null,
         field('Barcode number', input, error),
         h('p', { class: 'note', text: 'The 8, 12 or 13 digits under the bars.' }),
+        offLine(),
         problem ? h('button', { class: 'button', type: 'button', text: 'Try the camera again', 'data-scan-retry': true, onclick: scanView }) : null,
         actions(h('button', { class: 'button button-primary big', type: 'button', text: 'Find', 'data-barcode-find': true, onclick: find })));
       input.focus();

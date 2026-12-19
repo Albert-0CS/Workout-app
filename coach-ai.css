@@ -30,7 +30,12 @@
 /* Fields: 16 px, so an iPhone never zooms. */
 .coach-form { display: grid; gap: var(--space-2); }
 .coach-form label { color: var(--muted); }
-.coach :is(input[type="password"], textarea) { width: 100%; min-height: 48px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: var(--radius-md); background: var(--bg); color: var(--text); font: inherit; font-size: max(1rem, 16px); }
+.coach :is(input[type="password"], .coach-key-input, textarea) { width: 100%; min-height: 48px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: var(--radius-md); background: var(--bg); color: var(--text); font: inherit; font-size: max(1rem, 16px); }
+/* The key field is a text field masked here, so no phone offers to save it as a password (security pass, 2026-12-18). */
+.coach-key-row { display: flex; gap: var(--space-2); align-items: stretch; }
+.coach-key-row .coach-key-input { flex: 1; min-width: 0; }
+.coach-key-input:not(.is-shown) { -webkit-text-security: disc; text-security: disc; }
+.coach-key-show { flex: none; min-width: 72px; }
 
 /* Chat: messages, then the box, which stays above the tab bar. */
 .coach-log { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
