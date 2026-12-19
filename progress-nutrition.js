@@ -28,7 +28,7 @@
     return node;
   };
   const ready = Boolean(H && D && P && Chart && window.nutritionStorage?.readHistoryLog);
-  const state = { offset: 0, macro: 'protein', log: null, error: null, read: 0, shown: false, stats: false };
+  const state = { offset: ready ? P.weekOffset(new URLSearchParams(location.search).get('week'), D.dayKey()) : 0, macro: 'protein', log: null, error: null, read: 0, shown: false, stats: false };
   const macroNames = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
   const plural = (count, word) => `${D.fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
   const kcalText = n => `${D.fmtInt(n)} kcal`;

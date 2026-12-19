@@ -56,6 +56,12 @@
     if (key === 'weeks4') return -Math.floor((dayNumber(figureWindow(key, today, 0).to) - dayNumber(first)) / 28);
     return monthIndex(first) - monthIndex(today);
   }
+  // ?week=<a Monday or any day of the week>: how many weeks back that is (0 or less), for the muscles and Nutrition. Home's
+  // Last week card links here (2026-12-19). Anything that is not a date up to today is this week.
+  function weekOffset(param, today) {
+    if (typeof param !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(param) || Number.isNaN(dayNumber(param)) || param > today || isoOf(dayNumber(param)) !== param) return 0;
+    return -Math.round((dayNumber(weekStart(today)) - dayNumber(weekStart(param))) / 7) || 0;
+  }
   const utc = iso => new Date(dayNumber(iso) * 864e5);
   const dateText = (iso, options) => utc(iso).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
   // The frame in words: "This week · Dec 7 – 13", "Last week · ...", "Week of Dec 22, 2025 · Dec 22 – 28, 2025",
@@ -171,7 +177,7 @@
     return { from, end, to: end < today ? end : today, current: offset === 0, rows, logged: counted.length, average, target };
   }
 
-  const api = { sections, pickSection, figurePeriods, figureWindow, firstOffset, windowLabel, windowWords, rangeSets, condensed, nutritionWeek, weekStart, addDays };
+  const api = { sections, pickSection, figurePeriods, figureWindow, firstOffset, weekOffset, windowLabel, windowWords, rangeSets, condensed, nutritionWeek, weekStart, addDays };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.progressData = api;
 })(typeof window === 'object' ? window : globalThis);

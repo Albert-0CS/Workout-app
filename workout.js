@@ -327,6 +327,43 @@
     }, notOpen);
   }
 
+  // Repeat (2026-12-19, UX run U5): a finished workout's exercises again, in their order, as a workout of its own. It has
+  // no program day, so it never fills, skips or shifts one: the program's next workout stays where it is.
+  // Which exercises, plans and sets: start-flow.js repeatItems. Today's suggested weights are worked out here, as for a program day.
+  const notRepeated = 'That workout couldn’t be repeated. It may have been deleted, or its exercises are no longer in the library.';
+  // Gives { left: how many exercises the library no longer has }, or null when nothing was started.
+  async function startRepeat(workoutId) {
+    let left = 0;
+    // Read again as it is saved, as startProgramDay does. A workout in progress is never replaced.
+    const build = () => {
+      workouts = workoutStorage.readWorkouts().sort((a, b) => a.date.localeCompare(b.date));
+      const stored = workoutStorage.readDraft(workouts);
+      if (stored.workout || stored.snapshot !== draftSnapshot) return null;
+      const source = workouts.find(workout => workout.id === workoutId);
+      if (!source) return null;
+      program = workoutStorage.readProgram();
+      const { items, left: missing } = window.startFlow.repeatItems({ source, program, plans: P, known: id => names.has(id) });
+      left = missing;
+      if (!items.length) return null;
+      return {
+        id: newId(), date: localDate(), name: typeof source.name === 'string' && source.name.trim() ? source.name.trim().slice(0, 80) : 'Workout',
+        focusTags: Array.isArray(source.focusTags) ? [...source.focusTags] : [], startedAt: new Date().toISOString(),
+        exercises: items.map(({ plan, ...item }) => ({ ...item, sets: [], ...(plan ? planFields(item.exerciseId, plan) : {}) })), active: items[0].exerciseId,
+      };
+    };
+    try {
+      if (!build()) return null;
+    } catch {
+      return null;
+    }
+    const saved = await saveWith(() => {
+      const workout = build();
+      if (!workout) throw refusal(notRepeated);
+      return { draft: workout };
+    }, notRepeated);
+    return saved ? { left } : null;
+  }
+
   // The question waiting on one exercise, or null. The typo and warm-up questions come before its first set,
   // because the answer can change its targets. "Lower the weight next time?" comes once its sets are in.
   function questionFor(item) {
@@ -342,7 +379,8 @@
         return { kind: 'warmups', text: 'An earlier workout starts with ' + item.warmups.sets.map(setLabel).join(', ') + '. Were these warm-ups?',
           yes: 'Yes, warm-ups', no: 'No, they count' };
       }
-      if (item.stall) {
+      // Its answers swap or change a program day, so a repeated workout (no program day) leaves it for the next one.
+      if (item.stall && draft.programDayId) {
         const { flat, backoff, why } = item.stall;
         const weights = backoff ? [...new Set(backoff.map(target => target.weight + ' ' + target.unit))].join(' and ') : '';
         // why is the coach's, when it asked: under the range twice with nothing lighter, or stuck again soon after a back-off.
@@ -769,9 +807,11 @@
     clockTimer = setInterval(tick, 1000);
   }
 
-  function showError(message, reload = false) {
+  // note: something to know, not something that went wrong, so without the error's red bar.
+  function showError(message, reload = false, note = false) {
     const error = $('#logger-error');
     error.hidden = !message;
+    error.classList.toggle('is-note', note);
     error.querySelector('[role=alert]').textContent = message;
     $('#reload-workout').hidden = !reload;
   }
@@ -1223,7 +1263,7 @@
   };
   function targetWeightText(item, target) {
     if (!target || target.weight === null) return '';
-    return item.plan?.step === null && target.weight === 0 ? 'bodyweight' : target.weight + ' ' + target.unit;
+    return target.weight === 0 && (item.plan ? item.plan.step === null : item.repeated && isBodyweight(item.exerciseId)) ? 'bodyweight' : target.weight + ' ' + target.unit;
   }
   // "3 sets · 8–12 reps · 135 lb" for a planned exercise; last time's sets for one you added.
   function planSummary(item) {
@@ -2068,6 +2108,10 @@
       item.style.setProperty('--i', Math.min(index, 8)); // Animation order, capped so long lists don't drag.
       return item;
     }));
+    // Repeat goes through start-flow.js, which offers Resume instead while another workout is in progress.
+    const repeat = $('#repeat-workout');
+    repeat.hidden = !window.startFlow?.repeat || !workout.id || !workout.exercises.some(entry => !names.size || names.has(entry.exerciseId));
+    repeat.onclick = () => window.startFlow.repeat(workout.id, repeat);
     $('#edit-workout').onclick = () => openEdit(workout);
     $('#delete-workout').onclick = () => deleteFinished(workout);
     // The new bests, Next time and the share card (workout-summary.js). Quiet: the summary stands without them.
@@ -2602,6 +2646,24 @@
     $('#next-finish').addEventListener('click', finishWorkout);
   }
 
+  // A workout started with its exercises in it (a program day, a repeat): the first one's set form.
+  function openStarted() {
+    openLogger();
+    if (!draft.active) {
+      heading.focus();
+      return;
+    }
+    // The screen as before: the set form through Log set, with the least scroll.
+    focusForm();
+    // A question on the card comes before its set form, so focus moves to its first answer (reading order),
+    // without moving the screen. The coach's line is information with an undo, so it never takes this focus.
+    const card = boxFor(draft.active);
+    const above = card?.querySelector('.exercise-question');   // a question or the coach's line
+    card?.querySelector('.exercise-question:not(.exercise-coach) button')?.focus({ preventScroll: true });
+    // On a short screen the form fills it: bring whatever sits above it back into view at the top.
+    if (above && above.getBoundingClientRect().top < 0) above.scrollIntoView({ block: 'start' });
+  }
+
   async function init() {
     $('#reload-workout').addEventListener('click', reloadFresh);
     // New code with an older cached copy of this page or its scripts can't work; say so instead of failing silently.
@@ -2611,7 +2673,7 @@
       // Every element the session screen moves or fills (logger redesign, 2026-12-08), so an older cached page is caught.
       const missing = ['#effort-nudge', '#entry-restored', '#set-effort', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
         '#next-exercise', '.summary-badge', '#rest-timer', '#exercise-note-input', '#last-exercise-note', '#done-list', '#now-slot', '#next-list', '#set-rows',
-        '#set-parts', '#set-steps', '#set-target', '#add-set', '#warmup-hint', '#now-actions', '#finish-banner', '#exercise-sheet', '#logger-confirm', 'button#set-warmup'].find(selector => !$(selector));
+        '#set-parts', '#set-steps', '#set-target', '#add-set', '#warmup-hint', '#now-actions', '#finish-banner', '#exercise-sheet', '#logger-confirm', 'button#set-warmup', '#repeat-workout'].find(selector => !$(selector));
       if (missing) return `page ${missing}`;
       // An older cached logger-extras.js has no loggerOrder (or, before 2026-12-09, no workingSummary).
       if (!O || typeof O.workingSummary !== 'function') return 'logger-extras';
@@ -2689,29 +2751,40 @@
       history.replaceState(null, '', 'workout.html');
       if (!draft && catalog.length) {
         if (await startProgramDay(dayId, params.get('date'), params.get('program'), params.get('turn'))) {
-          openLogger();
-          if (!draft.active) heading.focus();
-          else {
-            // The screen as before: the set form through Log set, with the least scroll.
-            focusForm();
-            // A question on the card comes before its set form, so focus moves to its first answer (reading order),
-            // without moving the screen. The coach's line is information with an undo, so it never takes this focus.
-            const card = boxFor(draft.active);
-            const above = card?.querySelector('.exercise-question');   // a question or the coach's line
-            card?.querySelector('.exercise-question:not(.exercise-coach) button')?.focus({ preventScroll: true });
-            // On a short screen the form fills it: bring whatever sits above it back into view at the top.
-            if (above && above.getBoundingClientRect().top < 0) above.scrollIntoView({ block: 'start' });
-          }
+          openStarted();
           return;
         }
         notice = notice || notOpen;
+      }
+    }
+    // Repeat workout (start-flow.js repeatHref): workout.html?repeat=<a finished workout>.
+    const repeatId = params.get('repeat');
+    if (repeatId) {
+      history.replaceState(null, '', 'workout.html');
+      const busy = 'You already have a workout in progress, so this is it. Finish or discard it first to repeat another.';
+      if (draft) notice = notice || busy;
+      else if (catalog.length) {
+        const started = await startRepeat(repeatId);
+        if (started) {
+          openStarted();
+          if (started.left) showError(plural(started.left, 'exercise') + ' from that workout ' + (started.left === 1 ? 'is' : 'are') + ' no longer in the library, so ' + (started.left === 1 ? 'it was' : 'they were') + ' left out.', false, true);
+          return;
+        }
+        // Another tab may have started a workout since this page read the draft: that one opens, as above.
+        let begun = null;
+        try { begun = workoutStorage.readDraft(workoutStorage.readWorkouts()); } catch { /* said below */ }
+        if (begun?.workout) {
+          draft = begun.workout;
+          draftSnapshot = begun.snapshot;
+          notice = notice || busy;
+        } else notice = notice || notRepeated;
       }
     }
     if (!draft) {
       // No setup step (2026-12-08): a bare workout.html, a profile's ?exercise= link, ?quick=1 (the picker opens) and the
       // offline page's link start an empty workout at once (with that exercise). A program day link that is out of date
       // and an unknown summary link still stop at the start screen, with their message.
-      if (!dayId && !params.has('summary') && catalog.length && await startCustomWorkout(exerciseId, 'Workout', [], !exerciseId && params.get('quick') === '1')) {
+      if (!dayId && !repeatId && !params.has('summary') && catalog.length && await startCustomWorkout(exerciseId, 'Workout', [], !exerciseId && params.get('quick') === '1')) {
         if (notice) showError(notice);
         return;
       }

@@ -120,6 +120,10 @@
   function explainTarget(item, result, { bodyweight = false } = {}) {
     const targets = Array.isArray(item?.targets) ? item.targets : [];
     const today = targetsText(targets, bodyweight);
+    if (item?.repeated && !item.plan && targets.length) {
+      return { source: 'repeat', targets: today, rule: 'From the workout you repeated.',
+        lines: ['This exercise isn\'t in your program, so no new target is worked out for it.'] };
+    }
     if (!item?.plan || !targets.length) {
       return { source: 'none', targets: today, rule: 'This exercise has no target: it is not planned in your program.',
         lines: ['Your sets from last time show in the Last column.'] };

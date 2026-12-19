@@ -29,6 +29,7 @@
   <script src="workout-why.js" defer></script>
   <script src="workout-sheets.js" defer></script>
   <script src="workout-summary.js" defer></script>
+  <script src="start-flow.js" defer></script>
   <script src="workout.js" defer></script>
   <script src="app-navigation.js" defer blocking="render"></script>
 </head>
@@ -253,6 +254,7 @@
       <a class="button button-primary" href="index.html">Back to home</a>
       <a class="history-link summary-all-workouts" href="history.html?view=workout" aria-label="All workouts">All workouts →</a>
       <div id="summary-actions" class="summary-actions">
+        <button id="repeat-workout" class="button" type="button" hidden>Repeat workout</button>
         <button id="edit-workout" class="button" type="button">Edit workout</button>
         <button id="delete-workout" class="button button-quiet" type="button">Delete workout</button>
       </div>

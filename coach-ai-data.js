@@ -120,14 +120,8 @@
     if (agenda.kind !== 'program' || !agenda.open) return null;
     return { ...agenda.open, schedule: agenda.schedule, doneToday: agenda.today.status === 'done', exercises: P.plans(snap.program, agenda.open.dayId) };
   }
-  // Workouts done and planned in the calendar week of a date. planned is null on your own schedule.
-  function weekCount(snap, monday) {
-    const end = W.addDays(monday, 7);
-    const done = between(snap.workouts, monday, end).length;
-    if (!snap.program || snap.program.schedule === 'flexible') return { done, planned: null };
-    const slots = P.calendar({ program: snap.program, workouts: snap.workouts, from: monday, to: W.addDays(end, -1), today: snap.today }) ?? [];
-    return { done, planned: slots.filter(slot => slot.dayId && slot.status !== 'skipped').length || null };
-  }
+  // Workouts done and planned in the calendar week of a date (weekly-sets.js, shared with Home since 2026-12-19).
+  const weekCount = (snap, monday) => W.weekCount({ workouts: snap.workouts, program: snap.program, plans: P, monday, today: snap.today });
   const weekWords = ({ done, planned }) => planned ? `${done} of ${planned} workouts done` : `${plural(done, 'workout')} done`;
 
   // ---------- the welcome ----------

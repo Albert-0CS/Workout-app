@@ -35,7 +35,7 @@
   const list = $('[data-week-muscles]');
   const toggle = $('[data-week-more]');
   const rest = $('[data-week-rest]');
-  const state = { key: 'week', offset: 0, workouts: [], open: false };
+  const state = { key: 'week', offset: P.weekOffset(new URLSearchParams(location.search).get('week'), isoDate(new Date())), workouts: [], open: false };
 
   // ---------- the period picker ----------
   const picker = $('[data-week-periods]');

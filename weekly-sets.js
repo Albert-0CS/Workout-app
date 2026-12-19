@@ -248,7 +248,60 @@
     return sameDate.length === 1 ? dated : `${dated} (${sameDate.indexOf(entry) + 1})`;
   }
 
+  // ---------- weeks of workouts (shared since 2026-12-19, UX run U5) ----------
+  // One definition for Home, Progress and the AI coach. Weeks run Monday to Sunday, in UTC day numbers as above.
+
+  // Weeks in a row with at least one workout, counting this week or last week: this week is not over, so it never ends
+  // a streak. restWeek: monday => true for a week the program planned as rest only; it is passed over, neither counted
+  // nor ending the streak (restWeeks below).
+  function weekStreak(workouts, today, restWeek = () => false) {
+    const weeks = new Set((workouts ?? []).map(workout => weekStart(workout.date)));
+    if (!weeks.size) return 0;
+    let first = null;
+    for (const week of weeks) if (first === null || week < first) first = week;
+    let week = weekStart(today);
+    if (!weeks.has(week)) week = addDays(week, -7);
+    let streak = 0;
+    for (; week >= first; week = addDays(week, -7)) {
+      if (weeks.has(week)) streak++;
+      else if (!restWeek(week)) break;
+    }
+    return streak;
+  }
+
+  // Which weeks the program in use planned as rest from Monday to Sunday (a rotation with a long rest). A week before its
+  // start, or with days it was not in use, was not planned at all, so it is not one. plans: program.js.
+  function restWeeks(program, plans, today) {
+    if (!program || !plans || program.schedule === 'flexible') return () => false;
+    return monday => {
+      const sunday = addDays(monday, 6);
+      if (!(program.startDate <= monday)) return false;
+      if ((Array.isArray(program.away) ? program.away : []).some(entry => entry?.from <= sunday && !(entry.until <= monday))) return false;
+      try {
+        const days = plans.calendar({ program, from: monday, to: sunday, today });
+        return Boolean(days?.length) && days.every(day => day.status === 'rest');
+      } catch { return false; }
+    };
+  }
+
+  // Workouts done and planned in the week that starts on a Monday. done: every workout dated in it, planned or not.
+  // planned: those, plus the program's workouts of that week not done in it (still to do, or missed); a skipped one is
+  // left out. So an extra workout or a change of program never hides one still to do, and done is never above planned.
+  // null with no program, on your own schedule, or when the program planned nothing that week.
+  function weekCount({ workouts, program, plans, monday, today }) {
+    const end = addDays(monday, 7);
+    const list = (workouts ?? []).filter(workout => workout.date >= monday && workout.date < end);
+    const done = list.length;
+    if (!program || !plans || program.schedule === 'flexible') return { done, planned: null };
+    const slots = (plans.calendar({ program, workouts, from: monday, to: addDays(end, -1), today }) ?? [])
+      .filter(slot => slot.dayId && slot.status !== 'skipped');
+    const inWeek = slot => list.some(workout => (workout.programId ?? null) === (program.id ?? null) &&
+      workout.programDayId === slot.dayId && workout.programDate === slot.date);
+    return { done, planned: slots.length ? done + slots.filter(slot => !inWeek(slot)).length : null };
+  }
+
   const api = {
+    weekStreak, restWeeks, weekCount,
     weekStart, addDays, muscleTags, weekSets, planSets, planText, rowText, monthWeeks, shiftMonth, stepMonth, figureRegions, figureMuscles,
     programsIn, programLabel, totals,
   };
