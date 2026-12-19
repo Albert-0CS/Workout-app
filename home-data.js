@@ -58,7 +58,7 @@
       if (ticket === foodReads) S.close();
     }
   }
-  const photoWords = 'Progress photos are not in the backup file. Export them on their own from Progress, Body.';
+  const photoWords = 'Progress photos are not in the backup file. Export them from Progress, Body.';
   const photoNote = () => el('div', { 'data-backup-photos-slot': '' }, photoCount > 0 ? el('p', { class: 'home-data-note', 'data-backup-photos': '' }, photoWords) : null);
   function updatePhotoNote() {
     const slot = dataPanel?.querySelector('[data-backup-photos-slot]');
@@ -209,9 +209,9 @@
       if (fileFood.adds?.blocked) lines.push(`${count(fileFood.adds.blocked, 'food record')} in it ${fileFood.adds.blocked === 1 ? 'was' : 'were'} deleted here, and won't be brought back.`);
       if (fileFood.total) lines.push(`${count(fileFood.total, 'nutrition record')} in it could not be read and will be left out.`);
     } else if (pending.backup.nutrition === null) lines.push('It has no nutrition data.');
-    lines.push('Restoring adds what this browser doesn\'t have yet. Nothing here is deleted.');
+    lines.push('Restoring adds what is missing here. Nothing here is deleted.');
     // Always, even with no photo here (D107): a new phone is where photos are missed, and they are never in this file.
-    lines.push('Progress photos are never in a backup file. Bring them back with Import photos in Progress, Body.');
+    lines.push('Progress photos are never in a backup file. Import them in Progress, Body.');
     let programChoice = null;
     if (summary.program) {
       let current = null;
@@ -245,19 +245,25 @@
   // The line waits for the answer. A restore asks again (restore), so the line is right after restoring onto an empty browser.
   let askedToKeep = storage.askToKeep();
   const savedWorkouts = () => { try { return storage.readWorkouts(); } catch { return []; } };
+  const cardWords = risk => `Your workouts and nutrition log are saved only in this browser${risk ? ', which can clear them' : ''}. Keep a backup somewhere safe.`;
   const keepWords = {
-    kept: 'This device has agreed not to clear your data when it runs low on space. A backup is still your only other copy.',
+    kept: 'Your browser has agreed to keep your data when space runs low. A backup is still your only other copy.',
     'may-clear': 'This device may clear your data if it runs low on space. Keep a backup.',
     unknown: 'This browser doesn\'t say whether it keeps your data. Keep a backup.',
   };
   // Whether the browser keeps the data. Hidden until it is known, and while nothing is saved yet unless it is kept.
-  function keepLine() {
+  // It is under How this works, except "may clear": that one goes in sight, right under the card's line, which then
+  // leaves out "which can clear them", so the risk is not said twice in a row.
+  function keepLine(card) {
     const line = el('p', { class: 'home-data-note', 'data-backup-keep': '', hidden: true });
     askedToKeep.then(() => storage.keepState()).then(state => {
       if (state !== 'kept' && !savedWorkouts().length) return;
       line.textContent = keepWords[state];
       line.dataset.backupKeep = state;
       line.hidden = false;
+      if (state !== 'may-clear') return;
+      card.textContent = cardWords(false);
+      card.after(line);
     });
     return line;
   }
@@ -320,22 +326,28 @@
   function sizeLine() {
     const size = storage.storageUsed();
     if (size === null) return null;
-    return el('p', { class: 'home-data-note', 'data-backup-size': '' }, `Your workouts take up ${storage.sizeText(size)} of the roughly 5 MB a browser allows.`);
+    return el('p', { class: 'home-data-note', 'data-backup-size': '' }, `Your workouts use ${storage.sizeText(size)} of the roughly 5 MB a browser allows.`);
   }
 
   function renderBackup(message = '') {
     const input = el('input', { type: 'file', accept: '.json,application/json', hidden: true, 'data-backup-file': '',
       onchange: event => { choose(event.target.files?.[0]); event.target.value = ''; } });
+    const card = el('p', { class: 'home-data-note', 'data-backup-card': '' }, cardWords(true));
+    // One line on the card (UX run U2, 2026-12-19); the rest is under How this works, which stays open across redraws.
+    const how = el('details', { class: 'form-details', 'data-backup-how': '', open: dataPanel.querySelector('[data-backup-how]')?.open === true },
+      el('summary', {}, 'How this works'),
+      el('p', { class: 'home-data-note' }, 'A backup is one file with your workouts, weigh-ins, measurements, programs and nutrition log. Restoring it adds what is missing here and deletes nothing.'),
+      keepLine(card), sizeLine());
     dataPanel.replaceChildren(
-      el('p', { class: 'home-data-note' }, 'Your workouts and nutrition log are saved only in this browser, and a browser can clear them. Download a backup now and then, and keep the file somewhere safe.'),
-      ...[keepLine(), reminderLine(), sizeLine(), photoNote()].filter(Boolean),
+      card, reminderLine(), photoNote(),
       el('div', { class: 'home-data-actions' },
         el('button', { class: 'button button-primary', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'),
         el('button', { class: 'button', type: 'button', 'data-backup-restore': '', disabled: Boolean(pending), onclick: () => input.click() }, 'Restore from file'),
         input),
       ...(pending ? [confirmBlock()] : []),
       // About and the AI Coach, linked here until 2026-12-19, are rows of their own in Settings.
-      el('p', { class: 'home-data-status', role: 'status' }, message));
+      el('p', { class: 'home-data-status', role: 'status' }, message),
+      how);
   }
 
   if (homeSlot) renderHome();

@@ -407,7 +407,7 @@ test('planned sets: only whole planned sets count (no part sets), and the librar
 test('the builder\'s words: the lead by schedule, five named against six counted, the warning only for no sets', () => {
   const m = (...labels) => labels.map(label => ({ key: 'muscle-group:' + label.toLowerCase(), label }));
   const text = more => W.planText({ per: 'week', days: null, noSets: [], helperOnly: [], missing: [], ...more });
-  assert.equal(text().lead, 'Working sets each week. A set counts for a muscle when it is a main muscle of the exercise. Sets where it only helps are shown beside it, not added in.');
+  assert.equal(text().lead, 'Working sets each week. Counted for main muscles. Helper sets are shown beside them, not added in.');
   assert.ok(text({ per: 'rotation', days: 4 }).lead.startsWith('Working sets each 4-day rotation. '));
   assert.ok(text({ per: 'rotation', days: 1 }).lead.startsWith('Working sets each day. '), 'a 1-day rotation says each day');
   assert.ok(text({ per: 'round' }).lead.startsWith('Working sets each time through your workouts. '));

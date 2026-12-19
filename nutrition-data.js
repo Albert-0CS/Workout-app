@@ -1392,7 +1392,7 @@
     if (activities.some(a => a.key === raw.activity)) values.activity = raw.activity; else errors.activity = 'Pick how active you are.';
     const lowFat = lowBodyFat(values.bodyFat, values.sex);
     if (!goals.includes(raw.goal)) errors.goal = 'Pick a goal.';
-    else if (raw.goal === 'lose' && lowFat) errors.goal = 'Losing weight isn\'t offered at this body fat. You can hold or gain.';
+    else if (raw.goal === 'lose' && lowFat) errors.goal = 'Losing weight isn\'t offered at this body fat. You can maintain or gain.';
     else values.goal = raw.goal;
     if (values.goal === 'hold') values.pacePercent = 0;
     else if (values.goal) {
