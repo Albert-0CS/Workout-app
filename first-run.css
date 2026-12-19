@@ -1,0 +1,28 @@
+/* The first run (2026-12-19, UX run U4): Home's three steps (first-run.js) and the targets setup, one question a screen
+   (nutrition.js). The card's frame is home.css's .home-welcome, the choices are the app's buttons. */
+
+/* ---------- Home ---------- */
+/* Until the food database has answered (a moment, one second at most) Home under its title waits unseen, so the card
+   never pushes it down. */
+.first-run-wait .home > :not(.home-top) { visibility: hidden; }
+.first-run .first-run-count { display: block; color: var(--muted); font-size: .8125rem; font-weight: var(--weight-text); letter-spacing: 0; line-height: 1.5; }
+.first-run h2:focus, .first-run [data-first-run-line]:focus { outline: none; }
+.first-run .home-welcome-head .button { flex: none; min-width: 64px; }
+/* Two rows of choices on every step, so the steps keep about one height and Home below hardly moves. */
+.first-run-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); max-width: 28rem; margin-block: var(--space-2); }
+.first-run-choices .button { min-width: 0; min-height: 44px; }
+/* The card is tinted, so its buttons stand on the plain surface to look like buttons. */
+.first-run .button:not(.button-quiet) { border-color: var(--border); background: var(--surface); }
+.first-run-choices .button[data-first-run-yes], .first-run-choices .button[data-first-run-no] { grid-column: 1 / -1; }
+.first-run .first-run-choices .button[aria-pressed="true"] { border-color: var(--primary-border); color: var(--primary); }
+.first-run-line { align-items: center; }
+
+/* ---------- the targets setup ---------- */
+.setup-step { display: grid; align-content: start; gap: var(--space-3); min-height: 13rem; }
+.setup-step .target-q-label, .setup-step .field > span:first-child { color: var(--text); font-size: 1rem; font-weight: var(--weight-title); }
+/* The saved answers, a row each: its name, and its value at the end. */
+.setup-answers { display: grid; border-block: 1px solid var(--border); }
+.setup-answer { display: flex; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: 44px; padding: var(--space-2) var(--space-1, 4px); border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: start; }
+.setup-answer + .setup-answer { border-top: 1px solid var(--border); }
+.setup-answer-value { min-width: 0; color: var(--primary); text-align: end; }
+.setup-nav { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
