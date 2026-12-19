@@ -149,3 +149,65 @@ close waits for transactions already made, so neither cuts the other off (read i
   them and a repeat would leave them out. Older than this step; I did not follow it.
 - One browser at a time: another session's headless browser (`browser-checks-ux-merge`) was still running when I ran
   `probe-last.cjs`, on its own port. I did not stop it.
+
+## Fix check (93fbc44, 2026-12-19)
+
+Checked only S1, S2, C1 to C8 and C10 and the lines changed for them; C9 stays by the lead's ruling. Probes:
+`fix-check.cjs` and `fix-check2.cjs` in the same scratch folder, port 8436, made-up data. No app file edited.
+
+**Verdict: all eleven are fixed. No Must, no Should. Three small notes on S2, none needing a change before merge.**
+
+### S1 and C6: fixed
+- 320 x 568, a program, one missed workout with the three-line text ("Planned for Friday, December 18. Do it or skip
+  it, and today's Full Body opens."): Start workout is at 441 to 489 px and the tab bar starts at 498, so it clears by
+  9 px (it was 15 px under). The same on a Wednesday with Monday missed. Two missed: clear by 30 px. Due today: 78 px.
+- A long line: every 42-character line I tried ("5 of 6 workouts this week · 12-week streak", "6 of 7 ... 52-week",
+  "4 of 4 ... 88-week") stays on one line of 20 px at 320, and so does the shortened "10 of 13 this week · 104-week
+  streak"; Start does not move. Nothing is wider than the screen.
+- 375 x 667 and 375 x 812 are as before (clear by 105 and 250 px): the rule is by height, 600 px or less.
+
+### S2: fixed, with three notes
+- Landing from the card (375 and 320): Stats reads "Last week · Dec 14 – Dec 20, 2026" with no time frame pressed. Every
+  figure is that week's, counted by hand from the saved workouts: 3 workouts (3 the week before), 27,540 lb (26,280 the
+  week before), 15 sets, 141 reps, 3 personal bests, and the three bests listed are Dec 14, 16 and 18. The card said
+  "Workouts 3 of 3, New bests 3". The graph has bars on Mon, Wed and Fri (154, 158 and 159 px once grown), none marked
+  as today; a tap on Wednesday lists "1 workout · Wed, Dec 16". Muscles trained above says "Last week · Dec 14 – 20".
+- The way back: Week gives "This week · Dec 21 – Dec 27", Week pressed, focus kept on it. 2 weeks, Month and Year go to
+  the frame holding today. The Progress tab opens on this week.
+- Back and reload: a reload, Back from a workout opened from a bar, Back from Home, and Body then Workout all show Last
+  week again, as landed. A Tuesday shows the same week. A link opened nine days later reads "An earlier week · Dec 14 –
+  Dec 20, 2026" with the right numbers; a week to come is this week. Show narrowed to a program keeps the week.
+- Note 1 (Could): after you choose Week, a reload or Back shows Last week again, because the address still names it
+  (`progress-workout-stats.js:111`, the pick at line 158). Muscles trained does the same after its own step. Fix, if
+  wanted: take `week` out of the address when a frame is picked.
+- Note 2: the Week streak tile stays today's (4 weeks) under the "Last week" heading, as the builder says. It is the
+  one figure on that screen that is not the week's.
+- Note 3: Muscles trained and Stats move apart: stepping the muscles to this week leaves Stats on last week. Each
+  carries its own label, so it reads true.
+- Not from the fix: at 320 px "27,540" breaks as "27,54 / 0" in the Weight lifted tile. The released app does the same
+  with the same number on This week (67 px tile, two lines in both).
+
+### C10: fixed; nothing above the tab bar moves
+- No food logged, no layout shift counted at any size. 430 x 932 (the card ends in view): the row is kept, 166 px.
+  375 x 812, 375 x 667, 320 x 568 and 1280 x 800 (the card ends below the screen): the row goes, 142 px.
+- The one case where something in the window changes: at 375 x 812 the card ends at 815 px with the row kept and 791
+  without, and the next card rises from 831 to 807. The tab bar covers 742 to 804 and is opaque, so the only change is
+  in the 8 px strip under it. I compared the two screenshots: the difference is a faint line at the very bottom edge.
+- With food, the calories land in the kept place (card 166 px, shift 0).
+
+### C1 to C8
+- C1 fixed: a draft written while the library loads is opened, with "You already have a workout in progress, so this
+  is it..."; a set logged then goes into that draft (its id kept, one more set).
+- C2 fixed: no Repeat on Home or on the summary when no exercise is in the library; shown when one is. No shift.
+- C3 fixed: "Pull-Ups 3 sets · 5–10 reps · bodyweight" in Up next and "Bodyweight × 8, 7, 7" under Why this target.
+  An exercise that is not a bodyweight one still reads "0 lb".
+- C4 fixed: "From the workout you repeated." on the card and in the sheet.
+- C5 fixed: the region and heading are named "Last week , Dec 14 – 20"; nothing changed on screen.
+- C7 fixed: the left-out line has the quiet bar (`is-note`); a real error after it has the red one again.
+- C8 fixed: the comment matches.
+
+### Also run
+- `ux-return.cjs` at 430 x 932 and 1280 x 800: 87 steps, all ok, no page error.
+- `tools/verify-project.cjs`: passes (21 Home week and Repeat tests).
+- Another session's headless browser (`browser-checks-ux-merge`) ran beside `fix-check.cjs`; I waited 200 s for a gap
+  and did not stop it. My server on 8436 is stopped.
