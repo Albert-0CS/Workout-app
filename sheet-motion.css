@@ -1,15 +1,22 @@
 /* Bottom sheets that sheet-motion.js moves (UX run U3, 2026-12-19). The classes are set by the script only where it moves a
    sheet (phones, under 560 px); without them every dialog keeps its own opening and closing (styles.css, workout.css). */
 
+/* Tells the script that this file is here. */
+:root { --sheet-motion: 1; }
+
+/* How far the page behind is dimmed. Not inherited, so a frame of a drag does not restyle everything in the sheet. */
+@property --sheet-dim { syntax: '<number>'; inherits: false; initial-value: 1; }
+
 /* The script draws the rise, the drag and the way out, so the sheet's own transition and animation step aside. */
 dialog.sheet-moves[open],
 dialog.sheet-moves:not([open]) { translate: none; transition: none; animation: none; }
 dialog.sheet-moves[open]::backdrop,
-dialog.sheet-moves:not([open])::backdrop { opacity: var(--sheet-dim, 1); transition: none; animation: none; }
+dialog.sheet-moves:not([open])::backdrop { --sheet-dim: inherit; opacity: var(--sheet-dim); transition: none; animation: none; }
 
 /* Pulled above its place, the sheet goes on below its bottom edge, so no gap shows under it. */
 dialog.sheet-moving { box-shadow: 0 140px 0 0 var(--surface-raised); }
 dialog.sheet.sheet-moving { box-shadow: 0 140px 0 0 var(--surface); }
+dialog.start-sheet.sheet-moving { box-shadow: 0 16px 48px #0008, 0 140px 0 0 var(--surface-raised); }
 dialog.sheet-leaving, dialog.sheet-leaving * { touch-action: none; }
 
 /* The grabber: a small bar in the space above the header, drawn by the header itself so a finger on it drags too (a browser
@@ -18,7 +25,7 @@ dialog.sheet-leaving, dialog.sheet-leaving * { touch-action: none; }
 .start-sheet.sheet-moves.sheet-drags > h2 { position: relative; touch-action: none; -webkit-user-select: none; user-select: none; }
 .sheet-moves.sheet-drags :is(.sheet-top, .sheet-head)::before,
 .start-sheet.sheet-moves.sheet-drags > h2::before {
-  --bar: var(--field-border);
+  --bar: var(--sheet-bar, var(--field-border));
   content: '';
   position: absolute;
   inset: calc(var(--sheet-pad, 16px) * -1) -16px 100%;
@@ -29,3 +36,4 @@ dialog.sheet-leaving, dialog.sheet-leaving * { touch-action: none; }
 }
 .sheet-moves .sheet-head { --sheet-pad: 18px; }
 .start-sheet.sheet-moves > h2 { --sheet-pad: 20px; }
+@media (prefers-contrast: more) { .sheet-moves { --sheet-bar: var(--text-soft); } }

@@ -101,7 +101,7 @@ test('reduced motion: a 200 ms fade', () => {
 });
 
 // ---------- sheet-motion.js with a stand-in page ----------
-function page({ wide = false, reduced = false, height = 400, broken = false } = {}) {
+function page({ wide = false, reduced = false, height = 400, broken = false, styles = true } = {}) {
   const c = clock();
   const target = () => {
     const heard = [];
@@ -118,7 +118,8 @@ function page({ wide = false, reduced = false, height = 400, broken = false } = 
   };
   const window = Object.assign(target(), { innerWidth: wide ? 900 : 375, innerHeight: 800, console: { warn() {} }, Element: Object,
     matchMedia: query => ({ matches: query.includes('reduced-motion') ? reduced : !wide }),
-    performance: { now: c.now }, requestAnimationFrame: c.frame, setTimeout: c.later, clearTimeout: c.forget, Event: class { constructor(type) { this.type = type; } } });
+    performance: { now: c.now }, requestAnimationFrame: c.frame, setTimeout: c.later, clearTimeout: c.forget, Event: class { constructor(type) { this.type = type; } },
+    getComputedStyle: () => ({ getPropertyValue: name => (name === '--sheet-motion' && styles ? ' 1' : '') }) });
   window.document = Object.assign(target(), { visibilityState: 'visible' });
   window.window = window;
   vm.createContext(window);
@@ -130,6 +131,7 @@ function page({ wide = false, reduced = false, height = 400, broken = false } = 
       classList: { add: name => classes.add(name), remove: name => classes.delete(name), contains: name => classes.has(name), toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); } },
       style: { transform: '', opacity: '', setProperty: (key, value) => { props[key] = value; }, removeProperty: key => { delete props[key]; } }, props,
       getBoundingClientRect() { if (broken) throw new Error('no box'); return { top: 800 - height + this.y }; },
+      contains: other => other?.home === node,
       setPointerCapture() {}, releasePointerCapture() {},
       closest: selector => (selector.includes('.sheet-top') ? {} : null),
       dispatchEvent(event) { this.fire(event.type, { isTrusted: false }); },
@@ -170,10 +172,11 @@ test('while it leaves, a second tap on Save does nothing', () => {
   sheet.fire('click'); p.SM.close(sheet, { final: true }); sheet.fire('click'); sheet.fire('click', { detail: 0 });
   assert.equal(saves, 1);
 });
-test('it closes at once when it cannot move: a wide window, a hidden page, no motion.js result, an error', async () => {
-  for (const kind of ['wide', 'hidden', 'broken']) {
-    const p = page({ wide: kind === 'wide', broken: kind === 'broken' }); const sheet = p.dialog();
+test('it closes at once when it cannot move: a wide window, a hidden page, no stylesheet, an error', async () => {
+  for (const kind of ['wide', 'hidden', 'unstyled', 'broken']) {
+    const p = page({ wide: kind === 'wide', broken: kind === 'broken', styles: kind !== 'unstyled' }); const sheet = p.dialog();
     p.SM.open(sheet); assert.ok(sheet.open, kind);
+    if (kind === 'unstyled') assert.deepEqual([sheet.y, sheet.classes.has('sheet-moves')], [0, false], 'it steps aside');
     if (kind === 'hidden') p.window.document.visibilityState = 'hidden';
     const closed = p.SM.close(sheet);
     assert.equal(sheet.open, false, kind); assert.equal(await closed, true); assert.equal(sheet.closes, 1);
@@ -184,8 +187,8 @@ test('with no frames drawn it still closes', () => {
 });
 test('a slow short drag follows the finger and returns; a flick closes', () => {
   const p = page(); const sheet = opened(p);
-  p.drag(sheet, [20, 20, 20], { end: null }); assert.equal(sheet.y, 50, 'the finger\'s way less the 10 px threshold');
-  p.c.go(200); sheet.fire('pointerup', { clientY: 480 }); p.c.go(1000); assert.ok(sheet.open); atRest(sheet);
+  p.drag(sheet, [20, 20, 20], { end: null }); assert.equal(sheet.y, 50, 'the finger\'s way less the 10 px threshold'); assert.ok(p.SM.held(sheet));
+  p.c.go(200); sheet.fire('pointerup', { clientY: 480 }); assert.equal(p.SM.held(sheet), false); p.c.go(1000); assert.ok(sheet.open); atRest(sheet);
   p.drag(sheet, [20, 40, 40]); p.c.go(500); assert.equal(sheet.open, false);
 });
 test('pulled up it stretches, never more than 120 px', () => {
@@ -214,10 +217,19 @@ test('Escape at the key asks once, and the page\'s own handler comes first', () 
 test('a guard that throws keeps the typing', () => {
   const p = page(); const sheet = opened(p, { guard: () => { throw new Error('x'); } }); p.drag(sheet, [60, 80, 80]); p.c.go(1000); assert.ok(sheet.open);
 });
+test('touched on its way out, or tapped twice, it goes on leaving; only a finger that moves brings it back', async () => {
+  for (const end of ['pointerup', 'pointercancel']) {
+    const p = page(); const sheet = opened(p); const going = p.SM.close(sheet); p.c.go(80); const y = sheet.y;
+    sheet.fire('pointerdown', { clientY: 700 }); p.c.go(64); near(sheet.y, y, 12, 'it stops under the finger'); assert.ok(p.SM.held(sheet));
+    sheet.fire('pointermove', { clientY: 705 }); sheet.fire(end, { clientY: 705 }); p.c.go(600);
+    assert.deepEqual([await going, sheet.open, sheet.closes], [true, false, 1]); atRest(sheet);
+  }
+});
 test('caught on its way out it stays, and the promise says so; after a save it can\'t be caught', async () => {
   const p = page(); const sheet = opened(p);
   const first = p.SM.close(sheet); p.c.go(80);
-  const y = sheet.y; sheet.fire('pointerdown', { clientY: 700 }); near(sheet.y, y, 1); sheet.fire('pointerup', { clientY: 700 });
+  const y = sheet.y; sheet.fire('pointerdown', { clientY: 700 }); near(sheet.y, y, 1);
+  sheet.fire('pointermove', { clientY: 660 }); p.c.go(200); sheet.fire('pointerup', { clientY: 660 });
   assert.equal(await first, false); p.c.go(1000); assert.ok(sheet.open); atRest(sheet);
   const last = p.SM.close(sheet, { final: true }); p.c.go(80); sheet.fire('pointerdown', { clientY: 700 }); p.c.go(500);
   assert.equal(await last, true); assert.equal(sheet.open, false);
@@ -235,7 +247,7 @@ test('a drag the browser takes away, a hidden page and a turned phone leave noth
 });
 test('a catch whose end never comes does not leave the sheet stuck', () => {
   const p = page(); const sheet = opened(p); p.SM.close(sheet); p.c.go(80); sheet.fire('pointerdown', { clientY: 700 });
-  sheet.fire('pointerdown', { clientY: 10, pointerId: 2 }); p.c.go(1000); assert.ok(sheet.open && !p.SM.leaving(sheet)); atRest(sheet);
+  sheet.fire('pointerdown', { clientY: 10, pointerId: 2 }); p.c.go(1000); assert.ok(!sheet.open && !p.SM.leaving(sheet)); atRest(sheet);
 });
 test('a direct close() in mid-flight settles the promise and tidies up', async () => {
   const p = page(); const sheet = opened(p); const going = p.SM.close(sheet); p.c.go(40); sheet.close(); sheet.fire('close');
@@ -253,13 +265,48 @@ test('Escape closes; a second one at once', () => {
   const p = page(); const sheet = opened(p);
   assert.ok(sheet.fire('cancel').defaultPrevented); assert.ok(sheet.open); sheet.fire('cancel'); assert.equal(sheet.open, false);
 });
-test('a question is not dragged; the keyboard holds a sheet still', () => {
+test('a question is not dragged; with the keyboard up the first pull only puts it away', () => {
   const p = page(); const ask = opened(p, { drag: false }); p.drag(ask, [60, 100, 100]); assert.equal(ask.y, 0);
-  p.window.visualViewport = { height: 480 }; const sheet = opened(p); p.drag(sheet, [60, 100, 100]); assert.equal(sheet.y, 0);
+  p.window.visualViewport = { height: 480 }; const sheet = opened(p); let blurs = 0;
+  p.window.document.activeElement = { home: sheet, matches: () => true, blur() { blurs++; p.window.visualViewport.height = 800; } };
+  p.drag(sheet, [-60, -60]); assert.equal(blurs, 0, 'only a pull down');
+  p.drag(sheet, [60, 100, 100]); p.c.go(1000); assert.deepEqual([blurs, sheet.open, sheet.y], [1, true, 0], 'the first pull puts the keyboard away');
+  p.drag(sheet, [60, 100, 100]); p.c.go(600); assert.equal(sheet.open, false, 'the next moves the sheet');
 });
 test('reduced motion: no sliding, a fade each way', () => {
   const p = page({ reduced: true }); const sheet = p.dialog(); p.SM.open(sheet); assert.deepEqual([sheet.y, sheet.style.opacity], [0, '0.000']); p.c.go(400); atRest(sheet);
   p.SM.close(sheet); p.c.go(96); assert.equal(sheet.y, 0); assert.ok(Number(sheet.style.opacity) < .7); p.c.go(300); assert.equal(sheet.open, false);
+  p.SM.open(sheet); p.c.go(400); p.SM.close(sheet, { final: true }); assert.equal(sheet.open, false, 'after a save: at once'); atRest(sheet);
+});
+test('after a save the field lets go of the keyboard at once and the sheet is gone in 150 ms; any other way out keeps its pace', () => {
+  const p = page(); const sheet = opened(p); let blurs = 0;
+  p.window.document.activeElement = { home: sheet, matches: () => true, blur() { blurs++; } };
+  p.SM.close(sheet); assert.equal(blurs, 0); p.c.go(160); assert.ok(sheet.open); p.c.go(200); assert.equal(sheet.open, false);
+  p.SM.open(sheet); p.c.go(1000); p.SM.close(sheet, { final: true }); assert.equal(blurs, 1); p.c.go(150); assert.equal(sheet.open, false);
+});
+test('the rise is nearly there in 0.2 s and never passes its place', () => {
+  const p = page(); const sheet = p.dialog(); p.SM.open(sheet); const seen = [];
+  for (let i = 0; i < 30; i++) { p.c.go(16); seen.push(sheet.y); }
+  assert.ok(seen[11] < 8 && Math.min(...seen) >= 0, String(seen)); atRest(sheet);
+  const still = p.dialog(); p.SM.open(still); p.c.go(464, { draw: false }); atRest(still);
+});
+test('a finger on the header stops a sheet that is moving in; a tap there still counts', () => {
+  const p = page(); const sheet = p.dialog(); let taps = 0; sheet.addEventListener('click', () => taps++);
+  for (const end of ['pointerup', 'pointercancel']) {
+    p.SM.open(sheet); p.c.go(48); sheet.fire('pointerdown', { clientY: 700 }); const y = sheet.y; assert.ok(y > 0);
+    p.c.go(200); assert.equal(sheet.y, y); sheet.fire(end, { clientY: 700 }); sheet.fire('click'); p.c.go(600); assert.ok(sheet.open); atRest(sheet);
+    p.SM.closeNow(sheet);
+  }
+  assert.equal(taps, 2);
+  p.SM.open(sheet); p.c.go(48); sheet.fire('pointerdown', { clientY: 700 }); sheet.fire('pointermove', { clientY: 700, clientX: 160 }); p.c.go(600); atRest(sheet);
+});
+test('a fast flick up never shows the page under the sheet', () => {
+  const p = page(); const sheet = opened(p); p.drag(sheet, [-50, -50, -60]); let top = 0;
+  for (let i = 0; i < 60; i++) { p.c.go(16); top = Math.min(top, sheet.y); } assert.ok(top > -120, String(top)); atRest(sheet);
+});
+test('a close event the browser never sent does not swallow a later one', () => {
+  const p = page(); const sheet = opened(p); let heard = 0; sheet.addEventListener('close', () => heard++);
+  p.SM.closeNow(sheet); assert.equal(heard, 1); p.SM.open(sheet); p.c.go(1200); sheet.close(); sheet.fire('close', { isTrusted: true }); assert.equal(heard, 2);
 });
 test('every page that loads sheet-motion.js has motion.js before it and its styles after the page\'s own', () => {
   for (const file of ['index.html', 'workout.html', 'nutrition.html', 'program.html', 'history.html']) {

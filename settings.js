@@ -46,6 +46,9 @@
   // page). Its words are the Program page's.
   const coachBox = $('[data-settings-coach]');
   const coachStatus = $('[data-settings-coach-status]');
+  // The AI Coach's own switch (coach.html), only read here. A setting that can't be read is not on, as in coach-ai.js.
+  const AI_KEY = 'workout-optimizer:coach-ai';
+  const aiOn = () => { try { return JSON.parse(localStorage.getItem(AI_KEY))?.on === true; } catch { return false; } };
   function drawCoach() {
     let program = null;
     let on = false;
@@ -57,7 +60,7 @@
     const modes = program
       ? el('fieldset', { class: 'settings-choices' }, el('legend', { class: 'app-sr' }, 'On-device coach'),
         choice('off', 'Off', 'The progression rules set every target.'),
-        choice('on', 'On-device coach', 'It looks at how your last sessions went, on this device.'))
+        choice('on', 'On-device coach', 'It looks at how your last sessions went, on this device. Nothing is sent anywhere, unless you turn on the AI coach.'))
       : el('a', { class: 'settings-row settings-link', href: 'program.html' },
         el('span', { class: 'settings-row-text' }, el('span', { class: 'settings-row-name' }, 'On-device coach'),
           el('span', { class: 'settings-row-detail' }, 'It coaches program workouts. Set up a program first.')));
@@ -65,7 +68,7 @@
       modes,
       el('a', { class: 'settings-row settings-link', href: 'coach.html', 'data-settings-go': 'coach' },
         el('span', { class: 'settings-row-text' }, el('span', { class: 'settings-row-name' }, 'AI Coach'),
-          el('span', { class: 'settings-row-detail' }, 'Off until you turn it on. It needs your own Anthropic key.'))));
+          el('span', { class: 'settings-row-detail' }, aiOn() ? 'On. Open it to see what is sent, or to turn it off.' : 'Off until you turn it on. It needs your own Anthropic key.'))));
     if (focused) coachBox.querySelector(`[data-coach-mode="${focused}"]`)?.focus();
   }
   coachBox.addEventListener('change', event => {
@@ -81,7 +84,7 @@
   drawUnit();
   drawCoach();
   // Changed in another tab, or on another page before Back brought this one back.
-  window.addEventListener('storage', event => { if (storage.isWorkoutChange(event) || storage.isCoachChange(event)) { drawUnit(); drawCoach(); } });
+  window.addEventListener('storage', event => { if (storage.isWorkoutChange(event) || storage.isCoachChange(event) || event.key === AI_KEY) { drawUnit(); drawCoach(); } });
   // A restore on this page (home-data.js) can bring a unit and a program (review S6).
   window.addEventListener('workout-data-changed', () => { drawUnit(); drawCoach(); });
   window.addEventListener('pageshow', event => { if (event.persisted) { drawUnit(); drawCoach(); } });

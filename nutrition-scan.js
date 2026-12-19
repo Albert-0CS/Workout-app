@@ -183,6 +183,8 @@
         code = null; // a frame that can't be read; the next one may
       }
       if (running?.ticket !== ticket) return;
+      // Under a finger the sheet may be on its way out: nothing read now counts, so nothing is looked up (security pass, C1).
+      if (window.sheetMotion?.held(sheet)) code = null;
       const counted = same.push(code);
       if (counted && window.sheetMotion?.leaving(sheet)) {
         // Read while the sheet was on its way out: it counts only if the sheet is brought back.

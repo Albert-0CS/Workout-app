@@ -351,7 +351,7 @@
       input.checked = state.tasks[task];
       input.addEventListener('change', () => { client.saveSettings({ tasks: { ...client.readSettings().tasks, [task]: input.checked } }); toast(`${taskWords[task][0]}: ${input.checked ? 'on' : 'off'}.`); });
       return el('div', { class: 'coach-switch' }, el('label', { for: input.id }, el('span', {}, taskWords[task][0])), el('p', { class: 'coach-muted', id: `coach-task-note-${task}` }, taskWords[task][1],
-        task === 'close' && !storage.readCoach().on ? '. Needs the coach on the Program page, which is off.' : ''), input);
+        task === 'close' && !storage.readCoach().on ? '. Needs the on-device coach, in Programs or Settings, which is off.' : ''), input);
     });
     const replace = button('Replace', () => { replacing = true; draw(); $('#coach-key')?.focus(); });
     replace.dataset.keyReplace = '';

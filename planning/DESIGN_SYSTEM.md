@@ -34,6 +34,8 @@ Built in, no work needed: `dialog.sheet` and `dialog.start-sheet` rise 24 px and
 
 The pages' own transitions use the same tokens (2026-12-17): Home, Progress, About, the Library, the stimulus figure and Nutrition throughout; the logger's pop-ups and rating row too, while its tick, finish banner and completion checklist keep the owner's approved timings.
 
+Bottom sheets on phones (under 560 px) move with springs instead of these tokens (2026-12-19; `motion.js`, `sheet-motion.js`, `sheet-motion.css`): they rise from the bottom edge with no bounce (damping 1, response 0.25 s, starting at speed, in place in about 0.2 s), follow a finger on the header 1:1, and leave with damping 0.8, response 0.3 s (0.2 s after a save, because the page waits for it). Under reduced motion they fade for 200 ms, and close at once after a save. The grabber is drawn by the header. In the food sheet `leaveSheet()` decides whether a drag, Escape or a tap outside may close it. The first run (`first-run.*`), the targets setup (`target-steps.js`) and Settings (`settings.*`) use the tokens above.
+
 Utility classes for every track (add the class when the thing appears or its numbers land):
 
 | Class | Does | Principle |

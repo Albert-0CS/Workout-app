@@ -5,19 +5,23 @@
 //                    false keeps it open (something typed is not saved; the guard says so itself). A guard may also call
 //                    close() itself before it gives true: the drag's speed is then added to that.
 //   close(dialog, { final })       leaves, then calls dialog.close(). Gives a promise: true once it is really closed, false if a
-//                    finger or open() brought it back. final: after a save or a delete, so it can't be brought back.
+//                    finger or open() brought it back. final: after a save or a delete: a finger can't bring it back, the
+//                    keyboard goes with it, and it leaves faster (at once under reduced motion), as the page waits for it.
 //   closeNow(dialog) dialog.close() at once, for code that goes on in the same breath (another dialog opens next).
 //   dismiss(dialog)  as Escape: asks the guard, then closes.
 //   leaving(dialog), settled(dialog)   on its way out now; a promise for when that is decided.
+//   held(dialog)     under a finger that drags or stopped it.
 // The dialog stays open (modal, `dialog.open`) until it has left, so 'close' listeners, focus return and code that waits for
 // 'close' run as before, about 0.2 s later (the listeners have run when the promise or closeNow() comes back). While it leaves, its buttons and fields do nothing.
-// It always closes: wider than 559 px, with the page hidden, or if anything here fails, close() is a plain dialog.close().
+// It always closes: wider than 559 px, with the page hidden, without sheet-motion.css, or if anything here fails, close() is a
+// plain dialog.close().
 (function (root) {
   'use strict';
 
   const M = root.motion;
   const SPRING = { damping: .8, response: .3 };   // Apple's sheet: a throw may settle with a little give
-  const RISE = { damping: 1, response: .3 };      // no finger threw it: no bounce
+  const RISE = { damping: 1, response: .25, limit: 450 };   // no finger threw it: no bounce
+  const FINAL = { damping: .8, response: .2 };    // after a save: the page is waiting
   const THRESHOLD = 10;    // px before a press becomes a drag
   const STRETCH = 120;     // px it can be pulled up past its place, at most
   const FASTEST = 6000;    // px/s
@@ -25,9 +29,17 @@
   const sheets = new Map();
   const matches = query => Boolean(root.matchMedia?.(query).matches);
   const reduced = () => matches('(prefers-reduced-motion: reduce)');
-  const canMove = () => Boolean(M) && doc.visibilityState !== 'hidden' && matches('(max-width: 559.98px)');
-  // The on-screen keyboard (or a page zoomed in): no drag.
+  // sheet-motion.css says it is there (--sheet-motion); without it the dialogs keep their own opening and closing.
+  let styled = false;
+  const hasStyles = () => styled ||= root.getComputedStyle(doc.documentElement).getPropertyValue('--sheet-motion').trim() === '1';
+  const canMove = () => Boolean(M) && doc.visibilityState !== 'hidden' && matches('(max-width: 559.98px)') && hasStyles();
+  // The on-screen keyboard (or a page zoomed in): no drag. The first pull puts the keyboard away.
   const keyboardUp = () => Boolean(root.visualViewport) && root.innerHeight - root.visualViewport.height > 80;
+
+  function dropField(s) {
+    const field = doc.activeElement;
+    if (field && field !== s.dialog && s.dialog.contains(field) && field.matches('input, textarea, select, [contenteditable]')) field.blur();
+  }
 
   function draw(s) {
     const y = s.y.value;
@@ -49,6 +61,7 @@
     const id = s.pointer;
     s.pointer = null;
     s.dragging = false;
+    s.held = false;
     if (id !== null) try { s.dialog.releasePointerCapture(id); } catch { /* not held */ }
   }
 
@@ -74,7 +87,7 @@
   // would then empty the new view; so they are told here, at once, and the browser's own event is held back (attach).
   function finish(s) {
     const was = s.dialog.open;
-    try { if (was) { s.dialog.close(); s.owed++; } } finally {
+    try { if (was) { s.dialog.close(); s.owed++; s.owedAt = root.performance.now(); } } finally {
       rest(s);
       decide(s, true);
     }
@@ -91,7 +104,7 @@
       s.alpha.aim(1, { reduced: true, limit: 400 });
     } else {
       s.alpha.set(1);
-      s.y.aim(0, { ...spring, velocity, limit: 900 });
+      s.y.aim(0, { limit: 900, ...spring, velocity });
     }
     if (was) decide(s, false);
   }
@@ -106,7 +119,7 @@
     measure(s);
     const done = () => finish(s);
     if (reduced()) s.alpha.aim(0, { reduced: true, limit: 400, done });
-    else s.y.aim(s.way, { ...SPRING, velocity, until: y => y >= s.way, limit: 500, done });
+    else s.y.aim(s.way, { ...(s.final ? FINAL : SPRING), velocity, until: y => y >= s.way, limit: 500, done });
     return s.pending;
   }
 
@@ -118,16 +131,20 @@
   function down(s, event) {
     s.swallow = false;
     if (!event.isPrimary || event.button !== 0 || !s.dialog.classList.contains('sheet-moves') || !canMove()) return;
-    if (s.pointer !== null) { const held = s.dragging; letGo(s); if (held) settle(s, SPRING, 0); }   // a press whose end never came
+    if (s.pointer !== null) release(s);   // a press whose end never came
     const onSheet = event.clientY >= s.dialog.getBoundingClientRect().top;
     const caught = s.leaving && !s.final && s.drag && onSheet;
-    if (!caught && (s.leaving || keyboardUp() || !inHeader(s, event))) return;
+    if (!caught && (s.leaving || !inHeader(s, event))) return;
     s.pointer = event.pointerId;
     s.startX = event.clientX;
     s.startY = event.clientY;
     s.speed.clear();
     s.speed.add(event.clientY, event.timeStamp);
-    if (!caught) return;
+    if (!caught) {
+      // On its way in, or springing back: it stops under the finger. Not yet a drag, so a tap on Done still counts.
+      if (s.y.moving) { s.y.stop(); s.held = true; }
+      return;
+    }
     // Caught on its way out: it stops under the finger at once.
     s.alpha.set(1);
     s.y.stop();
@@ -152,31 +169,41 @@
       const x = Math.abs(event.clientX - s.startX);
       const y = Math.abs(event.clientY - s.startY);
       if (Math.max(x, y) < THRESHOLD) return;
-      if (x > y || keyboardUp()) { s.pointer = null; return; }
+      if (x > y || keyboardUp()) {
+        if (y >= x && event.clientY > s.startY) dropField(s);
+        release(s);
+        return;
+      }
       measure(s);
       grab(s, event, s.startY + Math.sign(event.clientY - s.startY) * THRESHOLD, true);
     }
     const to = s.from + event.clientY - s.startY;
-    if (Math.abs(event.clientY - s.startY) > 2) s.moved = true;
+    if (Math.abs(event.clientY - s.startY) >= THRESHOLD) s.moved = true;
     s.y.set(to >= 0 ? to : -M.rubberband(-to, STRETCH));
+  }
+  // A press that ends without a throw. A leaving sheet that was only touched goes on leaving, so a double tap on its Cancel
+  // closes it; any other goes to its place.
+  function release(s) {
+    const { dragging, held, moved } = s;
+    letGo(s);
+    if (dragging && s.leaving && !moved) leave(s, 0);
+    else if (dragging) settle(s, SPRING, 0);
+    else if (held) settle(s, RISE, 0);
   }
   function up(s, event) {
     if (event.pointerId !== s.pointer) return;
-    if (!s.dragging) { s.pointer = null; return; }
+    if (!s.dragging || !s.moved) { release(s); return; }
     s.speed.add(event.clientY, event.timeStamp);
-    const velocity = Math.max(-FASTEST, Math.min(FASTEST, s.speed.velocity(event.timeStamp)));
+    let velocity = Math.max(-FASTEST, Math.min(FASTEST, s.speed.velocity(event.timeStamp)));
+    if (s.y.value < 0) velocity *= (1 - Math.abs(s.y.value) / STRETCH) ** 2;   // above its place it moved slower than the finger
     letGo(s);
-    // A finger put on a leaving sheet and lifted again, unmoved, keeps it.
-    if (s.moved && M.landsPast(s.y.value, velocity, s.way) && (s.leaving || allowed(s))) {
+    if (M.landsPast(s.y.value, velocity, s.way) && (s.leaving || allowed(s))) {
       if (s.dialog.open) leave(s, velocity);   // a guard may have closed it itself
-    } else settle(s, SPRING, s.moved ? velocity : 0);
+    } else settle(s, SPRING, velocity);
   }
   // The browser took the press away (a call, a system gesture): never a reason to close.
   function lost(s, event) {
-    if (event.pointerId !== s.pointer) return;
-    const dragging = s.dragging;
-    letGo(s);
-    if (dragging) settle(s, SPRING, 0);
+    if (event.pointerId === s.pointer) release(s);
   }
   function allowed(s) {
     try { return s.guard ? s.guard() !== false : true; } catch (error) { console.warn(error); return false; }
@@ -186,7 +213,7 @@
     let s = sheets.get(dialog);
     if (!s) {
       for (const old of sheets.keys()) if (!old.isConnected) sheets.delete(old);
-      s = { dialog, way: 1, pointer: null, dragging: false, moved: false, swallow: false, leaving: false, final: false, pending: null, tell: null, owed: 0, drag: true, guard: null, speed: M.tracker() };
+      s = { dialog, way: 1, pointer: null, dragging: false, held: false, moved: false, swallow: false, leaving: false, final: false, pending: null, tell: null, owed: 0, owedAt: 0, drag: true, guard: null, speed: M.tracker() };
       s.y = M.mover({ value: 0, onUpdate: () => draw(s) });
       s.alpha = M.mover({ value: 1, onUpdate: () => draw(s) });
       sheets.set(dialog, s);
@@ -200,6 +227,8 @@
       for (const type of ['click', 'submit', 'keydown', 'beforeinput']) dialog.addEventListener(type, held, true);
       dialog.addEventListener('close', event => {
         if (event.target !== dialog || !event.isTrusted || !s.owed) return;
+        // Held back only for a moment: an event the browser never sent must not swallow a later close of its own.
+        if (root.performance.now() - s.owedAt > 1000) { s.owed = 0; return; }
         s.owed--;
         event.stopImmediatePropagation();
       }, true);
@@ -257,7 +286,7 @@
     try {
       measure(s);
       if (reduced()) s.alpha.set(0); else s.y.set(s.way);
-      settle(s, RISE, 0);
+      settle(s, RISE, -s.way * 2 * Math.PI / RISE.response);   // already moving, so it is nearly there at once
     } catch (error) {
       console.warn(error);
       rest(s);
@@ -269,13 +298,13 @@
     let s = sheets.get(dialog) ?? null;
     try {
       if (s?.leaving && !s.dragging) { s.final ||= final; return s.pending; }
-      if (canMove()) {
+      if (canMove() && !(final && reduced())) {
         s = attach(dialog);
-        const going = leave(s);
         s.final = final;
-        return going;
+        if (final) dropField(s);   // the keyboard goes down with the sheet, not after it
+        return leave(s);
       }
-      dialog.classList.remove('sheet-moves');   // the browser's own way out (styles.css), where it has one
+      if (!canMove()) dialog.classList.remove('sheet-moves');   // the browser's own way out (styles.css), where it has one
     } catch (error) {
       console.warn(error);
     }
@@ -296,6 +325,7 @@
   }
 
   const leaving = dialog => Boolean(sheets.get(dialog)?.leaving);
+  const held = dialog => { const s = sheets.get(dialog); return Boolean(s?.dragging || s?.held); };
   const settled = dialog => sheets.get(dialog)?.pending ?? Promise.resolve(!dialog.open);
 
   // The page goes to the background, is left, or comes back, or the phone is turned: nothing stays half way. A sheet that was
@@ -314,9 +344,9 @@
     root.addEventListener('resize', () => { if (root.innerWidth !== width) { width = root.innerWidth; tidy(); } });
     // The keyboard came up under a drag: the sheet goes back to its place.
     root.visualViewport?.addEventListener('resize', () => {
-      if (keyboardUp()) for (const s of sheets.values()) if (s.dragging) { letGo(s); settle(s, SPRING, 0); }
+      if (keyboardUp()) for (const s of sheets.values()) if (s.dragging) release(s);
     });
   }
 
-  root.sheetMotion = Object.freeze({ open, close, closeNow, dismiss, leaving, settled });
+  root.sheetMotion = Object.freeze({ open, close, closeNow, dismiss, leaving, held, settled });
 })(window);

@@ -59,12 +59,14 @@
     const look = doc.createElement('link');
     look.rel = 'stylesheet';
     look.href = 'sheet-motion.css';
+    const take = () => { if (sheet?.open) root.sheetMotion?.open(sheet); };
+    look.onload = take;
     doc.head.append(look);
     for (const src of ['motion.js', 'sheet-motion.js']) {
       const script = doc.createElement('script');
       script.src = src;
       script.async = false;
-      script.onload = () => { if (sheet?.open) root.sheetMotion?.open(sheet); };
+      script.onload = take;
       doc.head.append(script);
     }
   }

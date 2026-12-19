@@ -115,6 +115,7 @@ const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src
 // The AI coach (2026-12-17): only Home and the Coach page may reach the model service.
 const policies = {
   'index.html': policy.replace('https://world.openfoodfacts.org', 'https://world.openfoodfacts.org https://api.anthropic.com'),
+  'settings.html': policy.replace(' https://world.openfoodfacts.org', ''), // it asks nobody (security pass, 2026-12-19)
   'coach.html': policy.replace('https://world.openfoodfacts.org', 'https://api.anthropic.com'),
 };
 const profilePolicy = policy.replace("style-src 'self';", "style-src 'self'; style-src-attr 'unsafe-inline';");

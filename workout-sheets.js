@@ -299,7 +299,7 @@
     const unsaved = () => Boolean(setChanged?.() || noteChanged?.());
     function mayClose() {
       if (!unsaved()) return true;
-      alert('Not saved yet. Save it first, or use Close to leave without saving.');
+      alert('Not saved yet. Save it, or use Close (✕) to leave without saving.');
       return false;
     }
 

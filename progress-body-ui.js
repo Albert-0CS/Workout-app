@@ -103,7 +103,8 @@
   body.addEventListener('input', () => { dirty = true; });
   // The sheet opens and closes through sheet-motion.js; without it, as any dialog (as nutrition.js).
   const SM = window.sheetMotion;
-  const closeSheet = options => SM ? SM.close(sheet, options) : Promise.resolve(sheet.close()).then(() => true);
+  let leftAt = 0;   // when the sheet was last told to close: the taps ignored after that count from here
+  const closeSheet = options => { leftAt = Date.now(); return SM ? SM.close(sheet, options) : Promise.resolve(sheet.close()).then(() => true); };
   const mayClose = () => {
     if (dirty) keepTyping();
     return !dirty;
@@ -140,7 +141,7 @@
   sheet.addEventListener('close', () => {
     dirty = false;
     placeToast();
-    quietUntil = Date.now() + 350;
+    quietUntil = (Date.now() - leftAt < 1000 ? leftAt : Date.now()) + 350;
     const back = opener;
     opener = null;
     if (!back) return;

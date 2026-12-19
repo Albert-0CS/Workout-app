@@ -63,7 +63,8 @@
   // The sheet opens and closes through sheet-motion.js; without it, as any dialog. closeSheet gives a promise: after a save
   // wait for it (final: the sheet can't be brought back), so what follows finds the sheet closed.
   const SM = window.sheetMotion;
-  const closeSheet = options => SM ? SM.close(sheet, options) : Promise.resolve(sheet.close()).then(() => true);
+  let leftAt = 0;   // when the sheet was last told to close: the taps ignored after that count from here
+  const closeSheet = options => { leftAt = Date.now(); return SM ? SM.close(sheet, options) : Promise.resolve(sheet.close()).then(() => true); };
   const closeNow = () => { if (SM) SM.closeNow(sheet); else if (sheet.open) sheet.close(); };
 
   function showMessage(text) {
@@ -147,6 +148,7 @@
   // The first run (first-run.js) also sends the goal picked there, and then=program when the program setup comes next.
   const askedAim = askedFor === 'targets' && D.goals.includes(askedWith('goal')) ? askedWith('goal') : null;
   const askedThen = askedFor === 'targets' && askedWith('then') === 'program';
+  let cameWith = '';   // the address the targets were asked for with: the setup's one reload goes back to it
   const askedGoal = askedFor !== null && askedWith(askedFor) === 'goal';
   let loadCount = 0;
   async function load() {
@@ -178,6 +180,7 @@
         // opens the targets the same way, and =goal opens the water or steps sheet at its daily goal.
         const open = askedFor;
         askedFor = null;
+        if (open === 'targets') cameWith = location.search;
         history.replaceState(null, '', 'nutrition.html');
         // Done then leaves focus on the card's own button, never the page (review 2026-12-04, optional 5).
         if (state.view === 'day' && state.shown === state.today) {
@@ -185,7 +188,7 @@
           begin();
           if (open === 'targets') {
             // Saved or not, closing the sheet goes on to the program setup picked in the first run.
-            if (askedThen) sheet.addEventListener('close', () => { location.href = 'program.html?new=1'; }, { once: true });
+            if (askedThen && window.targetSteps) sheet.addEventListener('close', () => { location.href = 'program.html?new=1'; }, { once: true });
             showTargetSetup(setupDraft(askedAim));
           } else if (open === 'water') showWater(); else showSteps();
           const goal = askedGoal ? body.querySelector(`[data-${open}-goal]`) : null;
@@ -905,7 +908,7 @@
     event.preventDefault();
     leaveSheet();
   });
-  sheet.addEventListener('close', () => { dirty = false; placeToast(); quiet(); });
+  sheet.addEventListener('close', () => { dirty = false; placeToast(); quiet(Date.now() - leftAt < 1000 ? leftAt : undefined); });
 
   // A double tap never does two things (review 1, Must 2): for about a third of a second after a sheet's action ends, the
   // sheet closes or its view changes, a real tap (isTrusted) is ignored, so the second tap of Save my food never lands
@@ -915,8 +918,8 @@
   // Quick taps on the setup's Back all count. Its Next is held like the rest, so a double tap never passes a question
   // unseen (body fat may be left blank).
   let quietFrom = null;
-  const quiet = () => {
-    quietUntil = Date.now() + 350;
+  const quiet = (from = Date.now()) => {
+    quietUntil = from + 350;
     quietFrom = pressed?.matches('[data-setup-back]') ? '[data-setup-back]' : null;
   };
   document.addEventListener('click', event => {
@@ -2004,7 +2007,7 @@
           return;
         }
         showMyFoods();
-        if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreFood(record); state.foods = await S.allFoods(); if (sheet.open && body.querySelector('[data-my-foods]')) showMyFoods(); });
+        if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreFood(record); state.foods = await S.allFoods(); if (sheet.open && !SM?.leaving(sheet) && body.querySelector('[data-my-foods]')) showMyFoods(); });
       };
       const ON = window.nutritionOnline;
       // The check screen (D125): where the numbers came from, which were not given, and the licence's credit.
@@ -2162,7 +2165,7 @@
       dirty = false;
       (back ?? (() => showMeals('manage')))();
       if (record) toast(`Deleted ${record.name}.`, async () => { await S.restoreMeal(record); state.meals = await S.allMeals();
-        renderSlots(); if (sheet.open && body.querySelector('[data-meals]')) showMeals('manage'); });
+        renderSlots(); if (sheet.open && !SM?.leaving(sheet) && body.querySelector('[data-meals]')) showMeals('manage'); });
     };
     show(top(editing ? 'Edit meal' : 'New meal', back),
       field('Meal name', nameInput, errors.name),
@@ -2311,7 +2314,9 @@
       const mark = 'workout-optimizer:home-markup-reload';
       let again = false;
       try { again = sessionStorage.getItem(mark) === '1'; if (!again) sessionStorage.setItem(mark, '1'); } catch { again = true; }
-      if (again) toast(updated); else location.reload();
+      if (again) { toast(updated); return; }
+      if (cameWith) history.replaceState(null, '', `nutrition.html${cameWith}`);
+      location.reload();
       return;
     }
     const onList = draft.step === 'list';

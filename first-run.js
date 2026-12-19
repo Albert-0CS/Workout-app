@@ -147,7 +147,7 @@
       box.querySelector('h2, [data-first-run-line]').focus({ preventScroll: true });
     }
     const views = {
-      goal: () => ({ title: 'What\'s your goal?', note: `Everything stays on this ${device} unless you turn on the AI coach. No account.`,
+      goal: () => ({ title: 'What\'s your goal?', note: `Everything stays on this ${device} unless you turn on the AI coach or look up a food online. No account.`,
         choices: goals.map(({ key, name }) => {
           const choice = button(name, 'goal', () => next({ goal: key }));
           choice.dataset.firstRunGoal = key;
