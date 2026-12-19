@@ -136,7 +136,8 @@ if (typeof document === 'object') (() => {
   // its scripts from the new one; review 2, S1): reload once to get the matching page. A sessionStorage flag makes it
   // once only, so it can never loop; a second miss stops here and draws nothing rather than throwing half way.
   const reloadFlag = 'workout-optimizer:home-markup-reload';
-  if (!document.querySelector('[data-last-workout-body]')) {
+  // Since 2026-12-19 (UX run U1) the mark is also the gear to Settings, which only the new page has.
+  if (!document.querySelector('[data-last-workout-body]') || !document.querySelector('[data-settings-link]')) {
     let again = false;
     try { again = sessionStorage.getItem(reloadFlag) === '1'; if (!again) sessionStorage.setItem(reloadFlag, '1'); } catch { again = true; }
     if (!again) location.reload();
@@ -220,19 +221,9 @@ if (typeof document === 'object') (() => {
   }
 
   const everySet = workout => workout.exercises.flatMap(exercise => Array.isArray(exercise.sets) ? exercise.sets : []);
-  // A set marked as a warm-up is left out of the counts and bests (decided 2026-11-26).
-  const working = sets => sets.filter(set => set?.warmup !== true);
-  // The strongest set comes from records.js, the one definition every page uses (2026-12-03).
-  const heaviest = sets => window.workoutRecords?.strongest(sets)?.set ?? null;
   const setLabel = set => `${set.weight} ${set.unit} × ${set.reps}`;
   // A logged set in words, the same as the Last workout preview ("Bodyweight × 10", review 1, S5).
   const loggedSet = set => H.setText(set);
-  // "Dec 8", with the year when it is not this year's (review 1, C7).
-  const shortDate = date => fmt(date, { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).replace(/ (\d)/g, ' $1');
-  // A row links only when the library lists that profile (or the library couldn't be checked), as in the logger.
-  const exerciseRow = (id, hash, ...children) => exerciseNames.has(id) || !exerciseNames.size
-    ? el('a', { href: `${id}.html${hash}` }, ...children)
-    : el('span', { class: 'exercise-row' }, ...children);
   const countLabel = (count, label) => `${count} ${label}${count === 1 ? '' : 's'}`;
 
   function exerciseName(id) {
@@ -285,26 +276,6 @@ if (typeof document === 'object') (() => {
   }
   const put = (parent, ...children) => parent.replaceChildren(...children.filter(child => child !== null && child !== undefined));
 
-  function renderExerciseHistory(workouts) {
-    const recent = new Map();
-    for (let i = workouts.length - 1; i >= 0 && recent.size < 5; i--) {
-      for (const exercise of workouts[i].exercises) {
-        // A visit with only warm-ups has no result to show, so the last one with a set that counted is used.
-        if (!working(exercise.sets || []).length) continue;
-        if (recent.size < 5 && !recent.has(exercise.exerciseId)) recent.set(exercise.exerciseId, { exercise, date: parseDate(workouts[i].date) });
-      }
-    }
-    // Warm-ups only, so far: there is no result to list yet.
-    if (!recent.size) return $('[data-exercise-history]').replaceChildren(...historyEmpty);
-    const list = el('ul', { class: 'exercise-list' }, ...[...recent.values()].map(({ exercise, date }) => {
-      const top = heaviest(working(exercise.sets || []));
-      return el('li', {}, exerciseRow(exercise.exerciseId, '#history',
-        el('span', { class: 'exercise-name' }, exerciseName(exercise.exerciseId)),
-        el('span', { class: 'exercise-detail' }, `${top ? `${loggedSet(top)} · ` : ''}${shortDate(date)}`)));
-    }));
-    $('[data-exercise-history]').replaceChildren(list);
-  }
-  const historyEmpty = [...$('[data-exercise-history]').childNodes];
 
   // ---------- calendar strip and workout panel ----------
   // The strip covers the current month, and runs on into the next one only as far as the 7 days that show targets.
@@ -588,12 +559,8 @@ if (typeof document === 'object') (() => {
 
     const time = workout => Date.parse(workout.finishedAt) || 0;
     const workouts = (preview ? sampleWorkouts() : [...saved]).sort((a, b) => a.date.localeCompare(b.date) || time(a) - time(b));
+    // Exercise history left Home on 2026-12-19 (UX run U1): it is on each exercise's profile and on Progress.
     renderLastWorkout(workouts);
-    if (workouts.length) renderExerciseHistory(workouts);
-    else $('[data-exercise-history]').replaceChildren(...historyEmpty);
-    // Exercise history waits for the first workout: until then the Last workout card already says what will come
-    // (review 1, C1). Drawn before the first paint, so it never moves the page on a cold start.
-    $('#exercise-history-title').closest('section').hidden = !workouts.length;
   }
 
   // Exercise names come from the library, so they stay correct as exercises are added. Falls back quietly if

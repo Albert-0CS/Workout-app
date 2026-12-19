@@ -184,7 +184,9 @@ test('Home\'s page: the graphs are gone, the previews link where the contract sa
   assert.ok(html.includes('href="nutrition.html" id="food-title"'), 'the Nutrition preview opens nutrition.html');
   assert.ok(html.includes('href="nutrition.html?add=1" data-food-add'), 'Add food is kept');
   assert.ok(home.includes("href: 'history.html?view=workout'"), 'the Last workout preview opens Progress, Workout');
-  assert.ok(data.includes("href: 'about.html'"), 'Your data links to About');
+  // Since 2026-12-19 (UX run U1) Your data is in Settings, opened by Home's gear, and About is a row of Settings.
+  assert.ok(html.includes('href="settings.html"') && html.includes('data-settings-link'), 'Home links to Settings');
+  assert.ok(fs.readFileSync(path.join(root, 'settings.html'), 'utf8').includes('href="about.html"'), 'Settings links to About');
   // Water and steps are back on Home as one row (lead's ruling, review 1 M2), and the backup re-reads after a water add.
   for (const hook of ['href="nutrition.html?water=1"', 'href="nutrition.html?steps=1"', 'data-food-water-quick', 'data-food-water-undo']) assert.ok(html.includes(hook), hook);
   assert.ok(data.includes("addEventListener('nutrition-data-changed', readFood)"), 'home-data.js reads the food part again after a water add');

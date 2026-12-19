@@ -503,12 +503,25 @@
     return h('div', { class: 'photo-section photo-export', 'data-photo-export-block': true }, parts);
   }
 
+  // Settings' Photos row opens history.html?view=body#progress-photos (2026-12-19). The card is drawn after the page, so
+  // the browser finds nothing to jump to: once the photos are read and the card is on the page, it is brought into view,
+  // its heading gets the focus, and the address loses the # so a reload or Back does not jump again.
+  let asked = location.hash === '#progress-photos';
+  function reveal() {
+    if (!asked || !section.isConnected || !section.getClientRects().length) return;
+    asked = false;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    section.scrollIntoView({ block: 'start' });
+    section.querySelector('#progress-photos').focus({ preventScroll: true });
+  }
+
   function draw() {
+    if (asked && (state.loaded || state.failed)) requestAnimationFrame(reveal);
     const active = section.contains(document.activeElement) ? document.activeElement?.dataset?.focus ?? null : null;
     release();
     statusNode.textContent = state.status;
     progressNode.textContent = state.progress;
-    const parts = [h('div', { class: 'progress-head' }, h('h2', { id: 'progress-photos', text: 'Photos' }))];
+    const parts = [h('div', { class: 'progress-head' }, h('h2', { id: 'progress-photos', tabindex: '-1', 'data-focus': 'title', text: 'Photos' }))];
     if (state.failed) {
       parts.push(h('p', { class: 'food-message', 'data-photos-failed': true, text: 'Your photos could not be read in this browser. Reload the page to try again.' }));
       put(section, parts);
@@ -546,7 +559,8 @@
     }
     parts.push(exportBlock());
     put(section, parts);
-    if (active) focusKey(active);
+    if (active === 'title') section.querySelector('#progress-photos').focus({ preventScroll: true });
+    else if (active) focusKey(active);
   }
 
   // ---------- the full-size view: a modal dialog, Escape and Close, focus back to the photo that opened it ----------

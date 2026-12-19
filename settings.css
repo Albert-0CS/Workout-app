@@ -1,0 +1,53 @@
+/* Settings (settings.html, 2026-12-19, UX run U1). Grouped rows on the surface, as the phone's own Settings: a small
+   heading above each group, rows 52 px or more with a chevron when they open another screen. Tokens from styles.css. */
+.settings { max-width: 640px; }
+.settings h1 { margin-bottom: var(--space-5); font-size: 1.5rem; }
+.settings-group { margin-top: var(--space-6); }
+.settings-group > h2 { margin: 0 0 var(--space-2) var(--space-4); color: var(--muted); font-size: .8125rem; font-weight: var(--weight-control); letter-spacing: .01em; }
+.settings-card { margin: 0; padding: 0; border-radius: var(--radius-lg); background: var(--surface); list-style: none; overflow: hidden; }
+.settings-list > li + li, .settings-card > .settings-row + .settings-row, .settings-choices > .settings-row + .settings-row,
+.settings-card > .settings-choices + .settings-row { border-top: 1px solid var(--border); }
+.settings-row { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-4); color: var(--text); text-decoration: none; }
+.settings-row-text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.settings-row-name { font-size: 1rem; }
+.settings-row-detail { color: var(--muted); font-size: .75rem; line-height: 1.4; }
+/* A row that opens another screen ends in a chevron, drawn, not read. */
+.settings-link::after { content: ''; flex: none; width: 16px; height: 16px; background: var(--muted); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3 5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (hover: hover) { .settings-link:hover { background: var(--surface-raised); } }
+.settings-link:active { background: var(--surface-raised); }
+.settings-link:focus-visible, .settings-choice:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+.settings-status { min-height: 0; margin: var(--space-2) var(--space-4) 0; color: var(--text-soft); font-size: var(--font-label); }
+.settings-status:empty { display: none; }
+
+/* Units: lb | kg, two buttons, the one in use teal. */
+.settings-units { display: inline-grid; grid-template-columns: 1fr 1fr; flex: none; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--surface-raised); }
+.settings-units .button { min-width: 56px; background: transparent; color: var(--muted); }
+.settings-units .button[aria-pressed="true"] { background: var(--surface-tonal); color: var(--primary); }
+
+/* The coach: a native radio per choice, the whole row its label. */
+.settings-choices { margin: 0; padding: 0; border: 0; }
+.settings-choice { cursor: pointer; }
+.settings-choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); order: 2; }
+
+/* The backup card (home-data.js; on Home until 2026-12-19, its styles moved here from home.css). */
+.settings .home-data-card { padding: var(--space-4); }
+.settings .home-data-card .button { min-height: 44px; }
+@media (forced-colors: active) { .settings-link::after { forced-color-adjust: none; background: CanvasText; } }
+/* Your data (home-data.js, 2026-11-28): one card, plain labeled controls. */
+.home-data-card { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
+.home-data-card > * { margin: 0; }
+/* The photos note's slot (2d): no box of its own, so with no photo the card is laid out exactly as before. */
+[data-backup-photos-slot] { display: contents; }
+.home-data-note { max-width: 60ch; color: var(--muted); font-size: var(--font-label); }
+.home-data-card .button-primary { min-height: 44px; padding-block: 8px; }
+.home-data-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.home-data-status { color: var(--text-soft); font-size: var(--font-label); }
+.home-data-status:empty { display: none; }
+.home-data-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); }
+.home-data-confirm > * { margin: 0; }
+.home-data-confirm .home-data-actions { margin-top: var(--space-1); }
+.home-data-check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-label); }
+.home-data-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); flex-shrink: 0; }
+.home-data-check:has(input:disabled) { color: var(--muted); }
+/* Data safety (2026-12-02): the backup reminder reads a step brighter than the notes around it, with no box or color. */
+.home-data-reminder { color: var(--text-soft); }

@@ -23,6 +23,69 @@ test('with no update, "+" runs the start flow (fetching what it needs)', () => {
   assert.equal(plusRoute({ stale: false, loaded: true }), 'flow');
 });
 
+// ---------- the way back and the running workout (2026-12-19, UX run U1) ----------
+const { backLink, workoutBar, currentTab } = require('../app-navigation.js');
+test('tabs and the logger have no back link; every other page has one', () => {
+  for (const page of ['index.html', 'nutrition.html', 'history.html', 'program.html', 'library.html', 'workout.html', 'offline.html']) assert.equal(backLink(page, 'index.html'), null, page);
+  for (const page of ['about.html', 'coach.html', 'settings.html', 'flat-bench-press.html', 'assisted-dip.html']) assert.ok(backLink(page, null), page);
+});
+test('a profile goes back to the Library, to the same filters when it came from there, or to the logger', () => {
+  assert.deepEqual(backLink('flat-bench-press.html', null), { href: 'library.html', label: 'Library' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'index.html'), { href: 'library.html', label: 'Library' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'history.html?view=workout'), { href: 'library.html', label: 'Library' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'library.html?tag=muscle-group:chest'), { href: 'library.html?tag=muscle-group:chest', label: 'Library' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'workout.html'), { href: 'workout.html', label: 'Workout' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'workout.html?exercise=leg-press'), { href: 'workout.html', label: 'Workout' }, 'never an address that adds an exercise again');
+  // A finished workout's summary: its own address, and nothing else of the query (review M2).
+  assert.deepEqual(backLink('flat-bench-press.html', 'workout.html?summary=w%201'), { href: 'workout.html?summary=w%201', label: 'Workout' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'workout.html?summary=w1&exercise=leg-press'), { href: 'workout.html?summary=w1', label: 'Workout' });
+  assert.deepEqual(backLink('flat-bench-press.html', 'workout.html?summary='), { href: 'workout.html', label: 'Workout' });
+  // Another profile (a link between profiles) is not a place to go back to by name.
+  assert.deepEqual(backLink('flat-bench-press.html', 'leg-press.html'), { href: 'library.html', label: 'Library' });
+});
+test('Settings goes Home; About and the AI Coach go back to the tab, Settings or About they came from, else Home', () => {
+  assert.deepEqual(backLink('settings.html', null), { href: 'index.html', label: 'Home' });
+  assert.deepEqual(backLink('settings.html', 'about.html'), { href: 'index.html', label: 'Home' });
+  for (const page of ['about.html', 'coach.html']) {
+    assert.deepEqual(backLink(page, null), { href: 'index.html', label: 'Home' }, page);
+    assert.deepEqual(backLink(page, 'index.html'), { href: 'index.html', label: 'Home' }, page);
+    assert.deepEqual(backLink(page, 'settings.html'), { href: 'settings.html', label: 'Settings' }, page);
+    assert.deepEqual(backLink(page, 'program.html?list=1'), { href: 'program.html', label: 'Program' }, page);
+    assert.deepEqual(backLink(page, 'library.html?q=press'), { href: 'library.html', label: 'Library' }, page);
+    assert.deepEqual(backLink(page, 'nutrition.html'), { href: 'nutrition.html', label: 'Nutrition' }, page);
+    assert.deepEqual(backLink(page, 'history.html?view=body'), { href: 'history.html', label: 'Progress' }, page);
+    assert.deepEqual(backLink(page, page), { href: 'index.html', label: 'Home' }, 'never to itself');
+    assert.deepEqual(backLink(page, 'workout.html'), { href: 'index.html', label: 'Home' }, 'the plain logger may be a new workout');
+    assert.deepEqual(backLink(page, 'leg-press.html'), { href: 'index.html', label: 'Home' }, page);
+  }
+  assert.deepEqual(backLink('coach.html', 'about.html'), { href: 'about.html', label: 'About' });
+});
+test('Settings, About and the AI Coach mark no tab', () => {
+  for (const page of ['settings.html', 'about.html', 'coach.html']) assert.equal(currentTab(page), null, page);
+});
+const T0 = Date.parse('2026-12-19T10:00:00Z');
+const minutes = n => T0 + n * 60000;
+test('the running workout bar: none on the logger, none without a draft; the name, else "Workout"', () => {
+  const draft = { name: 'Push A', startedAt: new Date(T0).toISOString() };
+  assert.equal(workoutBar({ page: 'workout.html', draft, now: minutes(5) }), null);
+  assert.equal(workoutBar({ page: 'index.html', draft: null, now: minutes(5) }), null);
+  assert.deepEqual(workoutBar({ page: 'index.html', draft, now: minutes(5) }), { name: 'Push A', time: '5\u00a0min' });
+  assert.equal(workoutBar({ page: 'about.html', draft: { ...draft, name: '  ' }, now: minutes(5) }).name, 'Workout');
+  assert.equal(workoutBar({ page: 'about.html', draft: { ...draft, name: 42 }, now: minutes(5) }).name, 'Workout');
+  assert.equal(workoutBar({ page: 'leg-press.html', draft: { ...draft, name: '  Legs ' }, now: minutes(5) }).name, 'Legs');
+});
+test('the bar\'s time: minutes, then hours and minutes; after a day the day it started; nothing without a start time', () => {
+  const draft = { name: 'Legs', startedAt: new Date(T0).toISOString() };
+  assert.equal(workoutBar({ page: 'index.html', draft, now: minutes(0) }).time, '0\u00a0min');
+  assert.equal(workoutBar({ page: 'index.html', draft, now: minutes(59) + 59000 }).time, '59\u00a0min');
+  assert.equal(workoutBar({ page: 'index.html', draft, now: minutes(65) }).time, '1\u00a0h 5\u00a0min');
+  assert.match(workoutBar({ page: 'index.html', draft, now: minutes(24 * 60 + 1) }).time, /^Started Dec\u00a019$/);
+  assert.equal(workoutBar({ page: 'index.html', draft: { name: 'Legs' }, now: minutes(5) }).time, null, 'an older draft with no start time');
+  assert.equal(workoutBar({ page: 'index.html', draft: { name: 'Legs', startedAt: 'soon' }, now: minutes(5) }).time, null);
+  assert.equal(workoutBar({ page: 'index.html', draft, now: minutes(-10) }).time, null, 'a start in the future (the clock moved back)');
+  assert.equal(workoutBar({ page: 'index.html', draft, now: minutes(-0.5) }).time, '0\u00a0min', 'a few seconds early is now');
+});
+
 // ---------- theme-color and the install icons (review item 14) ----------
 const bgMatch = read('styles.css').match(/--bg:\s*(#[0-9a-f]{6})/i);
 assert.ok(bgMatch, 'styles.css: --bg is a six-digit hex colour (this test reads it to check theme-color)');
@@ -111,4 +174,4 @@ test('scripts the policed pages load never write a style attribute', () => {
   }
 });
 
-console.log(`PASS: app shell, ${passed} tests (the "+" route after an update, install icons and theme-color, the Content Security Policy on ${new Set(policed).size} pages).`);
+console.log(`PASS: app shell, ${passed} tests (the "+" route after an update, the way back and the running workout bar, install icons and theme-color, the Content Security Policy on ${new Set(policed).size} pages).`);

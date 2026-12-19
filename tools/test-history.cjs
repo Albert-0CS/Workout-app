@@ -123,7 +123,8 @@ test('records.js and Home use one definition (home.js reads records.js)', () => 
   // Since 2026-12-09 Home has no stats (they moved to Progress); its Last workout preview judges a new best with
   // records.js bestsIn and the top lift with strongest.
   assert.ok(/records\.bestsIn\(/.test(home), 'home.js reads records.js bestsIn');
-  assert.ok(/workoutRecords\??\.strongest\(/.test(home), 'home.js reads records.js strongest');
+  assert.ok(/records\.strongest\(/.test(home), 'home.js reads records.js strongest');   // through the records passed in (U1, 2026-12-19)
+  assert.ok(/records = window\.workoutRecords/.test(home), 'and those records are records.js');
   assert.ok(!/pounds\(set\) > pounds\(best\)/.test(home), 'no second rule in home.js');
 });
 

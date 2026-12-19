@@ -1,6 +1,8 @@
 // Home: backing up or restoring your data (added 2026-11-28). It works on your own data only, so it is hidden in the
 // sample preview. A restore tells home.js to draw the page again with the "workout-data-changed" event.
 // Body weight left Home on 2026-12-09 (Progress, Body has the weigh-ins); the backup still holds and counts them.
+// Since 2026-12-19 (UX run U1) the whole card is in Settings (settings.html, [data-backup-panel]); Home keeps only the
+// reminder, when one is due, as one line with Download backup ([data-backup-reminder-home]). The same code does both.
 (() => {
   const storage = window.workoutStorage;
   if (new URLSearchParams(location.search).get('preview') === 'sample') return;
@@ -23,6 +25,8 @@
 
   // ---------- backup ----------
   const dataPanel = $('[data-backup-panel]');
+  const homeSlot = dataPanel ? null : $('[data-backup-reminder-home]');
+  if (!dataPanel && !homeSlot) return;
   let pending = null;   // a backup read from a file, waiting for Restore or Cancel
 
   // The food log is in IndexedDB, which only answers after an await. A download that starts after an await may not
@@ -57,7 +61,7 @@
   const photoWords = 'Progress photos are not in the backup file. Export them on their own from Progress, Body.';
   const photoNote = () => el('div', { 'data-backup-photos-slot': '' }, photoCount > 0 ? el('p', { class: 'home-data-note', 'data-backup-photos': '' }, photoWords) : null);
   function updatePhotoNote() {
-    const slot = dataPanel.querySelector('[data-backup-photos-slot]');
+    const slot = dataPanel?.querySelector('[data-backup-photos-slot]');
     if (slot) slot.replaceWith(photoNote());
   }
   const foodCount = part => part.entries.length;
@@ -68,7 +72,7 @@
     try {
       data = storage.exportAll();
     } catch {
-      return renderBackup('Your data could not be read from this browser, so no backup was made.');
+      return say('Your data could not be read from this browser, so no backup was made.');
     }
     const withFood = food.state === 'ready';
     if (withFood) data.nutrition = food.part;
@@ -81,7 +85,7 @@
     // What the file holds that has no saved-at time (weigh-ins, nutrition settings) is fingerprinted beside the time.
     storage.markExported(new Date(), storage.backupMarks({ weighIns: data.bodyweight, nutrition: withFood ? food.part : null }));
     const foodWords = withFood && foodCount(food.part) ? `, ${entriesWord(foodCount(food.part))}` : '';
-    renderBackup(`Downloaded ${storage.backupName()}: ${count(data.workouts.length, 'workout')}${data.program ? ', your program' : ''}` +
+    say(`Downloaded ${storage.backupName()}: ${count(data.workouts.length, 'workout')}${data.program ? ', your program' : ''}` +
       `${data.bodyweight.length ? `, ${count(data.bodyweight.length, 'weigh-in')}` : ''}${foodWords}. Keep it somewhere other than this phone.` +
       (withFood ? '' : food.state === 'reading'
         ? ' This backup has no nutrition data: it was still being read. Download again in a moment to include it.'
@@ -284,9 +288,35 @@
   }
   // The food part lands after Home is drawn: only the reminder line is drawn again, so focus and typing stay put.
   function updateReminder() {
+    if (homeSlot) return renderHome();
     const slot = dataPanel.querySelector('[data-backup-reminder-slot]');
     if (slot) slot.replaceWith(reminderLine());
   }
+
+  // Home (2026-12-19): the reminder as one line with Download backup, only while one is due. After Download, a line says
+  // what the file holds; the reminder and its button go when nothing is due any more, and stay when the message asks for
+  // another try (review S7).
+  let homeMessage = '';
+  function renderHome(message = homeMessage) {
+    homeMessage = message;
+    let due = null;
+    try { due = reminderDue(); } catch (error) { console.warn('The backup reminder could not be worked out.', error); }
+    const hadFocus = homeSlot.contains(document.activeElement);
+    const status = homeSlot.querySelector('[data-backup-home-status]') ?? el('p', { class: 'home-backup-status', role: 'status', tabindex: '-1', 'data-backup-home-status': '' });
+    // The status line stays in the page while the rest is drawn again, so a change of its words is spoken.
+    if (!status.isConnected) homeSlot.append(status);
+    for (const node of [...homeSlot.children]) if (node !== status) node.remove();
+    if (due) {
+      status.before(el('p', { class: 'home-backup-line', 'data-backup-reminder': due.reason }, reminderWords(due)),
+        el('button', { class: 'button home-backup-download', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'));
+    }
+    homeSlot.hidden = !due && !message;
+    if (status.textContent !== message) status.textContent = message;
+    // Focus never falls to the page: to the button while there is one, else to what it did.
+    if (hadFocus && !homeSlot.contains(document.activeElement)) (homeSlot.querySelector('[data-backup-download]') ?? status).focus({ preventScroll: true });
+  }
+  // A message after Download or a failed one: in Settings the card is drawn again with it, on Home the line says it.
+  const say = message => (homeSlot ? renderHome(message) : renderBackup(message));
   function sizeLine() {
     const size = storage.storageUsed();
     if (size === null) return null;
@@ -304,15 +334,15 @@
         el('button', { class: 'button', type: 'button', 'data-backup-restore': '', disabled: Boolean(pending), onclick: () => input.click() }, 'Restore from file'),
         input),
       ...(pending ? [confirmBlock()] : []),
-      el('p', { class: 'home-data-status', role: 'status' }, message),
-      // The About page (about.html, 2026-12-09): what the app is for, privacy, how the numbers are worked out.
-      el('a', { class: 'home-data-about', href: 'about.html', 'data-about-link': '' }, 'About this app', el('span', { 'aria-hidden': 'true' }, '›')),
-      // The AI coach's page (2026-12-17): its way in from Home while it is off; while on, Home's Coach row links to it too.
-      el('a', { class: 'home-data-about', href: 'coach.html' }, 'AI Coach', el('span', { 'aria-hidden': 'true' }, '›')));
+      // About and the AI Coach, linked here until 2026-12-19, are rows of their own in Settings.
+      el('p', { class: 'home-data-status', role: 'status' }, message));
   }
 
-  $('[data-backup]').hidden = false;
-  renderBackup();
+  if (homeSlot) renderHome();
+  else {
+    $('[data-backup]').hidden = false;
+    renderBackup();
+  }
   // Back to Home from the back/forward cache (home.js redraws the dashboard the same way): a workout finished or a
   // backup made meanwhile changes the data safety lines. A restore waiting for Restore or Cancel is left as it is.
   // The food part is read once every script has run (nutrition-storage.js loads after this file), and again when
@@ -327,7 +357,8 @@
     if (event.persisted) readFood();
     if (!event.persisted || pending) return;
     askedToKeep = storage.askToKeep();
-    renderBackup(dataPanel.querySelector('.home-data-status')?.textContent ?? '');
+    if (homeSlot) renderHome('');
+    else renderBackup(dataPanel.querySelector('.home-data-status')?.textContent ?? '');
   });
 
   window.addEventListener('storage', event => {

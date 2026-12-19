@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://world.openfoodfacts.org; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="icon" href="data:,">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#121314">
+  <title>Settings · Workout Optimizer</title>
+  <link rel="preload" href="assets/type/PlusJakartaSans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="settings.css">
+  <script src="workout-storage.js" defer></script>
+  <script src="nutrition-data.js" defer></script>
+  <script src="nutrition-storage.js" defer></script>
+  <script src="home-data.js" defer></script>
+  <script src="settings.js" defer></script>
+  <script src="app-navigation.js" defer blocking="render"></script>
+</head>
+<body>
+  <a class="button skip-link" href="#main-content">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i></span>
+        Workout Optimizer
+      </a>
+      <nav class="header-nav" aria-label="Workout Optimizer">
+        <a class="history-link" href="library.html">Exercise library</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Settings (2026-12-19, UX run U1): one screen for what was spread over Home, Nutrition, Program and Progress. Each
+       row uses the code that does it today (the unit and the coach switch through workout-storage.js, the backup card
+       through home-data.js) or opens the screen where it lives. It marks no tab; app-navigation.js adds the way back. -->
+  <main id="main-content" class="shell settings" tabindex="-1">
+    <h1>Settings</h1>
+
+    <section class="settings-group" aria-labelledby="settings-units-title">
+      <h2 id="settings-units-title">Units</h2>
+      <div class="settings-card">
+        <div class="settings-row settings-row-control">
+          <span class="settings-row-text" id="settings-unit-label"><span class="settings-row-name">Weight</span><span class="settings-row-detail">New sets and body weight</span></span>
+          <div class="settings-units" role="group" aria-labelledby="settings-unit-label" data-settings-unit>
+            <button class="button" type="button" data-unit="lb" aria-pressed="false">lb</button>
+            <button class="button" type="button" data-unit="kg" aria-pressed="false">kg</button>
+          </div>
+        </div>
+      </div>
+      <p class="settings-status" role="status" data-settings-unit-status></p>
+    </section>
+
+    <section class="settings-group" aria-labelledby="settings-nutrition-title">
+      <h2 id="settings-nutrition-title">Nutrition</h2>
+      <ul class="settings-card settings-list">
+        <li><a class="settings-row settings-link" href="nutrition.html?targets=1" data-settings-go="targets"><span class="settings-row-text"><span class="settings-row-name">Nutrition targets</span><span class="settings-row-detail">Calories, protein, carbs and fat</span></span></a></li>
+        <li><a class="settings-row settings-link" href="nutrition.html?water=goal" data-settings-go="water"><span class="settings-row-text"><span class="settings-row-name">Water goal</span></span></a></li>
+        <li><a class="settings-row settings-link" href="nutrition.html?steps=goal" data-settings-go="steps"><span class="settings-row-text"><span class="settings-row-name">Step goal</span></span></a></li>
+      </ul>
+    </section>
+
+    <section class="settings-group" aria-labelledby="settings-coach-title">
+      <h2 id="settings-coach-title">Coach</h2>
+      <div class="settings-card" data-settings-coach></div>
+      <p class="settings-status" role="status" data-settings-coach-status></p>
+    </section>
+
+    <section class="settings-group" aria-labelledby="backup-title" data-backup hidden>
+      <h2 id="backup-title">Backup and restore</h2>
+      <div class="home-data-card settings-card" data-backup-panel></div>
+    </section>
+
+    <section class="settings-group" aria-labelledby="settings-photos-title">
+      <h2 id="settings-photos-title">Photos</h2>
+      <ul class="settings-card settings-list">
+        <li><a class="settings-row settings-link" href="history.html?view=body#progress-photos" data-settings-go="photos"><span class="settings-row-text"><span class="settings-row-name">Export and import photos</span><span class="settings-row-detail">Progress photos are not in the backup file. They are saved on their own, from Progress, Body.</span></span></a></li>
+      </ul>
+    </section>
+
+    <section class="settings-group" aria-labelledby="settings-about-title">
+      <h2 id="settings-about-title">About</h2>
+      <ul class="settings-card settings-list">
+        <li><a class="settings-row settings-link" href="about.html" data-settings-go="about"><span class="settings-row-text"><span class="settings-row-name">About and privacy</span></span></a></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

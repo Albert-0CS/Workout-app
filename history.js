@@ -6,11 +6,7 @@
   const exerciseId = location.pathname.split('/').pop().replace(/\.html$/, '');
   const preview = new URLSearchParams(location.search).get('preview') === 'sample';
   let log;
-  // The link's words with an arrow on screen; its name is the words alone, so the arrow is not read out.
-  const setLog = words => {
-    log.textContent = words + ' →';
-    log.setAttribute('aria-label', words);
-  };
+  const setLog = words => { log.textContent = words; };
   if (profile) {
     log = document.createElement('a');
     log.className = 'history-link';

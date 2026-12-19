@@ -1,6 +1,12 @@
 /* Homepage. Shared tokens, header, buttons and type come from styles.css. */
 /* The page title (2026-12-08): Today, larger than anything under it, with the date beside it in plain text. Then the
    heading levels run strictly down: a card's name (Workout, Nutrition) 20 px, the card's own title 18 px. */
+/* The title row (2026-12-19): Today and its date, with the gear to Settings at the right. */
+.home-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.home-settings { display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin: -2px -10px 0 0; border-radius: var(--radius-full); color: var(--muted); touch-action: manipulation; }
+.home-settings .app-icon { --icon-size: 24px; }
+@media (hover: hover) { .home-settings:hover { background: var(--surface-raised); color: var(--text); } }
+.home-settings:active { background: var(--surface-raised); color: var(--text); }
 .home-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); margin-bottom: var(--space-3); font-size: clamp(1.75rem, 3.4vw, 2.25rem); }
 .home-title-date { color: var(--muted); font-size: 1rem; font-weight: var(--weight-text); letter-spacing: 0; }
 .home-card-title { margin: 0; font-size: 1.25rem; line-height: 1.2; }
@@ -16,16 +22,9 @@
 /* Words for a screen reader only. */
 .home-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Text links and row chevrons use the interface accent. */
+/* Text links use the interface accent. */
 .home p a, .home .history-link { color: var(--primary); }
 .home p a:hover { color: var(--primary-hover); }
-/* The › is drawn, not read: it is left out of the row's name (review 1, C3). */
-.home .exercise-list :is(a, .exercise-row)::after { content: '›'; content: '›' / ''; flex-shrink: 0; color: var(--primary); font-size: 1.15em; line-height: 1; }
-/* Rows that open nothing keep the › slot (so details line up) but don't show it. */
-.home .exercise-list .exercise-row::after { visibility: hidden; }
-.home .exercise-list a { justify-content: flex-start; }
-.home .exercise-list .exercise-detail { margin-inline-start: auto; }
-.home .exercise-list a:hover .exercise-name { color: var(--primary-hover); }
 
 .home-preview-banner {
   margin-bottom: var(--space-6);
@@ -107,45 +106,17 @@
 /* Always its own line, even empty, so the card keeps one height (C6). */
 .home-last-change { min-height: 1.45em; color: var(--text-soft); font-size: var(--font-label); }
 
-/* Exercise history */
-.home-history { padding: var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.home-history .exercise-list { margin-top: 0; }
-.exercise-list { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
-.exercise-list a, .exercise-list .exercise-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 48px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  text-decoration: none;
-}
-.exercise-name { font-weight: var(--weight-text); overflow-wrap: anywhere; }
-.exercise-detail { color: var(--muted); font-size: var(--font-label); text-align: right; overflow-wrap: anywhere; }
+/* Exercise history and Your data left Home on 2026-12-19 (UX run U1): the data card's styles are in settings.css. */
 
-/* Your data (home-data.js, 2026-11-28): one card, plain labeled controls. */
-.home-data-card { display: grid; gap: var(--space-3); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface); }
-.home-data-card > * { margin: 0; }
-/* The photos note's slot (2d): no box of its own, so with no photo the card is laid out exactly as before. */
-[data-backup-photos-slot] { display: contents; }
-.home-data-note { max-width: 60ch; color: var(--muted); font-size: var(--font-label); }
-.home-data-card .button-primary { min-height: 44px; padding-block: 8px; }
-.home-data-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.home-data-status { color: var(--text-soft); font-size: var(--font-label); }
-.home-data-status:empty { display: none; }
-.home-data-confirm { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); }
-.home-data-confirm > * { margin: 0; }
-.home-data-confirm .home-data-actions { margin-top: var(--space-1); }
-.home-data-check { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-label); }
-.home-data-check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--primary); flex-shrink: 0; }
-.home-data-check:has(input:disabled) { color: var(--muted); }
-/* Data safety (2026-12-02): the backup reminder reads a step brighter than the notes around it, with no box or color. */
-.home-data-reminder { color: var(--text-soft); }
-/* About this app (2026-12-09): a plain teal link, 44 px tall. */
-.home-data-about { display: inline-flex; align-items: center; gap: var(--space-1); justify-self: start; min-height: 44px; color: var(--primary); font-size: var(--font-label); text-decoration: none; }
-.home-data-about:hover { color: var(--primary-hover); text-decoration: underline; }
+/* The backup reminder (2026-12-19): only when one is due, one line with its button, at the foot of Home. */
+.home-backup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-6); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.home-backup[hidden] { display: none; }
+.home-backup > * { margin: 0; }
+.home-backup-line { flex: 1 1 14rem; color: var(--text-soft); font-size: var(--font-label); }
+.home-backup-download { flex: none; }
+.home-backup-status { flex: 1 1 100%; color: var(--text-soft); font-size: var(--font-label); }
+.home-backup-status:empty { display: none; }
+.home-backup-status:focus { outline: none; }
 
 /* Calendar strip: the current month, at the very top. Added with the program work on 2026-11-27. The strip's days
    are drawn by calendar-strip.js and styled in styles.css, shared with the Nutrition day screen (2026-12-04). */

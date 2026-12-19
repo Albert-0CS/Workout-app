@@ -136,7 +136,10 @@
   // ---------- loading a day ----------
   // Home's Add food links to nutrition.html?add=1: the add sheet opens once, after the first day has loaded.
   let askedToAdd = new URLSearchParams(location.search).get('add') === '1';
-  let askedFor = ['water', 'steps'].find(key => new URLSearchParams(location.search).get(key) === '1') ?? null;
+  // Home's links say ?water=1 or ?steps=1; Settings' rows (2026-12-19) say ?targets=1, ?water=goal and ?steps=goal.
+  const askedWith = key => new URLSearchParams(location.search).get(key);
+  let askedFor = ['water', 'steps'].find(key => ['1', 'goal'].includes(askedWith(key))) ?? (askedWith('targets') === '1' ? 'targets' : null);
+  const askedGoal = askedFor !== null && askedWith(askedFor) === 'goal';
   let loadCount = 0;
   async function load() {
     const ticket = ++loadCount;
@@ -163,12 +166,20 @@
         openAdd();
         history.replaceState(null, '', 'nutrition.html');
       } else if (askedFor) {
-        // Home's water and steps links (2026-12-04): ?water=1 or ?steps=1 opens that sheet once, on today.
+        // Home's water and steps links (2026-12-04): ?water=1 or ?steps=1 opens that sheet once, on today. ?targets=1
+        // opens the targets the same way, and =goal opens the water or steps sheet at its daily goal.
         const open = askedFor;
         askedFor = null;
         history.replaceState(null, '', 'nutrition.html');
         // Done then leaves focus on the card's own button, never the page (review 2026-12-04, optional 5).
-        if (state.view === 'day' && state.shown === state.today) { extraOpener = open === 'water' ? 'data-water-edit' : 'data-steps-edit'; begin(); if (open === 'water') showWater(); else showSteps(); }
+        if (state.view === 'day' && state.shown === state.today) {
+          extraOpener = open === 'targets' ? (state.todayTarget ? 'data-open-menu' : 'data-set-targets') : open === 'water' ? 'data-water-edit' : 'data-steps-edit';
+          begin();
+          if (open === 'targets') showTargetSetup(); else if (open === 'water') showWater(); else showSteps();
+          const goal = askedGoal ? body.querySelector(`[data-${open}-goal]`) : null;
+          goal?.focus({ preventScroll: true });
+          goal?.scrollIntoView({ block: 'center' });
+        }
       }
     } catch (error) {
       if (ticket !== loadCount) return;

@@ -45,7 +45,11 @@
   <main id="main-content" class="shell home" tabindex="-1">
     <!-- The page title is Today (2026-12-08), with today's date beside it. Since 2026-12-09 Home is today's workout,
          a Nutrition preview and a Last workout preview; the graphs moved to Progress. -->
-    <h1 class="home-title">Today <span class="home-title-date" data-calendar-month></span></h1>
+    <!-- Settings (2026-12-19, UX run U1): the gear at the top right of Home opens settings.html. -->
+    <div class="home-top">
+      <h1 class="home-title">Today <span class="home-title-date" data-calendar-month></span></h1>
+      <a class="home-settings" href="settings.html" aria-label="Settings" data-settings-link><span class="app-icon" data-icon="gear" aria-hidden="true"></span></a>
+    </div>
 
     <!-- First open (2026-12-09): three lines and how to install. home.js shows it on every visit to Home until Got it,
          before the first paint, never in the installed app or the sample preview. It shows only this device's own
@@ -152,17 +156,9 @@
       </article>
     </div>
 
-    <section class="home-section" aria-labelledby="exercise-history-title">
-      <h2 id="exercise-history-title">Exercise history</h2>
-      <div class="home-history" data-exercise-history>
-        <p class="home-empty">Your exercise history will appear here after you log a workout.</p>
-      </div>
-    </section>
-
-    <section class="home-section" aria-labelledby="backup-title" data-backup hidden>
-      <h2 id="backup-title">Your data</h2>
-      <div class="home-data-card" data-backup-panel></div>
-    </section>
+    <!-- Since 2026-12-19 (UX run U1) Home is today only: Exercise history is on each profile and on Progress, and Your
+         data is in Settings. The backup reminder stays here when one is due, as one line with its button (home-data.js). -->
+    <section class="home-backup" aria-label="Backup" data-backup-reminder-home hidden></section>
   </main>
 </body>
 </html>

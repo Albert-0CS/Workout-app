@@ -145,6 +145,9 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
   --icon-calendar-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='40' y='40' width='176' height='176' rx='8'/%3E%3Cpath d='M176 24v32M80 24v32M40 88h176'/%3E%3C/svg%3E");
   --icon-books-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='48' y='40' width='64' height='176' rx='8'/%3E%3Cpath d='M48 72h64M48 184h64'/%3E%3Cg transform='rotate(-12 174 126)'%3E%3Crect x='146' y='38' width='56' height='176' rx='8'/%3E%3Cpath d='M146 70h56M146 182h56'/%3E%3C/g%3E%3C/svg%3E");
 }
+/* The gear to Settings (2026-12-19), drawn in the same line style. */
+:root { --icon-gear-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='none' stroke='%23000' stroke-width='16' stroke-linejoin='round'%3E%3Cpath d='M205.3 107.4L226.0 108.1L226.0 147.9L205.3 148.6L197.2 168.1L211.3 183.3L183.3 211.3L168.1 197.2L148.6 205.3L147.9 226.0L108.1 226.0L107.4 205.3L87.9 197.2L72.7 211.3L44.7 183.3L58.8 168.1L50.7 148.6L30.0 147.9L30.0 108.1L50.7 107.4L58.8 87.9L44.7 72.7L72.7 44.7L87.9 58.8L107.4 50.7L108.1 30.0L147.9 30.0L148.6 50.7L168.1 58.8L183.3 44.7L211.3 72.7L197.2 87.9Z'/%3E%3Ccircle cx='128' cy='128' r='32'/%3E%3C/svg%3E"); }
+[data-icon="gear"] { --icon: var(--icon-gear-line); }
 .app-tab:not([aria-current]) [data-icon="house"] { --icon: var(--icon-house-line); }
 .app-tab:not([aria-current]) [data-icon="fork-knife"] { --icon: var(--icon-fork-knife-line); }
 .app-tab:not([aria-current]) [data-icon="chart"] { --icon: var(--icon-chart-line); }
@@ -254,6 +257,84 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
   .app-tab[aria-current] .app-icon { background: Highlight; }
   .app-tab[aria-current], .button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+/* Words for a screen reader only (app-navigation.js: the back link's ", back", the running workout's commas). */
+.app-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The way back (2026-12-19, UX run U1): on every page that is not a tab, a teal link at the top left of the page,
+   named for where it goes ("Library", "Home"), with a drawn chevron. app-navigation.js puts it first in main. */
+.app-back { display: inline-flex; justify-self: start; align-items: center; width: fit-content; gap: 2px; min-height: 44px; margin: calc(-1 * var(--space-3)) 0 var(--space-2) -4px; padding-inline-end: var(--space-3); color: var(--primary); font-size: 1rem; text-decoration: none; touch-action: manipulation; }
+.app-back:hover { color: var(--primary-hover); }
+.app-back-chevron { flex: none; width: 20px; height: 20px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.5 3.5 6 10l6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.app-back:focus-visible { outline-offset: 2px; }
+@media (forced-colors: active) { .app-back-chevron { forced-color-adjust: none; background: LinkText; } }
+
+/* The running workout (2026-12-19, UX run U1): with a workout in progress, a small bar above the tab bar on every page
+   but the logger: the workout's name, the time since it started and Resume. The whole bar is one link to the logger.
+   It sits over the page, so it moves nothing; the page gets its height as padding (html.has-workout-bar). On Nutrition
+   it sits above the Add food dock, which keeps its place. */
+:root { --workout-bar-height: 48px; --workout-bar-space: 0px; }
+.workout-bar {
+  position: fixed;
+  z-index: 6;
+  inset-inline: 16px;
+  inset-block-end: 16px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(520px, 100% - 32px);
+  min-height: var(--workout-bar-height);
+  margin-inline: auto;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border: 1px solid var(--green-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px #0006;
+  color: var(--text);
+  text-decoration: none;
+  view-transition-name: workout-bar;
+  touch-action: manipulation;
+}
+.workout-bar[hidden], .workout-bar [hidden] { display: none; }
+.workout-bar-text { display: flex; flex: 1; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.workout-bar-name { overflow: hidden; font-size: var(--font-label); font-weight: var(--weight-title); text-overflow: ellipsis; white-space: nowrap; }
+.workout-bar-time { flex: none; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.workout-bar-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding-inline: var(--space-3); border-radius: var(--radius-md); background: var(--green-wash); color: var(--green); font-size: var(--font-label); font-weight: var(--weight-control); }
+.workout-bar:hover .workout-bar-go { background: color-mix(in srgb, var(--green) 22%, var(--surface-raised)); }
+html.has-workout-bar { --workout-bar-space: calc(var(--workout-bar-height) + var(--space-3)); }
+html.has-workout-bar body { padding-bottom: calc(var(--workout-bar-space) + 16px); }
+/* What else sits at the foot of a page moves up by the bar's height: the Program page's save bar, the Coach's message
+   field and the toasts (margin, as their own translate is their motion). */
+html.has-workout-bar :is(.program-status, .program-save) { bottom: calc(var(--app-tabs-offset, 0px) + var(--space-2) + var(--workout-bar-space)); }
+html.has-workout-bar .coach-say { inset-block-end: calc(var(--app-tabs-offset, 0px) + var(--workout-bar-space)); }
+html.has-workout-bar :is(body > .toast, .coach-toast) { margin-bottom: var(--workout-bar-space); }
+/* "+" with a workout running resumes it, so it wears a ring. */
+.app-start.is-running { box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 4px var(--green); }
+@media (max-width: 700px) {
+  .workout-bar { inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); inset-block-end: calc(var(--app-tabs-offset) + 0px); width: min(520px, 100% - 24px); }
+  html.has-workout-bar body:has(.app-tabs) { padding-bottom: calc(var(--app-tabs-offset) + var(--workout-bar-space)); }
+  html.has-workout-bar:has(.app-tabs) { scroll-padding-bottom: calc(var(--app-tabs-offset) + var(--workout-bar-space)); }
+}
+/* Nutrition: above the Add food dock (nutrition.css, --dock-height), never over it. */
+body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--dock-height, 88px) + var(--space-1)); }
+@media (max-width: 700px) {
+  body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--app-tabs-offset) + var(--dock-height, 88px) - var(--space-3)); }
+}
+@media (forced-colors: active) {
+  .workout-bar { border: 2px solid CanvasText; }
+  .app-start.is-running { outline: 3px solid Highlight; outline-offset: 2px; }
+}
+
+/* The installed app on a phone (2026-12-19, UX run U1): no brand row. The page's own title leads, with its gear or
+   ··· beside it; the tab bar (fixed) is unchanged. Desktop and browser tabs keep the row. */
+@media (display-mode: standalone) and (max-width: 700px) {
+  .site-header .brand, .site-header .header-nav { display: none; }
+  .site-header .header-inner { min-height: 0; }
+}
+
+/* A profile's "Log this exercise" (history.js puts it under the figure's hint) is a button (2026-12-19, UX run U1). */
+#rotation-hint + a.history-link { display: flex; width: fit-content; min-height: 44px; margin-top: var(--space-3); padding: 8px 16px; border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); color: var(--text); font-weight: var(--weight-control); text-decoration: none; touch-action: manipulation; }
+#rotation-hint + a.history-link:hover { background: var(--surface-raised); color: var(--text); text-decoration: none; }
 
 main { padding-block: var(--space-6) 48px; }
 .eyebrow { margin-bottom: var(--space-3); color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
@@ -690,6 +771,10 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
   /* A calendar day presses its circle (review D1-1 C3). */
   .home-calendar-number { transition: background-color 140ms var(--ease), scale var(--motion-press) var(--ease); }
   .home-calendar-day:not(.home-calendar-day--off):active .home-calendar-number { scale: .9; }
+  /* The running workout's bar and a profile's Log this exercise (2026-12-19). */
+  .workout-bar:active { scale: .98; }
+  #rotation-hint + a.history-link:active, .app-back:active { scale: .97; }
+  .workout-bar, #rotation-hint + a.history-link, .app-back { transition: scale var(--motion-press) var(--ease); }
 
   /* A goal circle glides from its last value to the new one when the same circle gets a new --fill. */
   .goal-ring { transition: --ring-fill var(--motion-fill) var(--ease); }
@@ -706,6 +791,7 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; }
 /* Pressed feedback with reduced motion (review D1-1 C2): no scale, a brighter fill while pressed instead. */
 @media (prefers-reduced-motion: reduce) {
   :is(.button, .app-tab, .app-start, .exercise-tags :is(a, button), .program-split-option):active:not(:disabled, [aria-disabled="true"]),
-  .home-calendar-day:not(.home-calendar-day--off):active .home-calendar-number { filter: brightness(1.25); }
+  .home-calendar-day:not(.home-calendar-day--off):active .home-calendar-number,
+  :is(.workout-bar, #rotation-hint + a.history-link, .app-back):active { filter: brightness(1.25); }
   .button-primary:active, .app-start:active { transform: none; }
 }
