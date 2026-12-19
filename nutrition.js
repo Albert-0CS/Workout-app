@@ -147,6 +147,7 @@
   let askedFor = ['water', 'steps'].find(key => ['1', 'goal'].includes(askedWith(key))) ?? (askedWith('targets') === '1' ? 'targets' : null);
   // The first run (first-run.js) also sends the goal picked there, and then=program when the program setup comes next.
   const askedAim = askedFor === 'targets' && D.goals.includes(askedWith('goal')) ? askedWith('goal') : null;
+  let goOn = null;   // opens the first run's next page, while its targets sheet is open
   const askedThen = askedFor === 'targets' && askedWith('then') === 'program';
   let cameWith = '';   // the address the targets were asked for with: the setup's one reload goes back to it
   const askedGoal = askedFor !== null && askedWith(askedFor) === 'goal';
@@ -188,7 +189,17 @@
           begin();
           if (open === 'targets') {
             // Saved or not, closing the sheet goes on to the program setup picked in the first run.
-            if (askedThen && window.targetSteps) sheet.addEventListener('close', () => { location.href = 'program.html?new=1'; }, { once: true });
+            if (askedThen && window.targetSteps) {
+              const go = () => { location.href = 'program.html?new=1'; };
+              const onClose = () => { goOn = null; go(); };
+              sheet.addEventListener('close', onClose, { once: true });
+              goOn = () => {
+                sheet.removeEventListener('close', onClose);
+                goOn = null;
+                window.addEventListener('pagehide', closeNow, { once: true });
+                go();
+              };
+            }
             showTargetSetup(setupDraft(askedAim));
           } else if (open === 'water') showWater(); else showSteps();
           const goal = askedGoal ? body.querySelector(`[data-${open}-goal]`) : null;
@@ -1014,6 +1025,8 @@
     // A brand search on its way is for the view being left: cancelled, so no request goes out for nothing (review 2, S5).
     cancelBrand();
     put(body, nodes);
+    // Another view in the open sheet slides in under its header; the action row stays.
+    SM?.turn?.(sheet, body.querySelector('#sheet-title')?.textContent ?? '', [...body.children].filter(node => !node.matches('.sheet-top, .sheet-actions')));
     rowWatch?.disconnect();
     const row = body.querySelector('.sheet-actions');
     if (row) rowWatch?.observe(row); else sheet.style.scrollPaddingBottom = '';
@@ -2245,6 +2258,8 @@
       // From your latest logged body fat (2d), else your saved answers.
       bodyFat: typeof profile.bodyFat === 'number' && Number.isFinite(profile.bodyFat) ? String(profile.bodyFat) : '', bodyFatFrom: null,
       activity: D.activities.some(a => a.key === profile.activity) ? profile.activity : null,
+      // goalGiven: the first run has just asked it, so it is not asked again (target-steps.js).
+      goalGiven: aim !== null && !D.goals.includes(before.goal),
       goal: D.goals.includes(before.goal) ? before.goal : aim ?? 'lose', pace: before.pacePercent > 0 ? before.pacePercent : null };
     const cm = typeof profile.heightCm === 'number' && profile.heightCm > 0 ? profile.heightCm : null;
     if (cm && unit === 'kg') draft.cm = String(D.round1(cm));
@@ -2319,6 +2334,8 @@
       location.reload();
       return;
     }
+    // A goal these answers rule out (losing, at a low body fat) is asked after all.
+    if (draft.goalGiven && D.readSetup(draft, { unit: draft.unit, year: thisYear() }).errors.goal) draft.goalGiven = false;
     const onList = draft.step === 'list';
     const step = draft.step = onList ? 'list' : steps.move(draft, draft.step, 0);
     const unit = draft.unit;
@@ -2570,6 +2587,8 @@
       return;
     }
     dirty = false;
+    // From the first run the sheet stays until the next page is there, so Nutrition does not show for a moment.
+    if (goOn) { goOn(); return; }
     await closeSheet({ final: true });
     await load();
     // The button that opened the sheet may be gone (Set your targets): focus goes to About your targets.

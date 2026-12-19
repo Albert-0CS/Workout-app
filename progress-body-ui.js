@@ -185,6 +185,8 @@
   function show(...nodes) {
     const wasOpen = sheet.open;
     put(body, nodes);
+    // Another view in the open sheet slides in under its header; the action row stays.
+    SM?.turn?.(sheet, body.querySelector('#sheet-title')?.textContent ?? '', [...body.children].filter(node => !node.matches('.sheet-top, .sheet-actions')));
     rowWatch?.disconnect();
     const row = body.querySelector('.sheet-actions');
     if (row) rowWatch?.observe(row); else sheet.style.scrollPaddingBottom = '';

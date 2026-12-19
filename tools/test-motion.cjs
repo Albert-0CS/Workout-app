@@ -157,6 +157,13 @@ test('a sheet opens at once, below the edge, and comes to rest in its place', ()
   assert.deepEqual([sheet.open, sheet.y], [true, 400]);
   p.c.go(1000); atRest(sheet);
 });
+test('another view slides in: forward from the right, Back from the left; the first one and a redraw stay still', () => {
+  const p = page(); const sheet = p.dialog();
+  const turn = name => { const node = p.dialog(); p.SM.turn(sheet, name, [node]); return node.classes.has('swap-in') ? node.props['--swap-from'] : null; };
+  assert.equal(turn('Add food'), null); p.SM.open(sheet); p.c.go(1000);
+  assert.deepEqual(['Rice', 'Rice', 'Edit', 'Rice', 'Add food', 'Rice'].map(turn), ['16px', null, '16px', '-16px', '-16px', '16px']);
+  p.SM.closeNow(sheet); assert.equal(turn('Rice'), null, 'opened again: it starts over');
+});
 test('closeSheet leaves first, closes once, and the promise comes after the close', async () => {
   const p = page(); const sheet = opened(p);
   let told = null;

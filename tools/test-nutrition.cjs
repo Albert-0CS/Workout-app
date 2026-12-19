@@ -918,7 +918,7 @@ test('review 2026-12-03: the pace and calories lines follow your own number (M2)
   const four = { sex: 'male', age: 25, heightCm: 175, weightKg: 70, activity: 'very', goal: 'gain', pacePercent: 0.25 };
   assert.equal(N.targetReasons(four, N.calculateTargets(four), 'kg').kcal, 'Your body uses about 2,887 kcal a day: 1,674 at rest (from your height, weight and age), times 1.725 for very active. Plus 193 a day for your pace.');
   const two = { sex: 'female', age: 40, heightCm: 165, weightKg: 70, activity: 'light', goal: 'hold', pacePercent: 0 };
-  assert.equal(N.targetReasons(two, N.calculateTargets(two), 'kg').kcal, 'Your body uses about 1,884 kcal a day: 1,370 at rest (from your height, weight and age), times 1.375 for lightly active. Your target is that, to hold your weight.');
+  assert.equal(N.targetReasons(two, N.calculateTargets(two), 'kg').kcal, 'Your body uses about 1,884 kcal a day: 1,370 at rest (from your height, weight and age), times 1.375 for lightly active. Your target is that, to maintain your weight.');
   // About your targets: from the record's own workings.
   // The setup always stores a birth year with the answers; these examples give the age only.
   const record = (values, inputs, calc) => N.targetRecord({ from: '2026-12-03', now: NOW, values, calc, inputs: inputs && { birthYear: 2026 - inputs.age, ...inputs } });
@@ -1337,7 +1337,7 @@ test('styles risk 11: the reasons under each number follow the style', () => {
   assert.deepEqual([bal.protein, bal.fat, bal.carbs], ['2.0 g per kg of body weight, for losing.', 'A quarter of your calories.', 'The rest of your calories.']);
   assert.deepEqual(bal, N.targetReasons(A, N.calculateTargets(A), 'kg'), 'Balanced says what the targets said before styles');
   assert.equal(say(A, 'higherProtein').protein, '2.4 g per kg of body weight, for losing.');
-  assert.equal(say(B, 'higherProtein').protein, '2.2 g per kg of body weight, for holding.');
+  assert.equal(say(B, 'higherProtein').protein, '2.2 g per kg of body weight, for maintaining.');
   const seven = body('male', 30, 180, 85, 'moderate', 'lose', 0.5, 12);
   assert.equal(say(seven, 'higherProtein').protein, '3.0 g per kg of lean mass (74.8 kg), for losing.');
   assert.equal(say(body('male', 30, 180, 85, 'moderate', 'gain', 0.25, 12), 'higherProtein').protein, '2.75 g per kg of lean mass (74.8 kg), for gaining.');

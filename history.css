@@ -244,14 +244,8 @@
 }
 
 .history-volume-values summary {
-  min-height: 44px;
   padding-block: 12px;
-  color: var(--muted);
-  font-size: .875rem;
-  cursor: pointer;
 }
-
-@media (hover: hover) { .history-volume-values summary:hover { color: var(--text); } }
 
 .history-table {
   width: 100%;

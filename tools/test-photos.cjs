@@ -445,7 +445,7 @@ const codeOf = async run => { try { await run(); return 'no error'; } catch (err
     const at = name => html.indexOf(`src="${name}"`);
     assert.ok(at('progress-body-ui.js') > 0 && at('progress-body-ui.js') < at('nutrition-zip.js') && at('nutrition-zip.js') < at('nutrition-photos.js') && at('nutrition-photos.js') < at('nutrition-progress.js'), 'script order');
     const home = read('home-data.js');
-    assert.ok(home.includes('Progress photos are not in the backup file.') && home.includes('photoCount > 0'), 'Home\'s note only with a photo (D106)');
+    assert.ok(home.includes('Progress photos are not in the backup file.') && home.includes('photoCount > 0'), 'the words after Download, only with a photo (D106)');
     assert.ok(!/photos/.test(home.match(/data\.nutrition = [^;]+;/)[0]), 'the backup file holds only the food part');
   });
 

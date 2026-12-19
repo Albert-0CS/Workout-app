@@ -271,7 +271,21 @@
       event.preventDefault();
       history.go(-steps);
     });
-    main.prepend(link);
+    // A profile's row ends with the jump to its History (styles.css shows it in the installed app only).
+    if (current === 'library.html' && document.getElementById('history')) {
+      const row = document.createElement('div');
+      row.className = 'app-back-row';
+      const jump = document.createElement('a');
+      jump.className = 'history-link';
+      jump.href = '#history';
+      jump.dataset.appHistory = '';
+      const arrow = document.createElement('span');
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '↓';
+      jump.append('History ', arrow);
+      row.append(link, jump);
+      main.prepend(row);
+    } else main.prepend(link);
   }
 
   // ---------- the running workout (workoutBar above) ----------

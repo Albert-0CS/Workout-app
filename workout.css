@@ -5,6 +5,7 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
 .workout { max-width: 980px; padding-top: var(--space-4); }
 .logger-heading { margin-bottom: var(--space-6); }
 .logger-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; }
+.logger-nav .app-back { margin: 0 0 0 -4px; }
 .logger-heading h1 { text-wrap: initial; overflow-wrap: anywhere; }
 .logger-date { margin-top: var(--space-2); color: var(--muted); }
 .workout-clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin-top: var(--space-3); }
@@ -232,18 +233,19 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 @keyframes row-flash { from { background: color-mix(in srgb, var(--green) 26%, transparent); } }
 
 /* The pop-ups: a sheet from the bottom on a phone, a centred box wider up. */
-.exercise-sheet { width: min(480px, 100%); max-width: 100%; max-height: min(86dvh, 760px); margin: auto auto 0; padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border-strong); border-bottom: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--surface-raised); color: var(--text); }
+.exercise-sheet { width: min(480px, 100%); max-width: 100%; max-height: min(86dvh, 760px); margin: auto auto 0; padding: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 110px; border: 1px solid var(--border-strong); border-bottom: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--surface-raised); color: var(--text); }
 .exercise-sheet::backdrop, .logger-confirm::backdrop { background: #000b; }
 html:has(.exercise-sheet[open]) { overflow: hidden; }
 @media (min-width: 560px) {
   .exercise-sheet { margin: auto; border-bottom: 1px solid var(--border-strong); border-radius: var(--radius-xl); }
 }
-.sheet-body { display: grid; gap: var(--space-3); padding: 18px max(16px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
-.sheet-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.sheet-body { display: grid; gap: var(--space-3); padding: 0 max(16px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+/* Stays in sight in a long pop-up, with the space above it (the grabber's). */
+.sheet-head { position: sticky; z-index: 2; top: 0; display: flex; align-items: flex-start; gap: var(--space-2); margin: 0 calc(-1 * max(16px, env(safe-area-inset-right, 0px))) calc(var(--space-2) * -1) calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 18px max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); background: var(--surface-raised); }
 .sheet-head h2 { font-size: 1.25rem; }
 .sheet-head h2:focus { outline: none; }
 .sheet-head p { margin-top: 2px; color: var(--muted); font-size: var(--font-label); overflow-wrap: anywhere; }
-.sheet-close { flex: none; width: 44px; padding: 0; border-color: var(--border); background: var(--surface); font-size: 1rem; }
+.sheet-close { flex: none; }
 .sheet-body h3 { margin: var(--space-1) 0 0; color: var(--muted); font-size: .75rem; font-weight: var(--weight-title); letter-spacing: var(--track-caps); text-transform: uppercase; }
 .sheet-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
 .sheet-stat { min-width: 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }

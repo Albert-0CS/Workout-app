@@ -593,8 +593,8 @@
     const own = program.exercises[id];
     return Array.isArray(own?.repRange) ? own.repRange : program.repRange;
   };
-  const backLink = (label, step) => el('button', { class: 'button button-quiet program-back', type: 'button', 'data-key': 'back', onclick: () => back(step) },
-    el('span', { 'aria-hidden': 'true' }, '‹'), label);
+  const backLink = (label, step) => el('button', { class: 'app-back program-back', type: 'button', 'data-key': 'back', onclick: () => back(step) },
+    el('span', { class: 'app-back-chevron', 'aria-hidden': 'true' }), el('span', {}, label), el('span', { class: 'app-sr' }, ', back'));
 
   // ---------- the question sheet ----------
   // A small sheet (styles.css .start-sheet) with one question. choices: [{ label, value, primary }]. Gives the value

@@ -58,7 +58,7 @@ Progress's stat glyphs and charts (Home's until 2026-12-09) share `data-metric` 
 
 ## Adding interfaces
 
-1. Start with a semantic main landmark, a clear title and one primary task. Put secondary detail behind disclosure controls.
+1. Start with a semantic main landmark, a clear title and one primary task. Put secondary detail behind disclosure controls. Every closed part looks the same (the one rule on `summary` in `styles.css`: teal 14 px words, then a small chevron): add a new one's class there. The way back is always `.app-back`.
 2. Reuse the shared header, buttons, tags, form labels and spacing. Keep implementation details in this planning area, not in workout screens.
 3. Check at 320, 375, 430, 768 and 1280 CSS pixels. Test keyboard access, empty states and long labels. Phone-sized browser testing does not establish physical touch or mobile Safari behavior.
 4. Run `node tools/verify-project.cjs`. It discovers the catalog count and compares profile/card facet links, labels, roles and ordering. It also checks assets, source syntax, turntables, script order, JSON and skip navigation.

@@ -596,7 +596,7 @@
     put(viewer, h('div', { class: 'photo-viewer-inner' },
       h('div', { class: 'sheet-top' },
         h('div', {}, h('h2', { id: 'photo-viewer-title', text: names[photo.id] }), h('p', { text: `${D.longDay(photo.day)} · ${D.photoTrendText(kg, F.unitNow())}` })),
-        h('button', { class: 'button button-quiet', type: 'button', 'data-viewer-close': true, text: 'Close', autofocus: true, onclick: () => viewer.close() })),
+        h('button', { class: 'button button-quiet', type: 'button', 'data-viewer-close': true, text: 'Done', autofocus: true, onclick: () => viewer.close() })),
       h('div', { class: 'photo-viewer-frame' }, img), note,
       h('div', { class: 'progress-actions' }, deleteButton)));
     viewer.showModal();

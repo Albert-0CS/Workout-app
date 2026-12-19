@@ -48,7 +48,7 @@
       const [part, photos] = await Promise.all([S.exportNutrition(), typeof S.countPhotos === 'function' ? S.countPhotos().catch(() => 0) : 0]);
       if (ticket === foodReads) {
         food = { state: 'ready', part };
-        if (photos !== photoCount) { photoCount = photos; updatePhotoNote(); }
+        photoCount = photos;
         updateReminder();
       }
     } catch (error) {
@@ -58,12 +58,8 @@
       if (ticket === foodReads) S.close();
     }
   }
+  // Said after Download. The Photos row, right under this card in Settings, says it the rest of the time.
   const photoWords = 'Progress photos are not in the backup file. Export them from Progress, Body.';
-  const photoNote = () => el('div', { 'data-backup-photos-slot': '' }, photoCount > 0 ? el('p', { class: 'home-data-note', 'data-backup-photos': '' }, photoWords) : null);
-  function updatePhotoNote() {
-    const slot = dataPanel?.querySelector('[data-backup-photos-slot]');
-    if (slot) slot.replaceWith(photoNote());
-  }
   const foodCount = part => part.entries.length;
   const entriesWord = n => (n === 1 ? '1 food entry' : `${n} food entries`);
 
@@ -245,7 +241,7 @@
   // The line waits for the answer. A restore asks again (restore), so the line is right after restoring onto an empty browser.
   let askedToKeep = storage.askToKeep();
   const savedWorkouts = () => { try { return storage.readWorkouts(); } catch { return []; } };
-  const cardWords = risk => `Your workouts and nutrition log are saved only in this browser${risk ? ', which can clear them' : ''}. Keep a backup somewhere safe.`;
+  const cardWords = risk => `Your workouts and nutrition log are saved only in this browser${risk ? ', which can clear them. Keep a backup somewhere safe' : ''}.`;
   const keepWords = {
     kept: 'Your browser has agreed to keep your data when space runs low. A backup is still your only other copy.',
     'may-clear': 'This device may clear your data if it runs low on space. Keep a backup.',
@@ -253,7 +249,7 @@
   };
   // Whether the browser keeps the data. Hidden until it is known, and while nothing is saved yet unless it is kept.
   // It is under How this works, except "may clear": that one goes in sight, right under the card's line, which then
-  // leaves out "which can clear them", so the risk is not said twice in a row.
+  // ends at "this browser", so neither the risk nor the advice is said twice in a row.
   function keepLine(card) {
     const line = el('p', { class: 'home-data-note', 'data-backup-keep': '', hidden: true });
     askedToKeep.then(() => storage.keepState()).then(state => {
@@ -339,7 +335,7 @@
       el('p', { class: 'home-data-note' }, 'A backup is one file with your workouts, weigh-ins, measurements, programs and nutrition log. Restoring it adds what is missing here and deletes nothing.'),
       keepLine(card), sizeLine());
     dataPanel.replaceChildren(
-      card, reminderLine(), photoNote(),
+      card, reminderLine(),
       el('div', { class: 'home-data-actions' },
         el('button', { class: 'button button-primary', type: 'button', 'data-backup-download': '', onclick: download }, 'Download backup'),
         el('button', { class: 'button', type: 'button', 'data-backup-restore': '', disabled: Boolean(pending), onclick: () => input.click() }, 'Restore from file'),

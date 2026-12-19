@@ -237,7 +237,7 @@
       <section id="history-period-workouts" class="history-drill" aria-labelledby="history-drill-title" hidden>
         <div class="history-drill-heading">
           <h3 id="history-drill-title" tabindex="-1"></h3>
-          <button class="history-drill-close" type="button" aria-label="Close workouts for this period">Close</button>
+          <button class="history-drill-close" type="button" aria-label="Done with workouts for this period">Done</button>
         </div>
         <ul class="history-workouts"></ul>
         <p class="history-empty" hidden>No workouts logged in this period.</p>

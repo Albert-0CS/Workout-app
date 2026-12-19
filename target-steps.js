@@ -3,8 +3,8 @@
 // screens. Pure, tested by tools/test-first-run.cjs.
 (function (root) {
   'use strict';
-  // Holding your weight has no pace to pick.
-  const list = draft => ['sex', 'birthYear', 'height', 'weight', 'bodyFat', 'activity', 'goal', ...(draft.goal === 'hold' ? [] : ['pace'])];
+  // Maintaining your weight has no pace to pick. goalGiven: the first run asked the goal a moment ago.
+  const list = draft => ['sex', 'birthYear', 'height', 'weight', 'bodyFat', 'activity', ...(draft.goalGiven ? [] : ['goal']), ...(draft.goal === 'hold' ? [] : ['pace'])];
   const at = (draft, key) => Math.max(0, list(draft).indexOf(key));
   const move = (draft, key, by) => { const steps = list(draft); return steps[Math.min(steps.length - 1, Math.max(0, at(draft, key) + by))]; };
   const isLast = (draft, key) => at(draft, key) === list(draft).length - 1;

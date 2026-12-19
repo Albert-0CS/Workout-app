@@ -120,7 +120,7 @@
 }
 
 /* The week: one card a day, one line an exercise, so a 4 to 6 day split is seen in one or two phone screens. */
-.program-back { gap: var(--space-1); margin: calc(var(--space-2) * -1) 0 0 calc(var(--space-3) * -1); padding-inline: var(--space-3); }
+.program-back { margin: calc(var(--space-2) * -1) 0 0 -4px; }
 .program-title { display: flex; align-items: center; gap: var(--space-2); }
 .program-setup .program-title h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .program-summary { margin: 0; color: var(--muted); font-size: var(--font-label); }

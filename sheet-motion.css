@@ -19,21 +19,24 @@ dialog.sheet.sheet-moving { box-shadow: 0 140px 0 0 var(--surface); }
 dialog.start-sheet.sheet-moving { box-shadow: 0 16px 48px #0008, 0 140px 0 0 var(--surface-raised); }
 dialog.sheet-leaving, dialog.sheet-leaving * { touch-action: none; }
 
-/* The grabber: a small bar in the space above the header, drawn by the header itself so a finger on it drags too (a browser
+/* The grabber: a small bar in the space at the top of the header, drawn by the header itself so a finger on it drags too (a browser
    reads touch-action from the element, not from its ::before). The header drags the sheet, so it does not scroll it. */
 .sheet-moves.sheet-drags :is(.sheet-top, .sheet-head),
-.start-sheet.sheet-moves.sheet-drags > h2 { position: relative; touch-action: none; -webkit-user-select: none; user-select: none; }
+.start-sheet.sheet-moves.sheet-drags > h2 { touch-action: none; -webkit-user-select: none; user-select: none; }
 .sheet-moves.sheet-drags :is(.sheet-top, .sheet-head)::before,
 .start-sheet.sheet-moves.sheet-drags > h2::before {
   --bar: var(--sheet-bar, var(--field-border));
   content: '';
   position: absolute;
-  inset: calc(var(--sheet-pad, 16px) * -1) -16px 100%;
+  inset: 0 0 auto;
+  height: var(--sheet-pad, 16px);
   background:
     linear-gradient(var(--bar), var(--bar)) 50% 6px / 32px 4px no-repeat,
     radial-gradient(circle, var(--bar) 1.8px, transparent 2px) calc(50% - 16px) 6px / 4px 4px no-repeat,
     radial-gradient(circle, var(--bar) 1.8px, transparent 2px) calc(50% + 16px) 6px / 4px 4px no-repeat;
 }
 .sheet-moves .sheet-head { --sheet-pad: 18px; }
-.start-sheet.sheet-moves > h2 { --sheet-pad: 20px; }
+/* The question sheets have no header box: the bar is above their title. */
+.start-sheet.sheet-moves > h2 { --sheet-pad: 20px; position: relative; }
+.start-sheet.sheet-moves.sheet-drags > h2::before { inset: -20px -16px auto; }
 @media (prefers-contrast: more) { .sheet-moves { --sheet-bar: var(--text-soft); } }

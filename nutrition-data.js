@@ -1451,7 +1451,7 @@
       return `${energy} Your own target is ${fmtInt(gap)} ${kcal < tdee ? 'under' : 'over'} that.`;
     }
     const day = round0(Math.abs(change));
-    if (goal === 'hold') return `${energy} Your target is that, to hold your weight.`;
+    if (goal === 'hold') return `${energy} Your target is that, to maintain your weight.`;
     if (goal === 'gain') return `${energy} Plus ${fmtInt(day)} a day for your pace.`;
     return noDeficit ? energy : `${energy} Less ${fmtInt(day)} a day for your pace.`;
   }
@@ -1463,7 +1463,7 @@
   function targetReasons(inputs, calc, unit) {
     const t = targetSettings;
     const level = activities.find(a => a.key === inputs.activity);
-    const goalWord = { lose: 'losing', hold: 'holding', gain: 'gaining' }[inputs.goal];
+    const goalWord = { lose: 'losing', hold: 'maintaining', gain: 'gaining' }[inputs.goal];
     // The base protein would be: per kg of lean mass with body fat, else per kg of body weight.
     const base = calc.method === 'lean' ? `${t.proteinPerLeanKg[inputs.goal].toFixed(1)} g per kg of lean mass` : `${t.proteinPerKg[inputs.goal].toFixed(1)} g per kg of body weight`;
     const held = text => `Held at ${round0(t.proteinShare * 100)} % of your calories (${text} would be ${fmtInt(calc.proteinWanted)} g).`;

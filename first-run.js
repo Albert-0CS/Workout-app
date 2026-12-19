@@ -147,7 +147,10 @@
       box.querySelector('h2, [data-first-run-line]').focus({ preventScroll: true });
     }
     const views = {
-      goal: () => ({ title: 'What\'s your goal?', note: `Everything stays on this ${device} unless you turn on the AI coach or look up a food online. No account.`,
+      goal: () => ({ title: 'What\'s your goal?',
+        // An iPhone gives the installed app storage of its own: what is set up in the browser would stay behind.
+        hint: device === 'phone' && !installed && 'Planning to add it to your Home Screen? Do that first: the installed app keeps its own data.',
+        note: `Everything stays on this ${device} unless you turn on the AI coach or look up a food online. No account.`,
         choices: goals.map(({ key, name }) => {
           const choice = button(name, 'goal', () => next({ goal: key }));
           choice.dataset.firstRunGoal = key;
@@ -157,13 +160,13 @@
       program: () => ({ title: 'Follow a program?', text: 'It plans your training days and sets your next weights. You can add one at any time.',
         choices: [button('Set up a program', 'yes', () => next({ program: true })), button('I\'ll just log', 'no', () => next({ program: false }))] }),
       targets: () => ({ title: 'Set food targets?',
-        text: `Daily calories and protein${{ lose: ' to lose weight', hold: ' to stay at your weight', gain: ' to gain weight' }[visit.goal] ?? ''}, from a few questions.${visit.program ? ' Your program comes next.' : ''}`,
+        text: `Daily calories and protein${{ lose: ' to lose weight', hold: ' to maintain your weight', gain: ' to gain weight' }[visit.goal] ?? ''}, from a few questions.${visit.program ? ' Your program comes next.' : ''}`,
         choices: [button('Set food targets', 'yes', () => finish(true)), button('Later', 'no', () => finish(false))] }),
     };
     function drawStep(from = null) {
       const steps = stepsFor(visit.goal);
       const at = steps.indexOf(visit.step);
-      const { title, text, note, choices } = views[visit.step]();
+      const { title, text, hint, note, choices } = views[visit.step]();
       box.dataset.firstRun = visit.step;
       draw([
         el('div', { class: 'home-welcome-head' },
@@ -174,6 +177,7 @@
           at === 0 ? button('Skip', 'skip', () => { keep({ goal: null, program: false }); finish(false); }, 'button-quiet') : button('Back', 'back', () => { keep({ step: steps[at - 1] }); drawStep('-16px'); }, 'button-quiet')),
         text && el('p', {}, text),
         el('div', { class: 'first-run-choices', role: 'group', 'aria-labelledby': 'first-run-question' }, ...choices),
+        hint && el('p', { class: 'first-run-note', 'data-first-run-hint': '' }, hint),
         note && el('p', { class: 'first-run-note' }, note),
       ].filter(Boolean), from);
     }

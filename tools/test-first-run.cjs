@@ -123,6 +123,9 @@ test('the setup\'s screens: one question each, no pace for Hold, and only its ow
   assert.deepEqual(Object.keys(T.errorsOn(errors, 'height')), ['height']);
   assert.deepEqual(T.errorsOn(errors, 'goal'), {});
   assert.equal(T.firstWrong({ goal: 'lose' }, errors), 'sex');
+  // The first run has just asked the goal: it is left out, and with Maintain the activity is last.
+  assert.deepEqual(T.list({ goal: 'gain', goalGiven: true }), all.filter(key => key !== 'goal'));
+  assert.ok(T.isLast({ goal: 'hold', goalGiven: true }, 'activity') && T.isLast({ goal: 'lose', goalGiven: true }, 'pace'));
   // Every message readSetup can give has a screen to show it on.
   for (const name of [...fs.readFileSync(path.join(root, 'nutrition-data.js'), 'utf8').match(/function readSetup[\s\S]*?\n {2}}/)[0].matchAll(/errors\.([a-zA-Z]+) =/g)].map(m => m[1])) assert.ok(all.includes(name), name);
 });
@@ -132,8 +135,9 @@ test('the same answers, given screen by screen, save the same record as before',
   const fields = { sex: ['sex'], birthYear: ['birthYear'], height: ['cm', 'ft', 'inch'], weight: ['weight'], bodyFat: ['bodyFat'], activity: ['activity'], goal: ['goal'], pace: ['pace'] };
   const cases = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'targets-before-u4.json'), 'utf8'));
   assert.equal(cases.length, 4);
-  for (const { name, unit, raw, record } of cases) {
-    const draft = { sex: null, birthYear: '', cm: '', ft: '', inch: '', weight: '', bodyFat: '', activity: null, goal: 'lose', pace: 0.5 };
+  for (const { name, unit, raw, record } of cases) for (const goalGiven of [false, true]) {
+    const draft = { goalGiven, sex: null, birthYear: '', cm: '', ft: '', inch: '', weight: '', bodyFat: '', activity: null, goal: 'lose', pace: 0.5 };
+    if (goalGiven) Object.assign(draft, { goal: raw.goal, pace: raw.goal === 'hold' ? null : D.targetSettings.startPace[raw.goal] });
     let step = 'sex';
     for (;;) {
       for (const field of fields[step]) draft[field] = raw[field];

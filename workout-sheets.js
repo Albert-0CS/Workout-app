@@ -46,7 +46,7 @@
 
   // ---------- the drawing ----------
   function create(ctx) {
-    const { sheet, element, hidden, plural, rangeText, setLabel, setName, workingBefore, isWorking } = ctx;
+    const { sheet, element, plural, rangeText, setLabel, setName, workingBefore, isWorking } = ctx;
     const $ = selector => document.querySelector(selector);
     const view = () => ctx.view();
     const sheetButton = (label, run, className = 'button') => {
@@ -285,7 +285,7 @@
               ...(session.built ? [element('small', { className: 'why-built-note' }, 'Today\'s target builds on this one')] : [])))))));
       }
       if (promise) parts.push(element('p', { className: 'sheet-line' }, promise));
-      const done = sheetButton('Close', () => shut(), 'button');
+      const done = sheetButton('Done', () => shut(), 'button');
       parts.push(element('div', { className: 'sheet-actions' }, done));
       return parts;
     }
@@ -293,13 +293,15 @@
     // Through sheet-motion.js where it is loaded.
     const shut = options => { if (root.sheetMotion) root.sheetMotion.close(sheet, options); else sheet.close(); };
     // Something typed in the pop-up that is not saved: a set open for changes that differs from how it opened, or the note.
-    // A drag down, Escape and the backdrop then keep the pop-up open (mayClose); Cancel and Close still leave.
+    // A drag down, Escape and the backdrop then keep the pop-up open (mayClose), and so does the first tap on Done; once the message shows, Done leaves.
     let setChanged = null;
     let noteChanged = null;
     const unsaved = () => Boolean(setChanged?.() || noteChanged?.());
     function mayClose() {
       if (!unsaved()) return true;
-      alert('Not saved yet. Save it, or use Close (✕) to leave without saving.');
+      alert('Not saved yet. Save it, or tap Done to leave without saving.');
+      const said = sheet.querySelector('.sheet-alert');
+      if (said) said.dataset.unsaved = '';
       return false;
     }
 
@@ -316,8 +318,7 @@
       const { done, now } = ctx.groups();
       const why = shown.kind === 'why';
       const kind = why ? 'why' : item === now ? 'menu' : done.includes(item) ? 'done' : 'next';
-      const close = sheetButton(hidden(element('span', {}, '✕')), () => shut(), 'button sheet-close');
-      close.setAttribute('aria-label', 'Close');
+      const close = sheetButton('Done', () => { if (sheet.querySelector('[data-unsaved]') || mayClose()) shut(); }, 'button button-quiet sheet-close');
       const sub = kind === 'done' ? 'Done · ' + ctx.workingSummary(item.sets, item.exerciseId)
         : kind === 'next' ? 'Up next · ' + (item.plannedSets ? 'in today\'s program' : 'added by you')
           : kind === 'why' ? ctx.exerciseName(item.exerciseId)
@@ -341,6 +342,7 @@
       if (kind !== 'why') parts.push(sheetActions(item, kind));
       sheet.classList.toggle('why-sheet', why);
       sheet.replaceChildren(element('div', { className: 'sheet-body' }, ...parts));
+      root.sheetMotion?.turn?.(sheet, why ? 'why' : item.exerciseId, parts.slice(1));
     }
 
     // A save that failed while a pop-up is open: the page's message is behind the pop-up, so it says it too, at its top.

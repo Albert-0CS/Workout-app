@@ -279,10 +279,15 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
 
 /* The way back (2026-12-19, UX run U1): on every page that is not a tab, a teal link at the top left of the page,
    named for where it goes ("Library", "Home"), with a drawn chevron. app-navigation.js puts it first in main. */
-.app-back { display: inline-flex; justify-self: start; align-items: center; width: fit-content; gap: 2px; min-height: 44px; margin: calc(-1 * var(--space-3)) 0 var(--space-2) -4px; padding-inline-end: var(--space-3); color: var(--primary); font-size: 1rem; text-decoration: none; touch-action: manipulation; }
+.app-back { display: inline-flex; justify-self: start; align-items: center; width: fit-content; gap: 2px; min-height: 44px; margin: calc(-1 * var(--space-3)) 0 var(--space-2) -4px; padding: 0 var(--space-3) 0 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 1rem; text-decoration: none; cursor: pointer; touch-action: manipulation; }
 @media (hover: hover) { .app-back:hover { color: var(--primary-hover); } }
 .app-back-chevron { flex: none; width: 20px; height: 20px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.5 3.5 6 10l6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .app-back:focus-visible { outline-offset: 2px; }
+/* On a profile the row also holds a jump to History, shown in the installed app only: there the header, which has the
+   jump in a browser, is hidden (below). */
+.app-back-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: calc(-1 * var(--space-3)) 0 var(--space-2); }
+.app-back-row .app-back { margin: 0 0 0 -4px; }
+.app-back-row .history-link { display: none; justify-content: flex-end; min-width: 44px; font-size: 1rem; }
 @media (forced-colors: active) { .app-back-chevron { forced-color-adjust: none; background: LinkText; } }
 
 /* The running workout (2026-12-19, UX run U1): with a workout in progress, a small bar above the tab bar on every page
@@ -380,6 +385,7 @@ body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--doc
 @media (display-mode: standalone) and (max-width: 700px) {
   .site-header .brand, .site-header .header-nav { display: none; }
   .site-header .header-inner { min-height: 0; }
+  .app-back-row .history-link { display: inline-flex; }
 }
 
 /* A profile's "Log this exercise" (history.js puts it under the figure's hint) is a button (2026-12-19, UX run U1). */
@@ -502,38 +508,16 @@ h1 {
 }
 .intro { max-width: var(--description-width); margin-top: var(--space-3); color: var(--muted); text-wrap: pretty; }
 .form-details { margin-top: 4px; }
-.form-details summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: fit-content;
-  min-height: 44px;
-  color: var(--primary);
-  font-size: .95rem;
-  font-weight: var(--weight-control);
-  cursor: pointer;
-  list-style: none;
-}
-.form-details summary::-webkit-details-marker { display: none; }
-.form-details summary::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  margin-bottom: 3px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-}
-.form-details[open] summary::after { margin-block: 3px 0; transform: rotate(225deg); }
+/* One look for every closed part of a card or a page (2026-12-19): small teal words, then a chevron. The full-width rows
+   of About and the AI Coach page keep their own, at the end of the row. */
+details:is(.form-details, .workout-preview, .program-manage, .program-sets-details, .program-picker-disclosure, .progress-more, .nh-values, .history-volume-values, .setup-options, [data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-control); cursor: pointer; list-style: none; }
+details:is(.form-details, .workout-preview, .program-manage, .program-sets-details, .program-picker-disclosure, .progress-more, .nh-values, .history-volume-values, .setup-options, [data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary::-webkit-details-marker { display: none; }
+details:is(.form-details, .workout-preview, .program-manage, .program-sets-details, .program-picker-disclosure, .progress-more, .nh-values, .history-volume-values, .setup-options, [data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary::after { content: ''; flex: none; width: 6px; height: 6px; margin-bottom: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+details:is(.form-details, .workout-preview, .program-manage, .program-sets-details, .program-picker-disclosure, .progress-more, .nh-values, .history-volume-values, .setup-options, [data-how], [data-photos-how], [data-coach-how], [data-week-note])[open] > summary::after { margin-block: 3px 0; transform: rotate(225deg); }
 .form-details ol { max-width: min(62ch, 38rem); margin: 0 0 var(--space-4); padding-inline-start: 24px; color: var(--muted); font-size: 1.0625rem; line-height: 1.6; }
 .form-details li + li { margin-top: var(--space-2); }
 .form-details li::marker { color: var(--primary); }
-/* "How this works" (2026-12-19, UX run): the closed disclosure on a card, the same on Settings, Progress and Program:
-   the chevron of .form-details, and a space between its paragraphs. The details carry these data attributes. */
-details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary { gap: 10px; list-style: none; }
-details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary::-webkit-details-marker { display: none; }
-details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note]) > summary::after { content: ''; flex: none; width: 6px; height: 6px; margin-bottom: 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note])[open] > summary::after { margin-block: 3px 0; transform: rotate(225deg); }
+/* "How this works" (2026-12-19, UX run), the same on Settings, Progress and Program: a space between its paragraphs. */
 details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note], [data-backup-how]) { row-gap: 0; }
 details:is([data-how], [data-photos-how], [data-coach-how], [data-week-note], [data-backup-how]) > summary ~ * + * { margin-top: var(--space-2); }
 

@@ -49,7 +49,7 @@
   <main id="main-content" class="shell workout" tabindex="-1">
     <header class="logger-heading">
       <div class="logger-nav">
-        <a class="history-link" href="index.html" aria-label="Home">← Home</a>
+        <a class="app-back" href="index.html"><span class="app-back-chevron" aria-hidden="true"></span><span>Home</span><span class="app-sr">, back</span></a>
         <button id="discard-workout" class="button button-quiet" type="button" hidden>Discard workout</button>
       </div>
       <h1 id="workout-title" tabindex="-1">New workout</h1>
@@ -271,7 +271,7 @@
   <dialog id="exercise-picker" class="exercise-picker" aria-labelledby="picker-title" closedby="any">
     <header class="picker-heading">
       <h2 id="picker-title" tabindex="-1">Add exercise</h2>
-      <form method="dialog"><button class="button button-quiet">Close</button></form>
+      <form method="dialog"><button class="button button-quiet">Cancel</button></form>
     </header>
     <label for="exercise-search" class="logger-sr">Search exercises</label>
     <input id="exercise-search" type="search" placeholder="Search by name, muscle or nickname">
@@ -288,7 +288,7 @@
     <div class="sheet-body">
       <header class="sheet-head">
         <div class="ex-info"><h2 id="share-title" tabindex="-1">Share your workout</h2><p>A picture of this workout, to send or keep.</p></div>
-        <button id="share-close" class="button sheet-close" type="button" aria-label="Close"><span aria-hidden="true">✕</span></button>
+        <button id="share-close" class="button button-quiet sheet-close" type="button">Done</button>
       </header>
       <img id="share-preview" class="share-preview" alt="" width="1080" height="1350" hidden>
       <p id="share-status" class="sheet-line" role="status"></p>

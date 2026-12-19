@@ -328,6 +328,24 @@
   const held = dialog => { const s = sheets.get(dialog); return Boolean(s?.dragging || s?.held); };
   const settled = dialog => sheets.get(dialog)?.pending ?? Promise.resolve(!dialog.open);
 
+  // The sheet's content became another view, called name: its nodes slide in, from the left when that view was open before
+  // in this opening (Back). Called before open(), so the first view of an opening stays still, as does a redraw.
+  const views = new WeakMap();
+  function turn(dialog, name, nodes) {
+    const path = dialog.open ? views.get(dialog) ?? [] : [];
+    views.set(dialog, path);
+    for (const node of nodes) node.classList.remove('swap-in');
+    const last = path.at(-1);
+    if (last === name) return;
+    const at = path.lastIndexOf(name);
+    if (at >= 0) path.length = at + 1; else path.push(name);
+    if (last === undefined) return;
+    for (const node of nodes) {
+      node.style.setProperty('--swap-from', at >= 0 ? '-16px' : '16px');
+      node.classList.add('swap-in');
+    }
+  }
+
   // The page goes to the background, is left, or comes back, or the phone is turned: nothing stays half way. A sheet that was
   // leaving is closed; any other is in its place.
   const tidy = () => {
@@ -348,5 +366,5 @@
     });
   }
 
-  root.sheetMotion = Object.freeze({ open, close, closeNow, dismiss, leaving, held, settled });
+  root.sheetMotion = Object.freeze({ open, close, closeNow, dismiss, leaving, held, settled, turn });
 })(window);
