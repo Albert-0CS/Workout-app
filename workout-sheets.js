@@ -301,7 +301,11 @@
       if (!unsaved()) return true;
       alert('Not saved yet. Save it, or tap Done to leave without saving.');
       const said = sheet.querySelector('.sheet-alert');
-      if (said) said.dataset.unsaved = '';
+      if (said) {
+        said.dataset.unsaved = '';
+        // More typing after the message: it warned about less, so Done warns again.
+        sheet.addEventListener('input', () => { delete said.dataset.unsaved; }, { once: true });
+      }
       return false;
     }
 

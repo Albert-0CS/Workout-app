@@ -55,12 +55,16 @@ dialog.sheet {
   color: var(--text);
   overflow: auto;
   overscroll-behavior: contain;
+  /* A focused field scrolls in under the sticky header and above the sticky action row, as in nutrition.css. */
+  scroll-padding-top: 96px;
   scroll-padding-bottom: 120px;
 }
 dialog.sheet::backdrop { background: #000b; }
-.sheet-inner { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4) var(--space-4) 0; }
+.sheet-inner { display: grid; gap: var(--space-4); min-width: 0; padding: 0 var(--space-4); }
 .sheet-inner::after { content: ''; height: env(safe-area-inset-bottom, 0px); }
 .sheet-top { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+/* The header stays in sight in a long sheet, with the space above it (the grabber's), as in nutrition.css. */
+.sheet-inner > .sheet-top { position: sticky; z-index: 2; top: 0; margin: 0 calc(var(--space-4) * -1) calc(var(--space-2) * -1); padding: var(--space-4) var(--space-4) var(--space-2); background: var(--surface); }
 .sheet-top > div { min-width: 0; }
 .sheet-top h2 { font-size: 1.125rem; font-weight: var(--weight-title); overflow-wrap: anywhere; }
 .sheet-top p { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }

@@ -430,7 +430,7 @@ if (typeof document === 'object') (() => {
         el('div', { class: 'workout-feature-actions' }, primaryLink(flow.RESUME, 'Resume workout'))] };
     }
     if (agenda.kind === 'none') {
-      return { children: [el('h3', {}, 'Ready to train?'), detail('Pick your first exercise and log sets as you go.'),
+      return { children: [el('h3', {}, 'Ready to train?'), detail(`Pick ${model.saved?.length ? 'an' : 'your first'} exercise and log sets as you go.`),
         el('div', { class: 'workout-feature-actions' }, primaryLink(flow.EMPTY, 'Start a new workout')),
         el('div', { class: 'workout-feature-links' }, textLink('program.html', 'Set up a program'))] };
     }
