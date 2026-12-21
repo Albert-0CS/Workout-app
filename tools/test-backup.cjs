@@ -944,6 +944,11 @@ const test = async (name, run) => { await run(); passed.push(name); };
     for (const name of ['id', 'programName', 'finishedAt', 'startedAt', 'editedAt', 'format']) assert.ok(saved.workout.includes(name), name);
     for (const name of ['exerciseId', 'targetSource', 'backedOff', 'note']) assert.ok(saved.exercise.includes(name), name);
     for (const name of ['weight', 'unit', 'reps', 'rir', 'warmup']) assert.ok(saved.set.includes(name), name);
+    // The logger changes sets in more places than these literals (the RIR pick, the row's tick, the pop-up's editor),
+    // some through a spread, so its finish saves each set from setFields alone (security pass S1, 2026-12-21).
+    assert.match(logger, /exerciseId, sets: sets\.map\(savedSet\)/, 'workout.js saves each set through savedSet');
+    assert.match(logger, /const setKeys = workoutStorage\.restoreFields\.set;\s*const savedSet = set => Object\.fromEntries\(Object\.entries\(set\)\.filter\(\(\[key\]\) => setKeys\.includes\(key\)\)\);/,
+      'savedSet keeps only the restore\'s set fields');
   });
 
   await test('answers from a file: the four kinds with plain ids, and a later version\'s small ones; nothing large', async () => {

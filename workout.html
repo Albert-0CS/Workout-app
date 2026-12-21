@@ -141,6 +141,7 @@
                       </select>
                     </th>
                     <th scope="col" class="col-reps">Reps</th>
+                    <th scope="col" class="col-rir"><span aria-hidden="true">RIR</span><span class="logger-sr">Reps in reserve</span></th>
                     <th scope="col" class="col-tick"><span class="logger-sr">Log</span></th>
                   </tr>
                 </thead>
@@ -151,41 +152,17 @@
                 <button id="set-warmup" class="w-toggle" type="button" aria-pressed="false" aria-label="Warm-up set"></button>
                 <input id="set-weight" type="text" inputmode="decimal" autocomplete="off" required>
                 <input id="set-reps" type="number" inputmode="numeric" min="1" step="1" autocomplete="off" required>
-                <div id="set-steps" class="set-steps" role="group" aria-label="Change weight and reps">
-                  <button class="button" type="button" data-step="weight" data-direction="-1"></button>
-                  <button class="button" type="button" data-step="weight" data-direction="1"></button>
-                  <button class="button" type="button" data-step="reps" data-direction="-1">−1 rep</button>
-                  <button class="button" type="button" data-step="reps" data-direction="1">+1 rep</button>
-                </div>
-                <fieldset id="set-effort" class="set-effort">
-                  <legend>Reps left in the tank</legend>
-                  <div class="effort-options">
-                    <button class="button" type="button" data-rir="0" aria-pressed="false">0</button>
-                    <button class="button" type="button" data-rir="1" aria-pressed="false">1</button>
-                    <button class="button" type="button" data-rir="2" aria-pressed="false">2</button>
-                    <button class="button" type="button" data-rir="3" aria-pressed="false">3</button>
-                    <button class="button" type="button" data-rir="4" aria-pressed="false" aria-label="4 or more">4+</button>
-                  </div>
-                </fieldset>
+                <!-- RIR (reps in reserve) for the set: opens a small menu at the box, F, 1, 2 and 3+ (logger-extras.js rirMenu). -->
+                <button id="set-rir" class="rir-box" type="button" aria-haspopup="menu" aria-expanded="false"></button>
                 <div class="edit-actions">
                   <button class="button button-primary log-set" type="submit">Save</button>
                   <button id="cancel-edit" class="button button-quiet" type="button">Cancel</button>
                   <button id="delete-set" class="button button-quiet" type="button">Delete set</button>
                 </div>
-                <div id="effort-ask" class="effort-ask" role="group" aria-labelledby="effort-ask-text">
-                  <p id="effort-ask-text"></p>
-                  <div class="effort-options">
-                    <button class="button" type="button" data-ask-rir="0">0</button>
-                    <button class="button" type="button" data-ask-rir="1">1</button>
-                    <button class="button" type="button" data-ask-rir="2">2</button>
-                    <button class="button" type="button" data-ask-rir="3">3</button>
-                    <button class="button" type="button" data-ask-rir="4" aria-label="4 or more">4+</button>
-                  </div>
-                </div>
               </div>
             </form>
             <p id="warmup-hint" class="field-hint warmup-hint" hidden>Tap the set number to mark a warm-up.</p>
-            <p id="effort-nudge" class="field-hint effort-nudge" hidden>We recommend stopping 0 to 2 reps short on your working sets.</p>
+            <p id="effort-nudge" class="field-hint effort-nudge" hidden>We recommend 0 to 2 reps left.</p>
             <!-- A short note on the open exercise, saved with the workout and shown the next time you log it. -->
             <div id="exercise-note" class="exercise-note">
               <div id="exercise-note-field" class="exercise-note-field" tabindex="-1" role="group" aria-labelledby="exercise-note-label" hidden>

@@ -365,4 +365,173 @@
 
   root.loggerOrder = { isDone, complete, groups, ordered, leaving, inProgress, finish, switchTo, moves, move, changeSet, readTypedSet, setRuns, warmupHint,
     weightWords, runText, workingSummary, topSet, changeFromLast };
+
+  // ---------- RIR in the set row (Feel plan, Part 2, 2026-12-21) ----------
+  // Reps in reserve is picked from a small menu at the row's RIR box: F (failure), 1, 2 and 3+. What is saved is as
+  // before: F is 0, then 1, 2 and 3. A set saved as 4 ("4 or more", before this change) still reads, shows as "3+" and
+  // keeps its 4 until a new pick is made, so progression.js and coach.js see the same numbers (lotsRating is 3).
+  const CHOICES = Object.freeze([
+    Object.freeze({ value: 0, text: 'F', spoken: 'Failure' }),
+    Object.freeze({ value: 1, text: '1', spoken: '1' }),
+    Object.freeze({ value: 2, text: '2', spoken: '2' }),
+    Object.freeze({ value: 3, text: '3+', spoken: '3 or more' }),
+  ]);
+  // A saved rating: a whole number from 0 to 4 (4 only from before this change).
+  const isRating = rir => Number.isInteger(rir) && rir >= 0 && rir <= 4;
+  // The choice a saved rating shows as: 0 to 3 as they are, an old 4 as 3+. null for none.
+  const choiceOf = rir => isRating(rir) ? Math.min(rir, 3) : null;
+  // The box's text: "F", "1", "2", "3+", or '' for none.
+  const rirText = rir => isRating(rir) ? CHOICES[choiceOf(rir)].text : '';
+  // Its words for a screen reader: "Failure", "1 rep left", "2 reps left", "3 or more reps left", or ''.
+  const rirSpoken = rir => !isRating(rir) ? '' : rir === 0 ? 'Failure' : CHOICES[choiceOf(rir)].spoken + (rir === 1 ? ' rep left' : ' reps left');
+  // A working set logged with no rating (a draft from before this change can hold one): it is still owed.
+  const owed = set => Boolean(set) && set.warmup !== true && !isRating(set.rir);
+
+  // The menu, drawn at its box. One is open at a time. anchor: the box (a button); value: the saved or picked rating;
+  // onPick(value, event) runs after it closes on a pick; onClose() after it closes any other way. In a modal dialog it is
+  // drawn inside the dialog, so it can be reached. Escape, a tap outside it and Tab close it; arrows move between
+  // choices. Its look and its short fade are workout.css's (.rir-menu); under reduced motion it only fades.
+  let openMenu = null;
+  // After a pick, a see-through shield lies where the menu was for SHIELD_MS, so the second half of a double tap never
+  // reaches what was under the menu (review F2-1 M1). A new menu takes it away at once, so fast logging is never slowed.
+  const SHIELD_MS = 400;
+  let shield = null;
+  function dropShield() {
+    if (!shield) return;
+    clearTimeout(shield.timer);
+    try { shield.node.hidePopover?.(); } catch { /* gone */ }
+    shield.node.remove();
+    shield = null;
+  }
+  function raiseShield(menuNode, container, usePopover) {
+    dropShield();
+    const doc = menuNode.ownerDocument;
+    const node = doc.createElement('div');
+    node.className = 'rir-shield';
+    node.setAttribute('aria-hidden', 'true');
+    for (const prop of ['left', 'top']) node.style[prop] = menuNode.style[prop];
+    node.style.width = menuNode.offsetWidth + 'px';
+    node.style.height = menuNode.offsetHeight + 'px';
+    const swallow = event => { event.preventDefault(); event.stopPropagation(); };
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick']) node.addEventListener(type, swallow);
+    if (usePopover) node.popover = 'manual';
+    container.append(node);
+    if (usePopover) node.showPopover();
+    shield = { node, timer: setTimeout(dropShield, SHIELD_MS) };
+  }
+  // closeMenu({ picked }): onClose runs only when it closes without a pick.
+  function closeMenu({ focus = false, picked = false } = {}) {
+    const menu = openMenu;
+    if (!menu) return;
+    openMenu = null;
+    menu.cleanup();
+    if (focus && menu.anchor.isConnected) menu.anchor.focus({ preventScroll: true });
+    if (!picked) menu.onClose?.();
+  }
+  function openRirMenu({ anchor, value = null, onPick, onClose = null, label = 'Reps in reserve' }) {
+    const doc = anchor.ownerDocument;
+    const win = doc.defaultView;
+    const reopening = openMenu?.anchor === anchor;
+    closeMenu();
+    dropShield();
+    if (reopening) return null;   // a second tap on the box closes it
+    const node = doc.createElement('div');
+    node.className = 'rir-menu';
+    node.setAttribute('role', 'menu');
+    node.setAttribute('aria-label', label);
+    const chosen = choiceOf(value);
+    const container = anchor.closest('dialog') ?? doc.body;
+    const usePopover = typeof node.showPopover === 'function';
+    const items = CHOICES.map(choice => {
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.className = 'rir-choice' + (choice.value === 0 ? ' rir-fail' : '');
+      item.textContent = choice.text;
+      item.dataset.rirPick = String(choice.value);
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(choice.value === chosen));
+      if (choice.text !== choice.spoken) item.setAttribute('aria-label', choice.spoken);
+      item.tabIndex = -1;
+      item.addEventListener('click', event => {
+        const pick = openMenu?.pick;
+        if (event.detail > 0) raiseShield(node, container, usePopover);
+        closeMenu({ picked: true });
+        pick?.(choice.value, event);
+      });
+      return item;
+    });
+    node.append(...items);
+    if (usePopover) node.popover = 'manual';
+    container.append(node);
+    if (usePopover) node.showPopover();
+    // Above the box when there is room, otherwise under it; its right edge on the box's, kept 8 px inside the screen.
+    const place = () => {
+      const box = anchor.getBoundingClientRect();
+      const width = node.offsetWidth;
+      const height = node.offsetHeight;
+      const viewWidth = doc.documentElement.clientWidth || win.innerWidth;
+      const left = Math.max(8, Math.min(box.right - width, viewWidth - width - 8));
+      const top = box.top - height - 6 >= 8 ? box.top - height - 6 : box.bottom + 6;
+      node.style.left = Math.round(left) + 'px';
+      node.style.top = Math.round(top) + 'px';
+    };
+    place();
+    // A tap outside closes the menu and does nothing else, as an iPhone menu does (review F2-1 C1). A scroll that starts
+    // outside it closes it too (no click follows a scroll).
+    const onDown = event => {
+      // A press the page held off (workout.js's tap guard) is not a tap outside.
+      if (event.defaultPrevented || node.contains(event.target) || anchor.contains(event.target)) return;
+      closeMenu();
+      // The click of this same press is eaten; nothing else (a new press, or 600 ms, ends it).
+      const down = event.target;
+      if (!(down instanceof win.Element)) return;
+      const stop = () => { doc.removeEventListener('click', eat, true); doc.removeEventListener('pointerdown', stop, true); };
+      const eat = click => { if (down.contains(click.target)) { click.preventDefault(); click.stopPropagation(); } stop(); };
+      win.setTimeout(() => {
+        doc.addEventListener('click', eat, true);
+        doc.addEventListener('pointerdown', stop, true);
+      });
+      win.setTimeout(stop, 600);
+    };
+    const onKey = event => {
+      const at = items.indexOf(doc.activeElement);
+      if ((event.key === 'Enter' || event.key === ' ') && event.repeat) event.preventDefault();   // a held key picks nothing
+      else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeMenu({ focus: true });
+      } else if (event.key === 'Tab') closeMenu();
+      else if (['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+        const next = event.key === 'Home' || (at < 0 && forward) ? 0 : event.key === 'End' || at < 0 ? items.length - 1
+          : (at + (forward ? 1 : -1) + items.length) % items.length;
+        items[next].focus();
+      }
+    };
+    doc.addEventListener('pointerdown', onDown, true);
+    node.addEventListener('keydown', onKey);
+    win.addEventListener('resize', place);
+    win.addEventListener('scroll', place, true);
+    anchor.setAttribute('aria-expanded', 'true');
+    openMenu = {
+      anchor, pick: onPick, onClose,
+      cleanup() {
+        doc.removeEventListener('pointerdown', onDown, true);
+        win.removeEventListener('resize', place);
+        win.removeEventListener('scroll', place, true);
+        anchor.setAttribute('aria-expanded', 'false');
+        try { if (usePopover) node.hidePopover(); } catch { /* already hidden */ }
+        node.remove();
+      },
+    };
+    // Focus goes to the choice already made, else to the menu itself (arrows move in): never straight onto F, so an Enter
+    // pressed twice or held in the reps box cannot log a set as Failure unasked (review F2-2 S2).
+    node.tabIndex = -1;
+    (chosen === null ? node : items[chosen]).focus({ preventScroll: true });
+    return node;
+  }
+  const menuOpenFor = anchor => Boolean(openMenu) && (anchor === undefined || openMenu.anchor === anchor);
+
+  root.rirMenu = { CHOICES, isRating, choiceOf, text: rirText, spoken: rirSpoken, owed, open: openRirMenu, close: closeMenu, isOpen: menuOpenFor };
 })(window);

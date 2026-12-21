@@ -54,14 +54,22 @@
       button.addEventListener('click', run);
       return button;
     };
-    const readOnlyRir = set => !isWorking(set) ? '–' : Number.isInteger(set.rir) ? (set.rir === 4 ? '4+' : String(set.rir)) : '–';
-    // Every set of a past or planned list, read-only: Set | Weight × reps | Reps left.
+    // RIR as the set row shows it (logger-extras.js rirMenu): F, 1, 2, 3+ (an old 4 too), '–' for a warm-up or none.
+    const RM = root.rirMenu;
+    const readOnlyRir = set => !isWorking(set) ? '–' : RM.text(set.rir) || '–';
+    // Shown "F" / "3+", said "Failure" / "3 or more reps left" (review F2-1 S6); the header is said "Reps in reserve".
+    const srOnly = text => element('span', { className: 'logger-sr' }, text);
+    const shownOnly = text => { const span = element('span', {}, text); span.setAttribute('aria-hidden', 'true'); return span; };
+    const rirCell = set => element('td', { className: isWorking(set) && set.rir === 0 ? 'rir-fail' : '' },
+      ...(isWorking(set) && RM.text(set.rir) ? [shownOnly(RM.text(set.rir)), srOnly(RM.spoken(set.rir))] : [readOnlyRir(set)]));
+    const rirHead = () => element('th', { scope: 'col' }, shownOnly('RIR'), srOnly('Reps in reserve'));
+    // Every set of a past or planned list, read-only: Set | Weight × reps | RIR.
     function readOnlyTable(sets, caption, id) {
       return element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, caption),
-        element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps', 'Reps left'].map(text => element('th', { scope: 'col' }, text)))),
+        element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps'].map(text => element('th', { scope: 'col' }, text)), rirHead())),
         element('tbody', {}, ...sets.map((set, index) => element('tr', {},
           element('th', { scope: 'row' }, isWorking(set) ? String(workingBefore(sets, index) + 1) : 'W'),
-          element('td', {}, setLabel(set, id), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')])), element('td', {}, readOnlyRir(set))))));
+          element('td', {}, setLabel(set, id), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')])), rirCell(set)))));
     }
     const noteCard = (title, text) => element('div', { className: 'sheet-note' }, element('span', {}, title), text);
     function lastTimeParts(item, withNotes) {
@@ -106,12 +114,12 @@
           element('th', { scope: 'row' }, isWorking(set) ? String(workingBefore(item.sets, index) + 1) : 'W'),
           element('td', {}, setLabel(set, item.exerciseId), ...(isWorking(set) ? [] : [element('small', {}, 'Warm-up')]),
             ...(index === best ? [element('small', { className: 'set-best' }, 'New best')] : []), ...(under ? [element('small', {}, 'Under range')] : [])),
-          element('td', {}, readOnlyRir(set)), element('td', { className: 'sheet-edit-cell' }, edit));
+          rirCell(set), element('td', { className: 'sheet-edit-cell' }, edit));
         return editing === index ? [row, sheetEditorRow(item, index)] : [row];
       });
       if (editing === 'new') rows.push(sheetEditorRow(item, 'new'));
       const table = element('table', { className: 'sheet-sets' }, element('caption', { className: 'logger-sr' }, 'Sets today, ' + name),
-        element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps', 'Reps left'].map(text => element('th', { scope: 'col' }, text)),
+        element('thead', {}, element('tr', {}, ...['Set', 'Weight × reps'].map(text => element('th', { scope: 'col' }, text)), rirHead(),
           element('th', { scope: 'col' }, element('span', { className: 'logger-sr' }, 'Change')))),
         element('tbody', {}, ...rows));
       const add = canAdd && editing === null ? [sheetButton('+ Add set', () => editIn('new'), 'button sheet-add')] : [];
@@ -138,19 +146,30 @@
       let warm = set?.warmup === true;
       let rir = set && Number.isInteger(set.rir) ? set.rir : null;
       const warmButton = sheetButton('Warm-up', () => { warm = !warm; drawEditor(); }, 'button sheet-warmup');
-      const chips = [0, 1, 2, 3, 4].map(value => {
-        const chip = sheetButton(value === 4 ? '4+' : String(value), () => { rir = rir === value ? null : value; error.hidden = true; drawEditor(); });
-        chip.dataset.rir = String(value);
-        if (value === 4) chip.setAttribute('aria-label', '4 or more');
-        return chip;
-      });
-      const effort = element('fieldset', { className: 'set-effort' }, element('legend', {}, 'Reps left in the tank'), element('div', { className: 'effort-options' }, ...chips));
+      // The RIR box and its menu, as in the set row: F, 1, 2, 3+. An old 4 shows as 3+ and stays 4 unless picked again.
+      // With no RIR on a working set, Save (or Add set) opens the menu, and the pick saves the set.
+      const rirBox = element('button', { className: 'rir-box', type: 'button', id: 'sheet-rir' });
+      rirBox.setAttribute('aria-haspopup', 'menu');
+      rirBox.setAttribute('aria-expanded', 'false');
+      const openRir = (saveAfter = false) => RM.open({ anchor: rirBox, value: rir, label: 'Reps in reserve' + hiddenWords, onPick: value => {
+        // The choice already shown (an old 4 on 3+) changes nothing (review F2-2 C1).
+        if (RM.choiceOf(rir) !== value) rir = value;
+        error.hidden = true;
+        drawEditor();
+        if (saveAfter) editor.requestSubmit();
+        else rirBox.focus({ preventScroll: true });
+      } });
+      rirBox.addEventListener('click', () => openRir(false));
+      const effort = element('div', { className: 'sheet-rir' }, element('label', { htmlFor: 'sheet-rir' }, 'RIR'), rirBox);
       const error = element('p', { className: 'edit-error', id: 'sheet-error' });
       error.hidden = true;
       const drawEditor = () => {
         warmButton.setAttribute('aria-pressed', String(warm));
         effort.hidden = warm;
-        chips.forEach(chip => chip.setAttribute('aria-pressed', String(Number(chip.dataset.rir) === rir)));
+        if (warm && RM.isOpen(rirBox)) RM.close();
+        rirBox.textContent = RM.text(rir);
+        rirBox.classList.toggle('rir-fail', rir === 0);
+        rirBox.setAttribute('aria-label', (RM.text(rir) ? RM.text(rir) + ', RIR: ' + RM.spoken(rir) : 'RIR not picked') + hiddenWords);
       };
       const back = () => {
         ctx.setEdit(null);
@@ -176,12 +195,15 @@
         event.preventDefault();
         if (ctx.saving()) return;
         const read = ctx.readTypedSet({ weight: weight.value, reps: reps.valueAsNumber, unit: unitPick.value, warmup: warm, rir, needRating: true });
+        if (read.field === 'rir') {
+          ctx.announce('Pick the RIR to save this set.');
+          openRir(true);
+          return;
+        }
         if (read.field) {
-          const field = read.field === 'reps' ? reps : read.field === 'rir' ? chips[0] : weight;
-          if (read.field !== 'rir') {
-            field.setAttribute('aria-invalid', 'true');
-            field.setAttribute('aria-describedby', 'sheet-error');
-          }
+          const field = read.field === 'reps' ? reps : weight;
+          field.setAttribute('aria-invalid', 'true');
+          field.setAttribute('aria-describedby', 'sheet-error');
           error.textContent = read.message;
           error.hidden = false;
           ctx.announce(read.message);
@@ -311,6 +333,7 @@
 
     // The pop-up as it should look now. Closes it when its exercise is gone.
     function draw() {
+      RM?.close();
       setChanged = null;
       noteChanged = null;
       const shown = view();

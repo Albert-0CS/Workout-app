@@ -150,16 +150,24 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .now-more { flex: none; width: 44px; min-height: 44px; padding: 0; border-color: var(--border); background: var(--surface); font-size: 1.25rem; line-height: 1; }
 .ex-now > .exercise-question, .ex-now > .exercise-note { margin: 0; }
 
-/* The sets: Set | Last | weight unit | Reps | tick. Fixed columns, so the row never pushes the page sideways. */
+/* The sets: Set | Last | weight unit | Reps | RIR | tick (Feel plan, 2026-12-21). Fixed columns, so the row never
+   pushes the page sideways. Weight, Reps, RIR and the tick keep their 44 px; Last takes what is left, so it shrinks first. */
 .set-form { display: grid; gap: var(--space-2); min-width: 0; }
 .set-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .set-table th, .set-table td { padding: 3px 2px; vertical-align: middle; text-align: center; }
 .set-table thead th { padding-bottom: var(--space-1); color: var(--muted); font-size: .75rem; font-weight: var(--weight-title); letter-spacing: var(--track-caps); text-transform: uppercase; }
 .col-set { width: 46px; }
-.col-last { width: 24%; }
+.col-weight { width: clamp(60px, 22%, 120px); }
+.col-reps { width: clamp(48px, 17%, 96px); }
+.col-rir { width: 50px; }
 .col-tick { width: 50px; }
 .set-table .col-last { color: var(--muted); font-size: .8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-table thead .col-last { color: var(--muted); }
+/* RIR: a logged set's F, 1, 2 or 3+. F (failure) is red. */
+.set-table td.col-rir { font-weight: var(--weight-control); }
+.rir-fail, .set-table td.rir-fail, .sheet-sets td.rir-fail { color: var(--error); }
+/* A logged F on the green-tinted row: a lighter red, for 4.5:1 (review F2-1 C3). */
+.set-table .row-logged td.rir-fail, .effort-options .button.rir-fail { color: color-mix(in srgb, var(--error) 80%, #fff); }
 /* The unit sits in the weight column's header and changes the unit of the set being typed. */
 #set-unit { min-width: 44px; min-height: 44px; max-width: 100%; padding: 0 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; font-size: .75rem; font-weight: var(--weight-control); letter-spacing: var(--track-caps); text-transform: uppercase; cursor: pointer; }
 .set-row th { font-weight: var(--weight-title); }
@@ -187,16 +195,43 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 @media (hover: hover) { .tick-log:hover { background: var(--surface-tonal); } }
 .tick-on { border-color: var(--green); background: var(--green); color: #06251a; }
 .tick-empty { display: inline-block; width: 28px; height: 28px; border: 2px solid var(--border); border-radius: 9px; vertical-align: middle; }
-/* The rows under a row: − and +, the rating ask, the editor of a logged set. */
-.row-steps td, .row-ask td, .set-editor td { padding: 2px 0 var(--space-2); text-align: start; }
-.set-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
-.set-steps .button { min-width: 0; min-height: 44px; padding-inline: 2px; border-color: var(--border); background: var(--surface); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; touch-action: manipulation; }
+/* The RIR box: tapped, it opens the small menu at the box (logger-extras.js rirMenu). Empty until a pick: nothing is
+   filled in from last time. A working set logged before the box (an older draft) shows it outlined in teal, owed. */
+.rir-box { vertical-align: middle; display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--field-border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; font-weight: var(--weight-control); font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; }
+.rir-box[aria-expanded="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.rir-box:disabled { border-style: dashed; color: var(--muted); cursor: default; }
+.rir-box.rir-owed, .rir-box.rir-wanted { border: 2px solid var(--primary); }
+.rir-box.rir-fail { color: var(--error); }
+.rir-menu:focus:not(:focus-visible) { outline: none; }
+/* Left where the menu was for 400 ms after a pick, so a double tap's second half lands on nothing (logger-extras.js). */
+.rir-shield { position: fixed; inset: auto; z-index: 30; margin: 0; padding: 0; border: 0; background: transparent; }
+/* The menu: one row of four 44 px choices, drawn at the box (above it when there is room). */
+.rir-menu { position: fixed; inset: auto; z-index: 30; display: flex; gap: 4px; margin: 0; padding: 4px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface-raised); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / .45); overflow: visible; }
+.rir-choice { display: inline-grid; place-items: center; width: 48px; height: 44px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 1rem; font-weight: var(--weight-control); font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; }
+.rir-choice.rir-fail { color: var(--error); }
+.rir-choice[aria-checked="true"] { border-color: var(--primary-border); background: var(--surface-tonal); }
+@media (hover: hover) { .rir-choice:hover { border-color: var(--border-strong); } }
+/* Pressed, as the tick and W are (styles.css "Press feedback"): in by .95, or a brighter fill under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.rir-box, .rir-choice):active:not(:disabled) { scale: .95; }
+  .rir-box, .rir-choice { transition: scale var(--motion-press) var(--ease); }
+}
+@media (prefers-reduced-motion: reduce) { :is(.rir-box, .rir-choice):active:not(:disabled) { filter: brightness(1.25); } }
+/* Under reduced motion the menu only fades in, quickly; otherwise it also rises a little from the box. */
+.rir-menu { animation: rir-in 120ms var(--ease) both; }
+@media (prefers-reduced-motion: no-preference) { .rir-menu { animation: rir-rise var(--motion-quick) var(--ease) both; } }
+@keyframes rir-in { from { opacity: 0; } }
+@keyframes rir-rise { from { opacity: 0; transform: translateY(4px) scale(.96); } }
+/* The row under a row: the editor of a logged set. */
+.set-editor td { padding: 2px 0 var(--space-2); text-align: start; }
 .set-editor-box { padding: var(--space-2); border: 1px solid var(--primary-border); border-radius: var(--radius-md); }
 .set-editor-box, .sheet-editor { display: grid; gap: var(--space-2); }
 .editor-title { color: var(--muted); font-size: var(--font-label); font-weight: var(--weight-text); }
 .editor-fields { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .editor-fields label { display: grid; flex: 1 1 88px; gap: 2px; color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
 .set-editor .w-toggle { width: auto; padding-inline: var(--space-3); color: var(--text); }
+.editor-rir { display: grid; flex: none; gap: 2px; color: var(--muted); font-size: .75rem; }
+.sheet-rir { display: grid; justify-items: start; gap: 2px; color: var(--muted); font-size: .75rem; }
 .set-editor .edit-actions .button, .sheet-editor .edit-actions .button { min-height: 44px; }
 .effort-nudge { margin: 0; }
 .now-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -421,8 +456,26 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
   html:has(.workout):not(:has(.ex-now)) { scroll-padding-bottom: calc(128px + var(--app-tabs-offset, 0px)); }
   .set-fields { gap: var(--space-2); }
   .ex-now { padding: 12px 10px; }
-  .col-set { width: 44px; }
-  .col-tick { width: 46px; }
+}
+/* 360 to 399 px (review F2-1 S4): Last keeps room for "227.5 × 10"; weight and reps share what is left (375: about
+   60 and 46; 390: 75 and 46); W, RIR and the tick keep 44 px with 4 px between the boxes. */
+@media (min-width: 360px) and (max-width: 399px) {
+  .col-set, .col-rir, .col-tick { width: 48px; }
+  .col-last { width: 64px; }
+  .col-weight { width: auto; }
+  .col-reps { width: 50px; }
+  /* 68 px would leave weight 40 px at 360 (review fix check N1): a long Last wraps instead, "227.5" over "× 10". */
+  .set-table td.col-last { line-height: 1.15; white-space: normal; text-overflow: clip; }
+}
+/* The narrowest phones (320 px): every target keeps its 44 px and Last gets the rest, about 33 px. */
+@media (max-width: 359px) {
+  .col-set, .col-rir, .col-tick { width: 44px; }
+  .col-weight { width: 56px; }
+  .col-reps { width: 46px; }
+  .set-table th, .set-table td { padding-inline: 0; }
+  .set-table thead .col-last { letter-spacing: 0; }
+  /* Last in 32 px: "225" over "× 8", small (workout.js lastText keeps "× 8" together). */
+  .set-table td.col-last { font-size: .6875rem; line-height: 1.15; white-space: normal; text-overflow: clip; }
 }
 
 /* Program workouts: targets, reps left, warm-ups, questions and the note. Added 2026-11-27.
@@ -437,8 +490,7 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
 .warmup-toggle { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; cursor: pointer; }
 .warmup-toggle input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
 .warmup-toggle small { display: block; font-size: .75rem; }
-.effort-ask, .exercise-question { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); font-size: var(--font-label); }
-.effort-ask { border: 1px solid var(--primary-border); }
+.exercise-question { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); font-size: var(--font-label); }
 .entry-restored { color: var(--primary); font-size: var(--font-label); }
 .exercise-question { margin-top: var(--space-4); }
 .exercise-question p { overflow-wrap: anywhere; }

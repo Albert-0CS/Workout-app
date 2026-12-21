@@ -3,7 +3,10 @@
 // logger's field styles and the same checks: workoutStorage.validSet, a rating on every working set, a warm-up mark.
 // Saving goes through workoutStorage.updateWorkout, which checks everything again under the workout lock.
 window.workoutEdit = (() => {
-  const RATINGS = [0, 1, 2, 3, 4];
+  // RIR (Feel plan, 2026-12-21): F, 1, 2, 3+ (logger-extras.js rirMenu), saved as 0 to 3. A set saved as 4 before shows
+  // on 3+ and keeps its 4 unless another choice is tapped.
+  const RM = window.rirMenu;
+  const RATINGS = RM.CHOICES;
   const WEIGHT = /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;   // as the logger reads a typed weight
 
   function element(tag, properties = {}, ...children) {
@@ -59,13 +62,14 @@ window.workoutEdit = (() => {
       weight.addEventListener('input', () => { set.weight = weight.value; dirty = true; weight.setCustomValidity(''); });
       unit.addEventListener('change', () => { set.unit = unit.value; dirty = true; });
       reps.addEventListener('input', () => { set.reps = reps.value === '' ? NaN : Number(reps.value); dirty = true; reps.setCustomValidity(''); });
-      const ratings = element('div', { className: 'effort-options' }, ...RATINGS.map(rir => {
-        const button = element('button', { className: 'button', type: 'button', disabled: !isWorking(set) }, rir === 4 ? '4+' : String(rir));
+      const ratings = element('div', { className: 'effort-options' }, ...RATINGS.map(({ value: rir, text, spoken }) => {
+        const button = element('button', { className: 'button' + (rir === 0 ? ' rir-fail' : ''), type: 'button', disabled: !isWorking(set) }, text);
         if (rir === 0) button.id = id + '-rir';
-        button.setAttribute('aria-pressed', String(set.rir === rir));
-        if (rir === 4) button.setAttribute('aria-label', '4 or more');
+        button.setAttribute('aria-pressed', String(RM.choiceOf(set.rir) === rir));
+        if (text !== spoken) button.setAttribute('aria-label', spoken);
         button.addEventListener('click', () => {
-          set.rir = rir;
+          // The choice already shown (an old 4 on 3+) changes nothing.
+          if (RM.choiceOf(set.rir) !== rir) set.rir = rir;
           dirty = true;
           ratings.querySelectorAll('button').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
         });
@@ -76,7 +80,7 @@ window.workoutEdit = (() => {
       const named = (node, words) => { node.setAttribute('aria-label', words + ', ' + what); return node; };
       named(weight, 'Weight');
       named(reps, 'Reps');
-      const effort = named(element('fieldset', { className: 'set-effort' }, element('legend', {}, 'Reps left in the tank'), ratings), 'Reps left in the tank');
+      const effort = named(element('fieldset', { className: 'set-effort' }, element('legend', {}, 'RIR (reps in reserve)'), ratings), 'RIR');
       const warm = element('input', { type: 'checkbox', checked: set.warmup === true });
       warm.addEventListener('change', () => {
         dirty = true;
@@ -153,7 +157,7 @@ window.workoutEdit = (() => {
           else if (Number.isInteger(draft.rir)) set.rir = draft.rir;
           else {
             const at = unrated.indexOf(key(set));
-            if (at < 0) return { error: 'Pick the reps left in the tank for ' + where + '.', field: id + '-rir' };
+            if (at < 0) return { error: 'Pick the RIR for ' + where + '.', field: id + '-rir' };
             unrated.splice(at, 1);
           }
           if (!workoutStorage.validSet(set)) return { error: 'Enter a smaller weight or number of reps for ' + where + '.', field: id + '-weight' };
