@@ -32,7 +32,7 @@ Push/reverse/rise/lower 350 ms, `cubic-bezier(.32, .72, 0, 1)`, no bounce; the p
 cd ~/Projects/Workout-app.worktrees/feel-proto
 export PATH="$HOME/.nvm/versions/node/v26.15.0/bin:$PATH"
 HOST=0.0.0.0 PORT=8444 node tools/serve.cjs      # Ctrl+C to stop
-ipconfig getifaddr en0                          # the Mac's address, e.g. 192.168.100.169 on 2026-12-21
+ipconfig getifaddr en0                          # the Mac's address on the Wi-Fi
 ```
 On the iPhone, same Wi-Fi: Safari → `http://<that address>:8444/` (the server prints it) → Share → Add to Home Screen (name it "Feel test"), then open it from the Home Screen icon. The readout is on by default there (round 3). macOS may ask once to allow incoming connections for node. The server serves the app's own files only (no `.git`, `planning/`, `tools/`, `archive/`, notes) and survives bad paths.
 - It is a different address from the live app (`albert-0cs.github.io`), so it has its own, empty storage: the live app and its saved data are never touched. Plain http on a local address is not a secure context, so no offline worker installs: every open loads this branch fresh.
