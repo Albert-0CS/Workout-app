@@ -88,8 +88,10 @@
   // the program setup follows them (nutrition.js, then=program): a program saved first would end the first run early.
   function destination({ goal = null, program = false, targets = false }) {
     if (!targets) return program ? 'program.html?new=1' : null;
-    const aim = ['lose', 'hold', 'gain'].includes(goal) ? `&goal=${goal}` : '';
-    return `nutrition.html?targets=1${aim}${program ? '&then=program' : ''}`;
+    // The goal goes after '#', which a browser never sends to a server: before the offline worker is in control (a first
+    // visit), the page is fetched from the host, and the answer must not go with it (security pass 2026-12-21, S1).
+    const aim = ['lose', 'hold', 'gain'].includes(goal) ? `#goal=${goal}` : '';
+    return `nutrition.html?targets=1${program ? '&then=program' : ''}${aim}`;
   }
   // How far this visit got, checked. Anything else starts at the first step.
   const visitKey = 'workout-optimizer:first-run';

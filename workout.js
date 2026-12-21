@@ -2564,8 +2564,9 @@
         guardTaps(event); // The next exercise's controls can land under the finger.
       }
     });
-    $('#discard-workout').addEventListener('click', async () => {
-      if (saving || !confirm('Discard “' + (draft.name || 'Workout') + '”? Any sets logged in this workout will be deleted.')) return;
+    $('#discard-workout').addEventListener('click', async event => {
+      // The app's own question (discard-sheet.js, Feel run F3); the browser's box only if that file is missing.
+      if (saving || !(await (window.discardSheet?.ask(draftUnsaved ? { ...withDetails(draft), startedAt: null } : withDetails(draft), event.currentTarget) ?? confirm('Discard “' + (draft.name || 'Workout') + '”? Any sets logged in this workout will be deleted.'))) || saving) return;
       if (await changeDraft(() => workoutStorage.discard(draftSnapshot), 'This workout could not be discarded. Try again.')) {
         clearRest();
         leaving = true;
