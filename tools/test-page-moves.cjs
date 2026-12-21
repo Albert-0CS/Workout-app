@@ -127,4 +127,16 @@ test('Release 2, G3: the picture is matched between the Library and a profile on
   assert.equal(nav.matchesPicture(null, profile, 'push'), false);
 });
 
+test('Release 2, G3 (Fable review C1): a lone old picture always goes with its page, whatever the script did', () => {
+  const css = require('node:fs').readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  const lone = [...css.matchAll(/html((?:\[[^\]]*\]|:not\([^)]*\))*)::view-transition-old\(exercise-picture\):only-child\s*\{([^}]*)\}/g)];
+  const rule = selector => lone.find(([, on]) => on === selector)?.[2] ?? '';
+  assert.match(rule('[data-move="reverse"]'), /picture-out-right/);
+  assert.match(rule('[data-move="push"]'), /picture-under-left[^,]*,\s*picture-gone 80ms/);
+  assert.match(rule(':not([data-move="push"], [data-move="reverse"])'), /picture-gone 80ms/);
+  // Not keyed on data-picture: a page that said nothing of the picture is covered too. Inside the motion query only.
+  const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes picture-under-left'));
+  for (const [whole] of lone) { assert.doesNotMatch(whole, /data-picture/); assert.ok(motion.includes(whole), whole); }
+});
+
 console.log(`PASS: ${passed.length} page move tests (the depth rule: push, reverse, fade, the logger's rise and lower).`);

@@ -182,11 +182,12 @@
   function go(step, { dayId = null, focus, replace = false } = {}) {
     if (['schedule', 'questions'].includes(step)) setProgramDirty(true);
     const before = state.step;
+    const modeBefore = state.mode;
     Object.assign(state, { step, dayId });
     if (step === 'list') Object.assign(state, { mode: null, program: null });
     history[replace ? 'replaceState' : 'pushState']({ ...entryOf(), inside: !replace || Boolean(history.state?.inside) }, '', addressOf());
     if (morphing) arrive(before, focus);   // drawn inside the zoom
-    else stepMove(before, step, () => arrive(before, focus));
+    else stepMove(before, step, () => arrive(before, focus), modeBefore);
   }
   // A Back button on the page: the browser's own Back when this page made the entry, so the history never piles up.
   // step: where it leads when there is nothing behind it (the page was opened there by a link).
@@ -364,10 +365,11 @@
   // moving between pages (styles.css, html[data-move]) in a same-page view transition: never with the zoom.
   // Edit is a drawer (Release 2, G3; Feel plan: a side task that ends in Discard or Save changes): a program's day editor
   // rises from the bottom over its workout's page and leaves the same way (Done, Back). A new program's setup steps
-  // through its days as before, so there it is no drawer.
-  function stepMove(before, after, draw) {
+  // through its days as before, so there it is no drawer. modeBefore: what was being worked on before the change, as the
+  // list resets the mode (Fable review C4): a new program's day left for the list lowers nothing it did not raise.
+  function stepMove(before, after, draw, modeBefore = state.mode) {
     const inProgram = step => ['week', 'workout'].includes(step);
-    const drawer = state.mode !== 'new' && before !== after && (before === 'day' || after === 'day');
+    const drawer = before !== after && (after === 'day' ? state.mode !== 'new' : before === 'day' && modeBefore !== 'new');
     const move = drawer ? (after === 'day' ? 'rise' : 'lower')
       : before === 'list' && inProgram(after) ? 'push' : inProgram(before) && after === 'list' ? 'reverse' : null;
     if (!move || typeof document.startViewTransition !== 'function' || zoom.running()) return draw();
@@ -389,6 +391,7 @@
   // Opens what the address asks for: a program, a new one, or the list.
   function openAddress(focus = 'h1', moving = true) {
     const before = moving ? state.step : null;
+    const modeBefore = state.mode;
     const params = new URLSearchParams(location.search);
     const id = params.get('program');
     const { active, saved } = readPrograms();
@@ -405,7 +408,7 @@
     }
     else Object.assign(state, { step: 'list', mode: null, program: null, dayId: null });
     history.replaceState({ ...entryOf(), inside: Boolean(history.state?.inside) }, '', addressOf());
-    stepMove(before, state.step, () => arrive(before, focus));   // Back to the list: a reverse push
+    stepMove(before, state.step, () => arrive(before, focus), modeBefore);   // Back to the list: a reverse push
   }
   function load(program, mode) {
     const again = state.mode === mode && (state.program?.id ?? null) === (program.id ?? null);

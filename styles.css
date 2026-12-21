@@ -163,14 +163,19 @@ section[id] { scroll-margin-top: 18px; }
   ::view-transition-old(exercise-picture), ::view-transition-new(exercise-picture) { height: 100%; object-fit: contain; animation-duration: var(--move-page); animation-timing-function: var(--ease-page); }
   html[data-picture="early"]::view-transition-old(exercise-picture) { animation: none; opacity: 1; }
   html[data-picture="early"]::view-transition-new(exercise-picture) { animation: none; opacity: 0; }
-  /* A picture named by the page left only (its card is out of sight here, or has none): it leaves with its page, under
-     the page coming on top on a push, out to the right on the way back (review M1). translate adds to the group's place. */
-  html[data-picture="alone"][data-move="push"]::view-transition-group(exercise-picture) { z-index: -1; animation: picture-under-left var(--move-page) var(--ease-page) both; }
-  html[data-picture="alone"][data-move="reverse"]::view-transition-group(exercise-picture) { animation: picture-out-right var(--move-page) var(--ease-page) both; }
-  html[data-picture="alone"]::view-transition-old(exercise-picture) { animation: none; }
+  /* A picture only the page left has: its card is out of sight here, or it has none (data-picture="alone", review M1),
+     or the page arriving did not answer for it at all (the safety net, Fable review C1, whatever the script did).
+     :only-child is an old picture with no new one, so a real match is never touched. It goes with its page: out to the
+     right on the way back; on a push it drifts and dims with the page going under and is gone in 80 ms, before the
+     page coming on top reaches it (Fable review C3); on any other move it fades in 80 ms where it is. translate adds
+     to the group's place. */
+  html[data-move="reverse"]::view-transition-old(exercise-picture):only-child { animation: picture-out-right var(--move-page) var(--ease-page) both; }
+  html[data-move="push"]::view-transition-old(exercise-picture):only-child { animation: picture-under-left var(--move-page) var(--ease-page) both, picture-gone 80ms linear both; }
+  html:not([data-move="push"], [data-move="reverse"])::view-transition-old(exercise-picture):only-child { animation: picture-gone 80ms linear both; }
 }
 @keyframes picture-under-left { to { translate: -30vw 0; filter: var(--move-dim); } }
 @keyframes picture-out-right { to { translate: 100vw 0; } }
+@keyframes picture-gone { to { opacity: 0; } }
 /* The bars stay over everything that moves, the matched picture included. */
 ::view-transition-group(*) { z-index: 2; }
 ::view-transition-group(root) { z-index: auto; }
