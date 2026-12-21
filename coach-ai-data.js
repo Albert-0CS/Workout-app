@@ -4,6 +4,8 @@
 // for word, and known holds the weights and numbers in it, which the answer is checked against (coach-ai.js cleanWords).
 (function (root) {
   'use strict';
+  // A set's rating as the logger shows it: 0 to 2, then the top choice "3+" (saved as 3); an older set's 4 is "4+".
+  const rirWord = rir => rir >= 4 ? '4+' : rir === 3 ? '3+' : String(rir);
   const node = typeof module === 'object' && module.exports;
   const A = node ? require('./coach-ai.js') : root.coachAi;
   const G = node ? require('./progression.js') : root.workoutProgression;
@@ -270,7 +272,7 @@
     out.add('last 2 workouts:');
     for (const workout of sorted(snap.workouts).slice(-2).reverse()) {
       out.add(`${workout.date} "${cleanName(workout.name)}": ${workout.exercises.map(exercise => ({ name: nameOf(snap, exercise.exerciseId), sets: exercise.sets.filter(isWorking) }))
-        .filter(entry => entry.sets.length).map(entry => `${entry.name} ${out.sets(entry.sets)}${entry.sets.every(set => Number.isInteger(set.rir)) ? `, reps left ${entry.sets.map(set => set.rir).join(', ')}` : ''}`).join(' | ') || 'no working sets'}`);
+        .filter(entry => entry.sets.length).map(entry => `${entry.name} ${out.sets(entry.sets)}${entry.sets.every(set => Number.isInteger(set.rir)) ? `, reps left ${entry.sets.map(set => rirWord(set.rir)).join(', ')}` : ''}`).join(' | ') || 'no working sets'}`);
     }
     const weeks = [0, 1, 2, 3].map(back => W.addDays(monday, -7 * back)).map(start => {
       const list = between(snap.workouts, start, W.addDays(start, 7));

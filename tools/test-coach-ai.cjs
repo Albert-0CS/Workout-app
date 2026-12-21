@@ -85,6 +85,16 @@ test('each task sends the app\'s own numbers, and nothing else', () => {
   assert.match(chat.swaps, /swaps for flat-bench-press: /);
   assert.equal(T.chat(snap, 'How was my week?').swaps, '');
 });
+test('the ratings are told as the logger offers them: F/0, 1, 2 and 3 = "3 or more", an old 4 = four or more (security pass, leaving S1)', () => {
+  assert.equal(A.settings.version, 'coach-ai-2', 'new words, new version: old picks stop matching');
+  const words = Object.values(A.prompts).join('\n');
+  assert.match(words, /The ratings are @0 \(F, all-out, no rep left\), @1, @2 and @3\. @3 is the top choice, "3 or more left": it can mean many more\. Older sets may show @4, four or more left\./);
+  assert.ok(!/@4 is four or more left/.test(words) && !/70x12@4/.test(words), 'the example uses the top choice the logger offers now');
+  const rated = workout('2026-12-12', LOWER, { 'leg-press': [set(200, 10, 0), set(200, 10, 3), set(200, 9, 4), set(200, 9, 2)] });
+  const chat = T.chat(snapshot({ workouts: [...workouts, leg, rated] }), 'How was my week?').text;
+  assert.match(chat, /reps left 0, 3\+, 4\+, 2/);
+  assert.ok(!/reps left [^|]*\b3,/.test(chat), 'a 3 is never sent bare in chat');
+});
 test('photos, notes and the key can\'t be in any request, whatever is saved', () => {
   for (const [task, body] of Object.entries(everyBody(snapshot()))) {
     const text = JSON.stringify(body);

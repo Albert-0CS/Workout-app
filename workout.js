@@ -86,6 +86,9 @@
   let nudge = null;
   // The reps-left choice and warm-up tick the form opened with, so a change to either counts as typed.
   let initialExtras = { rir: null, warmup: false };
+  // The row's tick was tapped with no RIR and no pick followed (security pass on Release 1, device S1): the set was done,
+  // so the row counts as not logged (hasUnsavedSet asks before it is dropped) and a reload brings it back still owed.
+  let tickWaiting = false;
   // The form opened on a target's numbers, and ticking Warm-up set took them out again.
   let targetFilled = false;
   let clearedForWarmup = false;
@@ -913,11 +916,11 @@
   // (A half-typed number such as "-" reads as '' but sets validity.badInput.)
   const hasUnsavedSet = () => !!draft && !$('#logger').hidden && !$('#editor-parts').contains(form) && !$('#set-parts').contains(weightInput) &&
     (repsInput.validity.badInput || setInputs.some((input, index) => input.value !== initialSetValues[index]) ||
-      rirChoice !== initialExtras.rir || warmupOn() !== initialExtras.warmup);
+      rirChoice !== initialExtras.rir || warmupOn() !== initialExtras.warmup || tickWaiting);
   // What is typed in that row, as the draft entry keeps it for a reload.
   const typedEntry = () => ({
     exerciseId: draft.active, editing, values: setInputs.map(input => input.value),
-    rir: rirChoice, warmup: warmupOn(), weightSource, clearedSource, clearedForWarmup,
+    rir: rirChoice, warmup: warmupOn(), weightSource, clearedSource, clearedForWarmup, ...(tickWaiting ? { ticked: true } : {}),
   });
   const confirmDiscardSet = () => !hasUnsavedSet() || confirm('Discard the set you entered but did not log?');
 
@@ -1097,7 +1100,9 @@
     weightSource = usableSource(set.weightSource);
     clearedSource = usableSource(set.clearedSource);
     clearedForWarmup = set.clearedForWarmup === true;
+    tickWaiting = set.ticked === true && !warmupOn() && rirChoice === null;
     renderEffort();
+    if (tickWaiting) rirBox.classList.add('rir-wanted');
     return true;
   }
 
@@ -1638,6 +1643,7 @@
     const hasEntry = renderRows(current);
     renderEffort();
     initialExtras = { rir: rirChoice, warmup: warmupOn() };
+    tickWaiting = false;
     renderNudge(current);
     weightInput.value = weightSource ? convertedWeight(weightSource.weight, weightSource.unit, unitSelect.value) : '';
     // A warm-up row and a reps target that is a range start with no reps.
@@ -2501,6 +2507,8 @@
         // A double tap on the tick: its second half is held off, so it neither closes the menu nor opens it again.
         guardTaps(lastTickClick);
         lastTickClick = null;
+        tickWaiting = true;
+        persistEntry();
         openRir(true);
         return;
       }

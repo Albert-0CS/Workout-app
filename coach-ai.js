@@ -6,7 +6,7 @@
   'use strict';
 
   const settings = {
-    version: 'coach-ai-1',         // the instructions' version: a change of words is a new version, and old picks stop matching
+    version: 'coach-ai-2',         // the instructions' version (2: the ratings' words, 2026-12-21): a change of words is a new version, and old picks stop matching
     capCents: 500,                 // the month's stop, in cents
     chatCapCents: 400,             // chat's share of it, so the overviews always have room
     perDay: { welcome: 2, close: 2, overview: 4, chat: 40, test: 10 },   // requests a day, tries included
@@ -57,7 +57,7 @@ ${common}
 
 READING A CARD
 range: the reps each set should land in.
-Rows: past sessions, oldest first. "last:" is the newest. 160x7@1 is 160, 7 reps, 1 more rep was possible. @0 is all-out. @4 is four or more left. No @ means not rated.
+Rows: past sessions, oldest first. "last:" is the newest. 160x7@1 is 160, 7 reps, 1 more rep was possible. The ratings are @0 (F, all-out, no rep left), @1, @2 and @3. @3 is the top choice, "3 or more left": it can mean many more. Older sets may show @4, four or more left. No @ means not rated.
 flag: what the app found, and after "close:" why it is borderline.
 plans: a plan name and the targets it gives.
 
@@ -81,7 +81,7 @@ down = 50x8 50x8 50x8
 card b
 range 12-15
 70x12@3 70x12@3 70x12@3
-last: 70x13@3 70x13@3 70x12@4
+last: 70x13@3 70x13@3 70x12@3
 flag: easy - lots left, close: lots left, barely
 plans:
 rule = 70x14 70x14 70x13

@@ -108,6 +108,12 @@ test('the page: the RIR box and header are in, the − and + row and the questio
   assert.ok(!sheets.includes('[0, 1, 2, 3, 4]'), 'the pop-up editor has the menu, not five chips');
   assert.ok(sheets.includes('RM.open('), 'the pop-up editor opens the same menu');
   assert.match(sheets, /readTypedSet\(\{[^}]*needRating: true \}\)/, 'the pop-up editor requires RIR on a working set');
+  // Security pass on Release 1, device S1: a tick with no pick is remembered, counted as a set not logged, and kept for a reload.
+  const logger = read('workout.js');
+  assert.match(logger, /warmupOn\(\) !== initialExtras\.warmup \|\| tickWaiting\);/, 'hasUnsavedSet counts a tick waiting for its RIR');
+  assert.match(logger, /\.\.\.\(tickWaiting \? \{ ticked: true \} : \{\}\)/, 'the draft entry keeps the tick');
+  assert.match(logger, /tickWaiting = set\.ticked === true/, 'a reload brings the tick back');
+  assert.match(logger, /tickWaiting = true;\s+persistEntry\(\);\s+openRir\(true\);/, 'the tick is saved before the menu opens');
   const edit = read('workout-edit.js');
   assert.ok(edit.includes('RATINGS = RM.CHOICES') && !edit.includes('[0, 1, 2, 3, 4]'), 'Edit workout offers F, 1, 2, 3+');
 });
