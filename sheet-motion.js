@@ -31,6 +31,7 @@
   const reduced = () => matches('(prefers-reduced-motion: reduce)');
   // sheet-motion.css says it is there (--sheet-motion); without it the dialogs keep their own opening and closing.
   let styled = false;
+  let width = null;   // the window's width when the first sheet opened, or when the window last changed size
   const hasStyles = () => styled ||= root.getComputedStyle(doc.documentElement).getPropertyValue('--sheet-motion').trim() === '1';
   const canMove = () => Boolean(M) && doc.visibilityState !== 'hidden' && matches('(max-width: 559.98px)') && hasStyles();
   // The on-screen keyboard (or a page zoomed in): no drag. The first pull puts the keyboard away.
@@ -277,11 +278,13 @@
     let s = null;
     try { if (M) s = attach(dialog, options); } catch (error) { console.warn(error); }
     if (dialog.open) {
+      width ??= root.innerWidth;
       if (s?.leaving) settle(s, RISE, undefined);
       return;
     }
     if (s) rest(s);
     dialog.showModal();
+    width ??= root.innerWidth;   // after showModal: read before it, it costs one more layout on the tap (Chrome)
     if (!s || !canMove()) return;
     try {
       measure(s);
@@ -300,6 +303,7 @@
       if (s?.leaving && !s.dragging) { s.final ||= final; return s.pending; }
       if (canMove() && !(final && reduced())) {
         s = attach(dialog);
+        width ??= root.innerWidth;   // a dialog opened with a plain showModal() is first attached here
         s.final = final;
         if (final) dropField(s);   // the keyboard goes down with the sheet, not after it
         return leave(s);
@@ -358,8 +362,9 @@
     doc.addEventListener('visibilitychange', tidy);
     root.addEventListener('pagehide', tidy);
     root.addEventListener('pageshow', event => { if (event.persisted) tidy(); });
-    let width = root.innerWidth;
-    root.addEventListener('resize', () => { if (root.innerWidth !== width) { width = root.innerWidth; tidy(); } });
+    // The width is first read when a sheet opens (or at the first resize), never while the page loads: read then, it
+    // forces a whole layout before the page is drawn (Feel Run 2, G1). Before a sheet has opened there is nothing to tidy.
+    root.addEventListener('resize', () => { const now = root.innerWidth; if (width !== null && now !== width) tidy(); width = now; });
     // The keyboard came up under a drag: the sheet goes back to its place.
     root.visualViewport?.addEventListener('resize', () => {
       if (keyboardUp()) for (const s of sheets.values()) if (s.dragging) release(s);
