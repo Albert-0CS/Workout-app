@@ -1,6 +1,6 @@
 (() => {
   const { workoutStorage, workoutProgram: P, workoutProgression: G, workoutEquipment: E, workoutCoach: C,
-    restTimer: R, exerciseNotes: N, exerciseSearch: S, loggerOrder: O, workoutWhy: W, workoutSheets: SH, workoutSummary: SM, restSound: RS } = window;
+    restTimer: R, exerciseNotes: N, exerciseSearch: S, loggerOrder: O, workoutWhy: W, workoutSheets: SH, workoutSummary: SM, restSound: RS, rirMenu: RM } = window;
   const $ = selector => document.querySelector(selector);
   const picker = $('#exercise-picker');
   const search = $('#exercise-search');
@@ -8,6 +8,8 @@
   const repsInput = $('#set-reps');
   const unitSelect = $('#set-unit');
   const setInputs = [weightInput, repsInput, unitSelect];
+  // The RIR box of the row being typed (Feel plan, 2026-12-21): a tap opens the small menu F, 1, 2, 3+ at the box.
+  const rirBox = $('#set-rir');
   const form = $('#set-form');
   const heading = $('#workout-title');
   const setup = $('#workout-setup');
@@ -68,9 +70,11 @@
   // An empty workout opened with no exercise is held here, not saved, until its first exercise is added (2026-12-08),
   // so a look at the logger never leaves a workout in progress behind it (Home, today's program day).
   let draftUnsaved = false;
-  // The reps-left choice for the set being typed, 0 to 4, or null for no choice.
+  // The RIR picked for the set being typed: 0 (F) to 3 (3+), or an old set's 4 kept as it was; null for none.
+  // Nothing is filled in from last time: a new row starts with none.
   let rirChoice = null;
-  // The set just logged with no reps-left choice, as { exerciseId, index }: the form asks for it once.
+  // A logged working set with no RIR, as { exerciseId, index }. Only a draft from before the RIR box (ec47b60 and
+  // older) can hold one, since a working set is now logged with its RIR. Its row's RIR box asks for it.
   let askEffort = null;
   // Finish workout was held back once so a waiting question could be seen.
   let finishAsked = false;
@@ -78,7 +82,7 @@
   let program = null;
   // A swap being made: { fromId, toId }. toId is null while the picker is open, and set once an exercise is picked.
   let swap = null;
-  // The set just logged with 3 or more reps left, as { exerciseId, index }: the form shows the reminder for it.
+  // The set just logged with 3+ reps left, as { exerciseId, index }: one short line under the table says so.
   let nudge = null;
   // The reps-left choice and warm-up tick the form opened with, so a change to either counts as typed.
   let initialExtras = { rir: null, warmup: false };
@@ -160,7 +164,8 @@
 
   const newId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
   const isWorking = set => set.warmup !== true;
-  const setNote = set => isWorking(set) && Number.isInteger(set.rir) ? (set.rir === 4 ? '4+' : set.rir) + ' left' : '';
+  // A working set's RIR in words for a screen reader, "2 reps left", "Failure"; '' for a warm-up or none.
+  const setNote = set => isWorking(set) ? RM.spoken(set.rir) : '';
   // Sets are numbered without the warm-ups, so "set 1" is the first one that counts.
   const workingBefore = (sets, index) => sets.slice(0, index).filter(isWorking).length;
   const setName = (sets, index) => isWorking(sets[index]) ? 'Set ' + (workingBefore(sets, index) + 1) : 'Warm-up';
@@ -696,42 +701,68 @@
     line.hidden = !line.textContent;
   }
 
-  // The reps-left choices go with a logged set being changed (a new set is rated right after it is logged).
+  // The RIR box of the row being typed or changed: its pick, or nothing; on a warm-up a dash, and it can't be opened.
   function renderEffort() {
     const warmup = warmupOn();
-    $('#set-effort').hidden = warmup;
-    form.querySelectorAll('[data-rir]').forEach(button => {
-      button.setAttribute('aria-pressed', String(!warmup && Number(button.dataset.rir) === rirChoice));
-      button.disabled = warmup;
-    });
+    rirBox.textContent = warmup ? '–' : RM.text(rirChoice);
+    rirBox.disabled = warmup;
+    rirBox.classList.toggle('rir-fail', !warmup && rirChoice === 0);
+    if (warmup || rirChoice !== null) rirBox.classList.remove('rir-wanted');
+    const label = rirBox.dataset.label ?? '';
+    // Its name starts with what it shows ("2, RIR: 2 reps left, set 3"), so a spoken "tap 2" finds it.
+    const shown = RM.text(rirChoice);
+    rirBox.setAttribute('aria-label', (warmup ? 'RIR, none on a warm-up' : shown ? shown + ', RIR: ' + RM.spoken(rirChoice) : 'RIR not picked') + label);
+    if (warmup && RM.isOpen(rirBox)) RM.close();
     // The W toggle shows W while on, otherwise the set's number. In the editor of a logged set it says its word.
     const inEditor = Boolean(warmupButton.closest('.set-editor'));
     warmupButton.textContent = inEditor ? 'Warm-up' : warmup ? 'W' : warmupButton.dataset.number ?? '';
   }
 
-  // A working set logged with no reps-left choice is asked about right after it (decided 2026-11-26), and the rating
-  // is required (decided 2026-11-28): the next set, Finish exercise and Finish workout wait until it is picked.
-  // Warm-ups are exempt. The ask is worked out from the saved sets, so it comes back after a reload.
-  const unratedIndex = item => item ? item.sets.findIndex(set => isWorking(set) && !Number.isInteger(set.rir)) : -1;
+  // Opens the RIR menu at the row's box. logAfter: the tick was tapped with no RIR, so the pick logs the set at once.
+  function openRir(logAfter = false) {
+    if (warmupOn() || !rirBox.isConnected || $('#set-parts').contains(rirBox)) return;
+    if (RM.isOpen(rirBox) && logAfter) RM.close();
+    RM.open({ anchor: rirBox, value: rirChoice, label: 'Reps in reserve' + (rirBox.dataset.label ?? ''), onPick: rir => {
+      // The choice already shown (an old 4 on 3+) changes nothing (review F2-2 C1).
+      if (RM.choiceOf(rirChoice) !== rir) rirChoice = rir;
+      rirBox.classList.remove('rir-wanted');
+      renderEffort();
+      persistEntry();
+      // A second tap after the pick lands on the menu's shield (logger-extras.js), so no tap guard is set here: the next
+      // set's tick and pick are never held up (review F2-1 S1).
+      if (logAfter) {
+        lastTickClick = null;
+        tapGuard.until = -Infinity;   // the tick's guard (set when it opened this menu) is done: the next tick is meant
+        form.requestSubmit();
+      } else rirBox.focus({ preventScroll: true });
+    }, onClose: logAfter ? () => {
+      // The tick's menu closed with no pick: the set is not logged, and the box says so until a pick (review F2-1 S2).
+      if (rirBox.isConnected && !warmupOn() && rirChoice === null) rirBox.classList.add('rir-wanted');
+    } : null });
+  }
+
+  // A working set logged with no RIR (only a draft from before the RIR box holds one) still needs it: the rating is
+  // required (decided 2026-11-28), so the next set, Finish exercise and Finish workout wait until it is picked in the
+  // set's own row. Warm-ups are exempt. It is worked out from the saved sets, so it comes back after a reload.
+  const unratedIndex = item => item ? item.sets.findIndex(set => RM.owed(set)) : -1;
   function renderEffortAsk(current) {
     const index = unratedIndex(current);
-    const show = index >= 0 && editing === null;
-    askEffort = show ? { exerciseId: current.exerciseId, index } : null;
-    $('#effort-ask').hidden = !show;
-    if (show) $('#effort-ask-text').textContent = setName(current.sets, index) + ' logged. How many more reps could you have done?';
+    askEffort = index >= 0 && editing === null ? { exerciseId: current.exerciseId, index } : null;
   }
-  // When a rating is still owed on the open exercise: says so, puts the focus on the choices, and gives true.
+  const owedBox = () => $('#set-rows .rir-owed');
+  // When a rating is still owed on the open exercise: says so, opens the menu at that set's RIR box, and gives true.
   function effortOwed() {
-    if (!askEffort || askEffort.exerciseId !== draft.active || $('#effort-ask').hidden) return false;
+    const box = owedBox();
+    if (!askEffort || askEffort.exerciseId !== draft.active || !box) return false;
     const current = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
     closeSheetNow();
-    announce('Pick how many reps you had left on ' + setName(current.sets, askEffort.index).toLowerCase() + ' first.');
-    $('#effort-ask').scrollIntoView({ block: 'nearest' });
-    $('#effort-ask button')?.focus({ preventScroll: true });
+    announce('Pick the RIR for ' + setName(current.sets, askEffort.index).toLowerCase() + ' first.');
+    box.scrollIntoView({ block: 'nearest' });
+    if (!RM.isOpen(box)) box.click();
     return true;
   }
 
-  // "We recommend 0 to 2 reps left": a line under the set just logged with 3 or more left. It asks for nothing.
+  // "We recommend 0 to 2 reps left": one short line under the set just logged with 3+ left. It asks for nothing.
   function renderNudge(current) {
     const set = nudge && nudge.exerciseId === current?.exerciseId ? current.sets[nudge.index] : null;
     const show = Boolean(set) && editing === null && nudge.index === current.sets.length - 1 && isWorking(set) && set.rir >= 3;
@@ -739,13 +770,15 @@
     $('#effort-nudge').hidden = !show;
   }
 
-  // The ask stays up until the rating is saved. A save that fails leaves it there, so the tap can be made again.
-  // event: the tap, so its second half (a double tap) can't land on the − and + row that moves up under the finger.
+  // The RIR owed on a logged set, picked in its row's menu. A save that fails leaves it owed, so the pick can be made again.
+  // event: the tap, so its second half (a double tap) can't land on what moves up under the finger.
   async function answerEffort(rir, event) {
     if (saving) return;
     const asked = askEffort;
     if (!asked || !Number.isInteger(rir)) return;
     const typed = hasUnsavedSet();
+    // KEEP IN STEP: a new field on a set here is left out at the finish unless it joins setFields in workout-storage.js
+    // (savedSet below; security pass S1).
     const exercises = draft.exercises.map(exercise => exercise.exerciseId !== asked.exerciseId ? exercise
       : { ...exercise, sets: exercise.sets.map((set, index) => index === asked.index ? { ...set, rir } : set) });
     if (!await save({ ...draft, exercises })) return;
@@ -755,10 +788,8 @@
     nudge = rir >= 3 && current && asked.index === current.sets.length - 1 ? asked : null;
     // Drawn again for the logged row, keeping a set being typed as it is.
     render({ keepTyped: typed });
-    guardTaps(event);
-    announce('Saved. ' + (rir === 4 ? '4 or more' : rir) + ' left.' + (nudge ? ' We recommend stopping 0 to 2 reps short.' : '') +
-      (askEffort ? ' ' + $('#effort-ask-text').textContent : ''));
-    if (askEffort) $('#effort-ask button')?.focus();
+    announce('Saved. ' + RM.spoken(rir) + '.' + (nudge ? ' ' + $('#effort-nudge').textContent : ''));
+    if (askEffort && owedBox()) owedBox().focus();
     else focusEntry();
   }
 
@@ -858,8 +889,8 @@
     const viewBottom = (view ? view.offsetTop + view.height : innerHeight) -
       (parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
     const room = viewBottom - viewTop;
-    // The row being typed (with its row of − and + under it), else the whole table.
-    const rows = [...document.querySelectorAll('#set-rows .row-entry, #set-rows .set-editor, #set-rows .row-steps')];
+    // The row being typed, else the whole table.
+    const rows = [...document.querySelectorAll('#set-rows .row-entry, #set-rows .set-editor')];
     const last = rows.at(-1) ?? form;
     const bottom = last.getBoundingClientRect().bottom;
     const head = title.closest('.ex-now')?.querySelector('.now-head') ?? title;
@@ -1059,8 +1090,8 @@
       typeof set.values[0] !== 'string' || typeof set.values[1] !== 'string' || !['lb', 'kg'].includes(set.values[2])) return false;
     for (const [index, input] of setInputs.entries()) input.value = set.values[index];
     unitSelect.dataset.previous = unitSelect.value;
-    // A new set is rated after it is logged, so only a logged set being changed brings its rating back.
-    rirChoice = editing !== null && Number.isInteger(set.rir) && set.rir >= 0 && set.rir <= 4 ? set.rir : null;
+    // The RIR picked in that row comes back with it.
+    rirChoice = RM.isRating(set.rir) ? set.rir : null;
     setWarmup(set.warmup === true);
     const usableSource = source => Number.isFinite(source?.weight) && ['lb', 'kg'].includes(source.unit) ? source : null;
     weightSource = usableSource(set.weightSource);
@@ -1359,9 +1390,12 @@
   // The Last column: last time's working set of the same number, "185 × 8" (with its unit when it isn't today's).
   function lastText(last, workingIndex) {
     const set = last?.working[workingIndex];
-    return set ? (set.unit === unitSelect.value ? set.weight : set.weight + ' ' + set.unit) + ' × ' + set.reps : '–';
+    // "225 × 8": no break inside "× 8", so on the narrowest screens it reads 225 over × 8.
+    return set ? (set.unit === unitSelect.value ? set.weight : set.weight + '\u00a0' + set.unit) + ' ×\u00a0' + set.reps : '–';
   }
   const setCell = (className, ...children) => element('td', { className }, ...children);
+  // A logged RIR as the cell shows it ("F", "3+") and as a screen reader says it ("Failure", "3 or more reps left").
+  const rirWords = rir => RM.text(rir) ? [hidden(element('span', {}, RM.text(rir))), element('span', { className: 'logger-sr' }, RM.spoken(rir))] : ['–'];
 
   // A logged set: its numbers, and a green tick that opens it for changes (as a tap on the row does).
   function loggedRow(current, index, last, best) {
@@ -1371,8 +1405,19 @@
     const isBest = index === best;
     const weight = setCell('col-weight', element('span', {}, set.unit === unitSelect.value ? String(set.weight) : set.weight + ' ' + set.unit),
       ...(isBest ? [element('small', { className: 'set-best' }, 'New best')] : []));
-    const reps = setCell('col-reps', element('span', {}, String(set.reps)), ...(setNote(set) ? [element('small', {}, setNote(set))] : []),
-      ...(under ? [element('small', {}, 'Under range')] : []));
+    const reps = setCell('col-reps', element('span', {}, String(set.reps)), ...(under ? [element('small', {}, 'Under range')] : []));
+    // RIR: F, 1, 2 or 3+ (an old 4 shows as 3+); a warm-up has none. A working set from an older draft with none
+    // gets the box, which asks for it.
+    let rir;
+    if (askEffort?.exerciseId === current.exerciseId && askEffort.index === index) {
+      const box = element('button', { className: 'rir-box rir-owed', type: 'button' });
+      box.setAttribute('aria-haspopup', 'menu');
+      box.setAttribute('aria-expanded', 'false');
+      box.setAttribute('aria-label', 'RIR not picked, ' + setName(current.sets, index).toLowerCase());
+      box.addEventListener('click', () => RM.open({ anchor: box, label: 'Reps in reserve, ' + setName(current.sets, index).toLowerCase(),
+        onPick: (value, event) => answerEffort(value, event) }));
+      rir = setCell('col-rir', box);
+    } else rir = setCell('col-rir' + (working && set.rir === 0 ? ' rir-fail' : ''), ...rirWords(working ? set.rir : null));
     const popped = justLogged?.exerciseId === current.exerciseId && justLogged.index === index;
     const tick = element('button', { className: 'tick tick-on' + (popped ? ' tick-pop' : ''), type: 'button' }, checkIcon());
     tick.setAttribute('aria-label', 'Edit ' + setName(current.sets, index).toLowerCase() + ', ' + setLabel(set, current.exerciseId) + (setNote(set) ? ', ' + setNote(set) : '') +
@@ -1380,26 +1425,27 @@
     tick.addEventListener('click', event => editSet(index, event));
     const row = element('tr', { className: 'set-row row-logged' + (working ? '' : ' row-warmup') + (isBest ? ' row-best' : '') + (popped ? ' row-pop' : '') },
       element('th', { scope: 'row', className: 'col-set' }, working ? String(workingBefore(current.sets, index) + 1) : 'W'),
-      setCell('col-last', working ? lastText(last, workingBefore(current.sets, index)) : '–'), weight, reps, setCell('col-tick', tick));
+      setCell('col-last', working ? lastText(last, workingBefore(current.sets, index)) : '–'), weight, reps, rir, setCell('col-tick', tick));
     if (index === editing) row.setAttribute('aria-current', 'true');
     row.addEventListener('click', event => { if (!event.target.closest('button, a, input, select')) editSet(index, event); });
     return row;
   }
 
-  // The set to log next: the W toggle, the weight and reps (filled from the target), and the tick that logs it.
-  // The − and + row goes under it.
+  // The set to log next: the W toggle, the weight and reps (filled from the target), its RIR box (empty: nothing is
+  // filled in from last time) and the tick that logs it. A working set's tick with no RIR opens the RIR menu first.
   function entryRow(current, number, last) {
     warmupButton.dataset.number = String(number);
     warmupButton.setAttribute('aria-label', 'Warm-up, set ' + number);
     weightInput.setAttribute('aria-label', 'Weight, set ' + number);
     repsInput.setAttribute('aria-label', 'Reps, set ' + number);
+    rirBox.dataset.label = ', set ' + number;
     const tick = element('button', { className: 'tick tick-log', type: 'submit' }, checkIcon());
     tick.dataset.number = String(number);
     tick.setAttribute('aria-label', 'Log set ' + number);
     return [
       element('tr', { className: 'set-row row-entry' }, element('th', { scope: 'row', className: 'col-set' }, warmupButton),
-        setCell('col-last', lastText(last, number - 1)), setCell('col-weight', weightInput), setCell('col-reps', repsInput), setCell('col-tick', tick)),
-      element('tr', { className: 'row-steps' }, element('td', { colSpan: 5 }, $('#set-steps'))),
+        setCell('col-last', lastText(last, number - 1)), setCell('col-weight', weightInput), setCell('col-reps', repsInput), setCell('col-rir', rirBox),
+        setCell('col-tick', tick)),
     ];
   }
 
@@ -1409,27 +1455,31 @@
     const weight = !target || target.weight === null ? '–' : target.unit === unitSelect.value ? String(target.weight) : target.weight + ' ' + target.unit;
     const row = element('tr', { className: 'set-row row-planned' }, element('th', { scope: 'row', className: 'col-set' }, String(number)),
       setCell('col-last', lastText(last, number - 1)), setCell('col-weight', weight), setCell('col-reps', target ? String(target.reps) : rangeText(current.repRange).replace(' reps', '')),
-      setCell('col-tick', hidden(element('span', { className: 'tick-empty' }))));
+      setCell('col-rir', ''), setCell('col-tick', hidden(element('span', { className: 'tick-empty' }))));
     return row;
   }
 
-  // A logged set opened for changes: under its row, with the reps-left choices and Save, Cancel and Delete set.
+  // A logged set opened for changes: under its row, with its RIR box and Save, Cancel and Delete set.
   function editorRow(current, index) {
     const label = setName(current.sets, index).toLowerCase();
     weightInput.setAttribute('aria-label', 'Weight, ' + label);
     repsInput.setAttribute('aria-label', 'Reps, ' + label);
     warmupButton.removeAttribute('aria-label');
+    rirBox.dataset.label = ', ' + label;
     const fields = element('div', { className: 'editor-fields' },
       element('label', {}, hidden(element('span', {}, 'Weight')), weightInput),
-      element('label', {}, hidden(element('span', {}, 'Reps')), repsInput), warmupButton);
-    return element('tr', { className: 'set-editor' }, element('td', { colSpan: 5 }, element('div', { className: 'set-editor-box' },
-      element('p', { className: 'editor-title' }, 'Change ' + label), fields, $('#set-steps'), $('#set-effort'), form.querySelector('.edit-actions'))));
+      element('label', {}, hidden(element('span', {}, 'Reps')), repsInput),
+      element('span', { className: 'editor-rir' }, hidden(element('span', {}, 'RIR')), rirBox), warmupButton);
+    return element('tr', { className: 'set-editor' }, element('td', { colSpan: 6 }, element('div', { className: 'set-editor-box' },
+      element('p', { className: 'editor-title' }, 'Change ' + label), fields, form.querySelector('.edit-actions'))));
   }
 
   // The open exercise's table. Gives true when it has a row for the next set.
   function renderRows(current) {
     // Everything that moves into a row starts back in its waiting place.
-    $('#set-parts').append(warmupButton, weightInput, repsInput, $('#set-steps'), $('#set-effort'), form.querySelector('.edit-actions'), $('#effort-ask'));
+    RM.close();
+    rirBox.classList.remove('rir-wanted');
+    $('#set-parts').append(warmupButton, weightInput, repsInput, rirBox, form.querySelector('.edit-actions'));
     const last = lastSession(current.exerciseId);
     const best = bestIndex(liveBests, draft, current);
     const planned = current.plannedSets ?? 0;
@@ -1439,24 +1489,12 @@
     current.sets.forEach((set, index) => {
       rows.push(loggedRow(current, index, last, best));
       if (index === editing) rows.push(editorRow(current, index));
-      // The required reps-left rating, as one row of choices right under the set it is about.
-      if (askEffort?.exerciseId === current.exerciseId && askEffort.index === index) {
-        rows.push(element('tr', { className: 'row-ask' }, element('td', { colSpan: 5 }, $('#effort-ask'))));
-      }
     });
     if (entry) rows.push(...entryRow(current, doneWorking + 1, last));
     for (let number = doneWorking + (entry ? 2 : 1); number <= planned; number++) rows.push(plannedRow(current, number, last));
     $('#set-rows').replaceChildren(...rows);
     $('#set-caption').textContent = 'Sets for ' + exerciseName(current.exerciseId);
     return entry;
-  }
-
-  // The weight buttons say how far they move: "−5 lb", "+5 lb".
-  function renderSteps() {
-    const jump = weightJump();
-    const [less, more] = $('#set-steps').querySelectorAll('[data-step="weight"]');
-    less.textContent = '−' + jump + ' ' + unitSelect.value;
-    more.textContent = '+' + jump + ' ' + unitSelect.value;
   }
 
   // The open exercise: name and plan, one question at a time, the table, then + Add set, Note and Finish exercise.
@@ -1559,7 +1597,8 @@
       askEffort = null;
       nudge = null;
       justLogged = null;
-      $('#set-parts').append(warmupButton, weightInput, repsInput);
+      RM.close();
+      $('#set-parts').append(warmupButton, weightInput, repsInput, rirBox);
       // Every save took the typed note along, so the box can be emptied.
       noteInput.dataset.exerciseId = '';
       noteInput.value = '';
@@ -1606,7 +1645,6 @@
     initialSetValues = setInputs.map(input => input.value);
     weightInput.setCustomValidity('');
     repsInput.setCustomValidity('');
-    renderSteps();
     // Finishing an exercise needs a logged set; while a set is open for changes, Save or Cancel comes first.
     $('#finish-exercise').hidden = editing !== null || !current.sets.length;
     $('#add-set').hidden = editing !== null || hasEntry;
@@ -1940,19 +1978,6 @@
     (matchMedia('(pointer: coarse), (max-width: 600px)').matches ? $('#picker-title') : search).focus();
   }
 
-  // The weight buttons move by the exercise's own jump, when it has one in the unit shown. An exercise your program
-  // doesn't have (a free workout) moves by the jump for its equipment. See equipment.js loggerJump.
-  function weightJump() {
-    const item = draft.exercises.find(exercise => exercise.exerciseId === draft.active);
-    const step = item?.plan ? item.plan.step : program?.exercises?.[draft.active]?.step;
-    const known = Boolean(item?.plan) || Object.hasOwn(program?.exercises ?? {}, draft.active);
-    try {
-      return E.loggerJump({ step, known, name: exerciseName(draft.active), unit: unitSelect.value, program });
-    } catch {
-      return step && step.unit === unitSelect.value && step.value > 0 ? step.value : unitSelect.value === 'kg' ? 2.5 : 5;
-    }
-  }
-
   // Focus options are the library sidebar's muscle groups, in the same sections and order.
   function renderFocusOptions() {
     const muscles = new Map();
@@ -2230,6 +2255,8 @@
     // press also keeps it from moving focus (a label would focus its input and open the keyboard).
     let pressIgnored = false;
     const ignoreTap = event => {
+      // A tap in the RIR menu is always meant (review F2-1 S1); the menu's own shield takes a double tap's second half.
+      if (event.target?.closest?.('.rir-menu, .rir-shield')) return;
       const guarded = performance.now() < tapGuard.until &&
         Math.hypot(event.clientX - tapGuard.x, event.clientY - tapGuard.y) < 48;
       // A press caught by the guard keeps its click caught, even if the finger lifts after the window.
@@ -2284,6 +2311,7 @@
     }
     // Closed: focus goes back to what opened it, or to the same exercise's box when that was drawn again.
     sheet.addEventListener('close', () => {
+      RM.close();
       const view = sheetView;
       sheetView = null;
       sheet.replaceChildren();
@@ -2315,12 +2343,7 @@
         $('#picker-status').textContent = count ? plural(count, 'exercise') : $('#picker-results .picker-empty')?.textContent ?? '';
       }, 450);
     });
-    form.querySelectorAll('[data-rir]').forEach(button => button.addEventListener('click', () => {
-      const rir = Number(button.dataset.rir);
-      rirChoice = rirChoice === rir ? null : rir;   // A second tap takes the choice back.
-      renderEffort();
-      persistEntry();
-    }));
+    rirBox.addEventListener('click', () => openRir(false));
     // A warm-up isn't the working set's target, so a form still showing the target's numbers is emptied, and filled
     // again if the tick is cleared with nothing typed.
     warmupButton.addEventListener('click', () => {
@@ -2346,7 +2369,6 @@
       tick?.setAttribute('aria-label', warmup ? 'Log warm-up set' : 'Log set ' + tick.dataset.number);
       persistEntry();
     });
-    document.querySelectorAll('[data-ask-rir]').forEach(button => button.addEventListener('click', event => answerEffort(Number(button.dataset.askRir), event)));
     $('#workout-note').addEventListener('input', persistEntry);
     // The workout's name and muscle focus, changed in the workout (no setup step since 2026-12-08). They have no save of
     // their own (it would swallow a tap on a tick, as the note's would): the heading follows as you type, a reload keeps
@@ -2412,19 +2434,6 @@
       weightInput.setCustomValidity('');
       persistEntry();
     });
-    form.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => {
-      const isWeight = button.dataset.step === 'weight';
-      const input = isWeight ? weightInput : repsInput;
-      const entered = isWeight ? enteredWeight() : input.valueAsNumber;
-      const value = Number.isFinite(entered) ? entered : 0;
-      const increment = isWeight ? weightJump() : 1;
-      const next = Math.max(isWeight ? 0 : 1, value + increment * Number(button.dataset.direction));
-      input.value = Number(next.toFixed(3));
-      input.setCustomValidity('');
-      weightInput.setCustomValidity('');
-      if (isWeight) weightSource = null;
-      persistEntry();
-    }));
     unitSelect.addEventListener('change', () => {
       const nextUnit = unitSelect.value;
       // A new set's unit is a saved preference, so switching it on an untouched form isn't typed data.
@@ -2483,9 +2492,18 @@
         input.reportValidity();
         announce(message);
       };
-      // The same checks as before the table (logger-extras.js readTypedSet). A new set is rated right after it.
+      // The same checks as before the table (logger-extras.js readTypedSet). A working set needs its RIR: with none
+      // picked, the tick opens the RIR menu, and the pick logs the set (Feel plan, 2026-12-21).
       const read = O.readTypedSet({ weight: weightInput.value, reps: repsInput.valueAsNumber, unit: unitSelect.value, warmup: warmupOn(),
-        rir: editing === null ? null : rirChoice }, workoutStorage.validSet);
+        rir: rirChoice, needRating: true }, workoutStorage.validSet);
+      if (read.field === 'rir') {
+        announce('Pick the RIR to log this set.');
+        // A double tap on the tick: its second half is held off, so it neither closes the menu nor opens it again.
+        guardTaps(lastTickClick);
+        lastTickClick = null;
+        openRir(true);
+        return;
+      }
       if (read.field) return refuse(read.field === 'reps' ? repsInput : weightInput, read.message);
       const set = read.set;
       const adding = editing === null;
@@ -2494,13 +2512,12 @@
         if (editing === null) {
           sets.push(set);
           loggedIndex = sets.length - 1;
-          askEffort = isWorking(set) && set.rir === undefined ? { exerciseId, index: sets.length - 1 } : null;
           nudge = set.rir >= 3 ? { exerciseId, index: sets.length - 1 } : null;
           // The tick pops and the row flashes green once (workout.css), and the next row is the one to type.
           justLogged = { exerciseId, index: sets.length - 1 };
           extraRowFor = null;
         } else sets[editing] = set;
-      }, (editing === null ? 'Set logged. ' : 'Set updated. ') + setLabel(set, exerciseId))) {
+      }, (editing === null ? 'Set logged. ' : 'Set updated. ') + setLabel(set, exerciseId) + (setNote(set) ? ', ' + setNote(set) : ''))) {
         lastSubmit = event.timeStamp;
         // The logged row's green tick now sits where this tick was: a second tap must not open it for changes.
         guardTaps(lastTickClick);
@@ -2514,15 +2531,12 @@
         const best = liveBests.get(exerciseId);
         const newBest = loggedIndex !== null && best && draft.exercises[best.exerciseIndex]?.exerciseId === exerciseId && best.setIndex === loggedIndex
           ? ' A new personal best.' : '';
-        if (askEffort) {
-          announce('Set logged. ' + setLabel(set, exerciseId) + '.' + newBest + ' How many more reps could you have done?');
-          $('#effort-ask button')?.focus();
-        } else {
-          if (nudge) announce('Set logged. ' + setLabel(set, exerciseId) + '.' + newBest + ' We recommend stopping 0 to 2 reps short.');
-          else if (newBest) announce('Set logged. ' + setLabel(set, exerciseId) + '.' + newBest);
-          focusEntry();
-        }
-      } else askEffort = nudge = justLogged = null;
+        const said = 'Set logged. ' + setLabel(set, exerciseId) + (setNote(set) ? ', ' + setNote(set) : '') + '.' + newBest;
+        if (nudge) announce(said + ' ' + $('#effort-nudge').textContent);
+        else if (newBest) announce(said);
+        if (askEffort && owedBox()) owedBox().focus();
+        else focusEntry();
+      } else nudge = justLogged = null;
     });
     $('#cancel-edit').addEventListener('click', event => {
       if (saving) return;
@@ -2583,8 +2597,12 @@
       // In the order on screen (Done, then the open one, then Up next), which a draft from before the redesign may not be in.
       // What a finished workout saves. A new field here, below or in completed must be added to the restore's field
       // list in workout-storage.js (workoutFields, exerciseFields), or a restore drops it; tools/test-backup.cjs checks.
+      // Each set is saved from the restore's own list of set fields (security pass S1, 2026-12-21), in its own key
+      // order, so a field a restore would drop is never saved: a new set field joins setFields in workout-storage.js.
+      const setKeys = workoutStorage.restoreFields.set;
+      const savedSet = set => Object.fromEntries(Object.entries(set).filter(([key]) => setKeys.includes(key)));
       const exercises = O.ordered(withTypedNote(draft).exercises, draft.active).filter(exercise => exercise.sets.length).map(({ exerciseId, sets, plannedSets, repRange, lowerNext, backedOff, targetSource, note }) => ({
-        exerciseId, sets, ...(plannedSets ? { plannedSets, repRange } : {}), ...(typeof lowerNext === 'boolean' ? { lowerNext } : {}),
+        exerciseId, sets: sets.map(savedSet), ...(plannedSets ? { plannedSets, repRange } : {}), ...(typeof lowerNext === 'boolean' ? { lowerNext } : {}),
         ...(backedOff === true ? { backedOff: true } : {}), ...(plannedSets && typeof targetSource === 'string' ? { targetSource } : {}),
         ...(workoutStorage.cleanNote(note) ? { note: workoutStorage.cleanNote(note) } : {}) }));
       if (!exercises.length || editing !== null) return;
@@ -2597,8 +2615,8 @@
         openSheet(owing.exerciseId, 'details');
         sheetView.edit = index;
         drawSheet();
-        announce('Pick how many reps you had left on ' + setName(owing.sets, index).toLowerCase() + ' of ' + exerciseName(owing.exerciseId) + ' first.');
-        sheet.querySelector('.sheet-editor [data-rir]')?.focus();
+        announce('Pick the RIR for ' + setName(owing.sets, index).toLowerCase() + ' of ' + exerciseName(owing.exerciseId) + ' first.');
+        sheet.querySelector('.sheet-editor .rir-box')?.focus();
         return;
       }
       // A question still waiting is shown once before the workout can end. A second tap ends it unanswered.
@@ -2671,12 +2689,13 @@
     // defines neither and falls through to the 'library could not load' path below.)
     const outdated = () => {
       // Every element the session screen moves or fills (logger redesign, 2026-12-08), so an older cached page is caught.
-      const missing = ['#effort-nudge', '#entry-restored', '#set-effort', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
+      const missing = ['#effort-nudge', '#entry-restored', 'button#set-rir', '#workout-note', '#exercise-stack', '#editor-parts', '#workout-clock', '.footer-clock', '#focus-groups', '#finish-exercise',
         '#next-exercise', '.summary-badge', '#rest-timer', '#exercise-note-input', '#last-exercise-note', '#done-list', '#now-slot', '#next-list', '#set-rows',
-        '#set-parts', '#set-steps', '#set-target', '#add-set', '#warmup-hint', '#now-actions', '#finish-banner', '#exercise-sheet', '#logger-confirm', 'button#set-warmup', '#repeat-workout'].find(selector => !$(selector));
+        '#set-parts', '#set-target', '#add-set', '#warmup-hint', '#now-actions', '#finish-banner', '#exercise-sheet', '#logger-confirm', 'button#set-warmup', '#repeat-workout'].find(selector => !$(selector));
       if (missing) return `page ${missing}`;
       // An older cached logger-extras.js has no loggerOrder (or, before 2026-12-09, no workingSummary).
-      if (!O || typeof O.workingSummary !== 'function') return 'logger-extras';
+      if (!O || typeof O.workingSummary !== 'function' || !RM || typeof RM.open !== 'function') return 'logger-extras';
+      if (!Array.isArray(workoutStorage.restoreFields?.set)) return 'workout-storage';
       // The pop-ups and the summary's extras are drawn by their own files since 2026-12-09.
       if (!SH || !W || !SM) return 'logger-files';
       if (!$('#next-time') || !$('#share-card') || !$('#rest-sound')) return 'page #next-time';
@@ -2818,7 +2837,7 @@
     else if (shown) {
       boxFor(shown)?.scrollIntoView({ block: 'center' });
       boxFor(shown)?.querySelector('.ex-open')?.focus({ preventScroll: true });
-    } else if (draft.active && !$('#effort-ask').hidden) $('#effort-ask button')?.focus();
+    } else if (draft.active && owedBox()) owedBox().focus();
     else if (draft.active) focusForm();
   }
 
