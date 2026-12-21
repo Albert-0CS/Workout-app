@@ -60,6 +60,10 @@
   // The set just logged, { exerciseId, index }, and the exercise just finished: drawn once with their animation.
   let justLogged = null;
   let justFinished = null;
+  // The set-row burst for a new best (Feel plan, Release 2 prototype, 2026-12-21): at most once per exercise per workout,
+  // "workoutId exerciseId" here once shown, so a beginner's best on every set doesn't make it mean nothing. Not saved: a
+  // reload of the logger may show it once more.
+  const bursts = new Set();
   // "Bench Press done. Next: Overhead Press": shown at the next draw after Finish exercise, then dropped.
   let finishBanner = null;
   // The pop-up shown: { id, kind: 'menu' | 'details', edit: null | set index | 'new' }, or null.
@@ -1378,7 +1382,11 @@
     tick.setAttribute('aria-label', 'Edit ' + setName(current.sets, index).toLowerCase() + ', ' + setLabel(set, current.exerciseId) + (setNote(set) ? ', ' + setNote(set) : '') +
       (under ? ', under your range' : '') + (isBest ? ', a new personal best' : ''));
     tick.addEventListener('click', event => editSet(index, event));
-    const row = element('tr', { className: 'set-row row-logged' + (working ? '' : ' row-warmup') + (isBest ? ' row-best' : '') + (popped ? ' row-pop' : '') },
+    // It plays on the frame the tick pops, inside the row: it never moves the row or reaches the next set's boxes.
+    const burstKey = draft.id + ' ' + current.exerciseId;
+    const burst = popped && isBest && !bursts.has(burstKey);
+    if (burst) bursts.add(burstKey);
+    const row = element('tr', { className: 'set-row row-logged' + (working ? '' : ' row-warmup') + (isBest ? ' row-best' : '') + (popped ? ' row-pop' : '') + (burst ? ' row-burst' : '') },
       element('th', { scope: 'row', className: 'col-set' }, working ? String(workingBefore(current.sets, index) + 1) : 'W'),
       setCell('col-last', working ? lastText(last, workingBefore(current.sets, index)) : '–'), weight, reps, setCell('col-tick', tick));
     if (index === editing) row.setAttribute('aria-current', 'true');

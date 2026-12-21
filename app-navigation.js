@@ -76,9 +76,44 @@
     return { name, time: elapsedText(ms) };
   }
 
-  // Node (tools/test-start-flow.cjs, tools/test-app-shell.cjs) reads the list and the rules; a page builds the bar.
+  // ---------- One move per tap (Feel plan, Release 2 prototype, 2026-12-21) ----------
+  // Every page has a depth: the five tabs 0; Settings and a finished workout's summary 1 (lead's ruling: the summary
+  // opened from Home is a push); About, the AI Coach and an exercise profile 2 (each is opened from a depth-1 page or a
+  // Settings row as well as from a tab, so each is a push from all of them). The logger (workout.html without ?summary)
+  // is not in the stack: it is a cover that rises from the bottom and leaves the same way (owner's decision). A profile
+  // opened from the logger is a push on top of it, and coming back from the profile is the reverse.
+  // The move is worked out from the two pages, never from the browser's history: iPhones before iOS 26.2 cannot say
+  // which way a page change went. from, to: "file.html?query" or a full address. leavingCover: the old page opened as
+  // the logger, which may since have turned into its summary in place (workout.js replaceState), so it still leaves
+  // as a cover. Gives 'push', 'reverse', 'fade', 'rise' or 'lower'.
+  const pageDepths = { 'index.html': 0, 'nutrition.html': 0, 'history.html': 0, 'program.html': 0, 'library.html': 0, 'offline.html': 0,
+    'settings.html': 1, 'about.html': 2, 'coach.html': 2 };
+  function pagePlace(address) {
+    const text = String(address);
+    const [pathPart, query = ''] = text.split('#')[0].split('?');
+    const file = pathPart.split('/').pop() || 'index.html';
+    if (file === 'workout.html') return new URLSearchParams(query).get('summary') ? { file: 'summary', depth: 1 } : { file, cover: true };
+    if (Object.hasOwn(pageDepths, file)) return { file, depth: pageDepths[file] };
+    return { file, depth: 2, profile: true };   // any other page is an exercise profile
+  }
+  // overCover: the old page is a profile opened on top of the logger (from it, or from another such profile), so the
+  // logger is under it and going to it is the way back. A profile opened from anywhere else starts the logger as a
+  // cover, which rises (review S1). belowCover: the new page is a profile the logger was opened from, so coming back to
+  // it from the logger lowers the cover.
+  function pageMove(from, to, { leavingCover = false, overCover = false, belowCover = false } = {}) {
+    if (from == null || to == null) return 'fade';
+    const a = pagePlace(from), b = pagePlace(to);
+    const fromCover = Boolean(a.cover || leavingCover);
+    if (a.file === b.file) return 'fade';   // the same page at another address
+    if (b.cover) return a.profile && overCover ? 'reverse' : fromCover ? 'fade' : 'rise';
+    if (fromCover) return b.profile && !belowCover ? 'push' : 'lower';
+    return b.depth > a.depth ? 'push' : b.depth < a.depth ? 'reverse' : 'fade';
+  }
+
+  // Node (tools/test-start-flow.cjs, tools/test-app-shell.cjs, tools/test-page-moves.cjs) reads the list and the rules;
+  // a page builds the bar.
   if (typeof module === 'object' && module.exports) {
-    module.exports = { destinations, currentTab, startLabel, plusRoute, backLink, workoutBar, elapsedText };
+    module.exports = { destinations, currentTab, startLabel, plusRoute, backLink, workoutBar, elapsedText, pageMove, pagePlace };
     return;
   }
 
@@ -95,6 +130,149 @@
   window.addEventListener('unhandledrejection', event => {
     if (event.reason?.name === 'InvalidStateError' && /Transition/.test(event.reason.message)) event.preventDefault();
   });
+
+  // ---------- The move (pageMove above), and the tap-to-first-frame readout ----------
+  // The page being left writes where it was (and the tap that left it) for this tab only, in sessionStorage, which is
+  // gone when the app closes: no saved data. The page arriving reads it at pagereveal, before its first frame, and
+  // marks <html data-move> for the rules in styles.css. Where the browser knows the page before (the Navigation API,
+  // Chrome and iOS 26.2) that is used when the note is missing. A browser without page-to-page transitions has no
+  // viewTransition here and changes page plainly, as before.
+  const placeOf = (where = location) => (where.pathname.split('/').pop() || 'index.html') + where.search;
+  // The address this page was opened at: a page may change its own before it shows (the logger drops a summary it
+  // cannot find, Progress adds ?view=), and the move is for the page that was asked for.
+  const openedAt = (() => { try { return placeOf(new URL(performance.getEntriesByType('navigation')[0].name)); } catch { return placeOf(); } })();
+  const openedAsCover = pagePlace(openedAt).cover === true;
+  const note = {
+    read(key) { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } },
+    write(key, value) { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: no move, no readout */ } },
+  };
+  // The readout is on wherever this is not the live app (lead's ruling, review M1): the Home Screen app opens at the
+  // manifest's start address, so an address flag could never reach it. ?timing=0 hides it for this session, ?timing=1
+  // shows it again. Never on the live host (*.github.io), whatever the address says.
+  const liveHost = /(^|\.)github\.io$/.test(location.hostname);
+  const timingFlag = new URLSearchParams(location.search).get('timing');
+  if (timingFlag === '1') note.write('feel-timing', true);
+  if (timingFlag === '0') { note.write('feel-timing', false); note.write('feel-timing-log', null); }
+  const timing = !liveHost && note.read('feel-timing') !== false;
+  // A tap on a tab: { href, down, at } in ms since the epoch: touch-down, and the lift (click) the page change starts
+  // from (review S5). A touch that turns into a scroll is dropped, and so is a tap older than 5 s.
+  let lastTap = null;
+  let tabDown = null;
+  // Pressed at touch-down (styles.css .is-pressed): the tapped tab, row or card shows pressed from the first touch,
+  // before anything loads, and one that opens a page stays pressed until that page shows (at most 1 s). :active alone
+  // can come late on an iPhone and ends with the touch, long before the next page is ready. A scroll (pointercancel)
+  // lets go of it.
+  // Tabs and the bars press at once; rows and cards, which sit in lists that scroll, wait 80 ms, as an iPhone's own
+  // lists do, so a scroll that starts on a row does not flash it (review Could 4).
+  const pressables = '.app-tab, .app-back, .workout-bar, .settings-link, .exercise-result, .home-preview, .program-card, .program-box, .program-exercise-open, .history-page .row';
+  const instant = '.app-tab, .app-back, .workout-bar';
+  let pressed = null;
+  let pressTimer = 0;
+  let pressWait = 0;
+  const release = () => { clearTimeout(pressTimer); clearTimeout(pressWait); pressed?.classList.remove('is-pressed'); pressed = null; };
+  document.addEventListener('pointerdown', event => {
+    const tab = event.target.closest?.('a.app-tab');
+    tabDown = tab ? { href: tab.getAttribute('href'), down: performance.timeOrigin + event.timeStamp } : null;
+    release();
+    if (event.button > 0) return;
+    const target = event.target.closest?.(pressables) ?? null;
+    if (!target) return;
+    pressed = target;
+    if (target.matches(instant)) target.classList.add('is-pressed');
+    else pressWait = setTimeout(() => { if (pressed === target) target.classList.add('is-pressed'); }, 80);
+  }, { capture: true, passive: true });
+  document.addEventListener('click', event => {
+    const tab = event.target.closest?.('a.app-tab');
+    const href = tab?.getAttribute('href');
+    const at = performance.timeOrigin + event.timeStamp;
+    lastTap = tab ? { href, down: tabDown?.href === href ? tabDown.down : at, at } : null;
+    tabDown = null;
+  }, { capture: true });
+  document.addEventListener('pointerup', event => {
+    if (!pressed) return;
+    const opens = event.target.closest?.('a[href]') && !event.target.closest('a[href^="#"]');
+    if (opens) pressTimer = setTimeout(release, 1000);
+    else release();
+  }, { capture: true, passive: true });
+  document.addEventListener('pointercancel', () => { release(); tabDown = null; }, { capture: true, passive: true });
+  window.addEventListener('pageshow', release);
+  // pagehide too, in case a browser has the transition but not pageswap: the old page is hidden before the new one shows.
+  let overCover = false;   // this page is a profile on top of the logger (pageMove), worked out at its first reveal
+  let revealed = false;
+  const leaving = () => note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(),
+    tap: lastTap && Date.now() - lastTap.at < 5000 ? lastTap : null });
+  window.addEventListener('pageswap', leaving);
+  window.addEventListener('pagehide', leaving);
+  window.addEventListener('pagereveal', event => {
+    const left = note.read('feel-from');
+    note.write('feel-from', null);
+    const fresh = left && Date.now() - left.at < 5000 ? left : null;
+    // A profile is on the logger when it was opened from it (not come back to by Back: then the logger was opened from it).
+    const isProfile = pagePlace(openedAt).profile === true;
+    if (!revealed) {
+      revealed = true;
+      const traversed = performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
+      overCover = isProfile && !traversed && Boolean(fresh && (fresh.cover || (fresh.overCover && pagePlace(fresh.from).profile)));
+    }
+    const transition = event.viewTransition;
+    let move = null;
+    if (transition) {
+      let from = fresh?.from ?? null;
+      if (!from) {
+        try {
+          const before = new URL(window.navigation?.activation?.from?.url);
+          if (before.origin === location.origin) from = placeOf(before);
+        } catch { /* not known: a plain fade */ }
+      }
+      move = pageMove(from, openedAt, { leavingCover: Boolean(fresh?.cover), overCover: Boolean(fresh?.overCover),
+        belowCover: isProfile && !overCover && Boolean(fresh?.cover) });
+      const root = document.documentElement;
+      // Each move has its own mark, so the end of an earlier one never clears a later one's (review Could 7).
+      const mark = `page-${performance.now()}`;
+      root.dataset.move = move;
+      root.dataset.moveId = mark;
+      transition.types?.add?.(move);
+      const done = () => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; } };
+      transition.finished.then(done, done);
+    }
+    // The readout: from touch-down on a tab to the first frame of the page it opened (its move's first frame).
+    const tap = fresh?.tap;
+    if (timing && tap && tap.href === placeOf().split('?')[0]) {
+      const started = transition ? transition.ready.catch(() => {}) : Promise.resolve();
+      started.then(() => requestAnimationFrame(() => {
+        const ms = Math.round(performance.timeOrigin + performance.now() - tap.at);
+        const held = Math.max(0, Math.round(tap.at - tap.down));
+        const log = (note.read('feel-timing-log') ?? []).concat({ tab: tap.href, ms, held, move: move ?? 'none' }).slice(-60);
+        note.write('feel-timing-log', log);
+        drawTiming();
+      }));
+    }
+  });
+  function drawTiming() {
+    if (!timing || !document.body) return;
+    let box = document.querySelector('.feel-timing');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'feel-timing';
+      box.setAttribute('aria-hidden', 'true');
+      document.body.append(box);
+    }
+    const log = note.read('feel-timing-log') ?? [];
+    const median = list => { const s = [...list].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
+    // The main number runs from the finger's lift (when the page change starts) to the first frame drawn after the new
+    // page's move is ready (about one frame after the move's own first frame). The hold, touch-down to lift, is beside it.
+    const lines = destinations.map(([href, label]) => {
+      const runs = log.filter(entry => entry.tab === href);
+      if (!runs.length) return `${label} –`;
+      const last = runs.at(-1);
+      return `${label} ${last.ms} ms (+${last.held ?? 0} held) · median ${median(runs.map(entry => entry.ms))}, ${runs.length}×`;
+    });
+    box.textContent = ['Lift to first frame (+ finger held)', ...lines].join('\n');
+  }
+  if (timing) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', drawTiming, { once: true });
+    else drawTiming();
+  }
 
   const header = document.querySelector('.site-header .header-inner');
   if (!header) return;

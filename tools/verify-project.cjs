@@ -144,10 +144,11 @@ for (const file of sourceFiles.filter(name => name.endsWith('.html') && !legacyP
   if (result.added.length) console.log(`New exercise IDs, add to the lock (node tools/exercise-lock.cjs --update): ${result.added.join(', ')}`);
   assert.ok(result.ok, lock.explain(result));
 }
-for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-joint-actions.cjs', 'apply-joint-actions.cjs', 'joint-action-check.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs', 'test-start-flow.cjs', 'make-woff2.cjs', 'test-food-units.cjs', 'build-usda-foods.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
+for (const name of ['serve.cjs', 'verify-project.cjs', 'test-progression.cjs', 'test-program.cjs', 'test-backup.cjs', 'test-coach.cjs', 'test-nutrition.cjs', 'mutate.cjs', 'exercise-lock.cjs', 'test-exercise-lock.cjs', 'test-joint-actions.cjs', 'apply-joint-actions.cjs', 'joint-action-check.cjs', 'test-logger-extras.cjs', 'test-history.cjs', 'test-day-extras.cjs', 'test-nutrition-history.cjs', 'test-photos.cjs', 'test-food-search.cjs', 'test-barcode.cjs', 'test-logger-order.cjs', 'test-start-flow.cjs', 'test-page-moves.cjs', 'test-serve.cjs', 'make-woff2.cjs', 'test-food-units.cjs', 'build-usda-foods.cjs']) new vm.Script(fs.readFileSync(path.join(__dirname, name), 'utf8'), { filename: name });
 require('./test-progression.cjs'); // the progression rules in progression.js; prints its own PASS line
 require('./test-program.cjs'); // the splits and the schedule in program.js; prints its own PASS line
 require('./test-programs.cjs');
+require('./test-program-tab.cjs'); // the Program tab (Feel Plan, 2026-12-21): one card per different workout for every preset split, and the plain sets-per-muscle list (weekly-sets.js); prints its own PASS line, and sets a failing exit code itself
 require('./test-coach.cjs'); // the code coach in coach.js; prints its own PASS line
 require('./test-coach-ai.cjs'); // the AI coach (coach-ai*.js, 2026-12-17): what is sent, the answer checks, the request against a stand-in service, money, the key, change cards; prints its own PASS line, and sets a failing exit code itself
 require('./test-nutrition.cjs'); // the Nutrition tab's arithmetic in nutrition-data.js; prints its own PASS line
@@ -167,6 +168,8 @@ require('./test-food-units.cjs'); // units (conversions, the display note, the o
 require('./test-food-edit.cjs'); // editing a food as you log it, Save as my food, meal totals, the spelling-forgiving search and the older app meeting them (2026-12-09); prints its own PASS line, and sets a failing exit code itself
 require('./test-barcode.cjs'); // barcodes (nutrition-barcode.js), a food's barcode through the backup and main's frozen code, and the reader's own offline cache (2f); prints its own PASS line, and sets a failing exit code itself
 require('./test-start-flow.cjs'); // the one way to start a workout (start-flow.js) and the tab list (app-navigation.js), 2026-12-08; prints its own PASS line
+require('./test-page-moves.cjs'); // the depth rule (pageMove in app-navigation.js): push, reverse push or fade for every pair of pages, the logger's rise and lower (Feel plan, Release 2 prototype, 2026-12-21); prints its own PASS line
+require('./test-serve.cjs'); // the local server (serve.cjs): the app's own files only, no crash on a bad path (review F4 S6, 2026-12-21); prints its own PASS line, and sets a failing exit code itself
 require('./test-motion.cjs'); // springs and draggable sheets (motion.js, sheet-motion.js), 2026-12-19; prints its own PASS line, and sets a failing exit code itself
 require('./test-app-shell.cjs'); // "+" after an update, the install icons, theme-color and the Content Security Policy (2026-12-09); prints its own PASS line
 require('./test-offline.cjs'); // the offline worker, offline-guides.json and Download all guides (library-offline.js), 2026-12-09; prints its own PASS line, and sets a failing exit code itself
