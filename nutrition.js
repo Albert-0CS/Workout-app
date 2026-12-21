@@ -167,6 +167,8 @@
     // By its mark and value (a day in the strip, a step), else by its mark alone (Undo's value is the add it takes back).
     heldTap = attr ? [`[${attr.name}${attr.value ? `="${CSS.escape(attr.value)}"` : ''}]`, `[${attr.name}]`] : null;
   }, true);
+  // A tap held on a screen you then left is not made when you come back (the back/forward cache keeps the page as it was).
+  window.addEventListener('pagehide', () => { heldTap = null; });
   function replayTap() {
     const selectors = heldTap;
     heldTap = null;
@@ -312,14 +314,17 @@
   const strip = $('[data-strip-days]');
   let stripMonth = null;
   // The strip's words, from formatters made once (G1's measure, item 6: a toLocaleDateString call per day of the month was
-  // the largest item on this page's first screen). Each gives what toLocaleDateString gave with the same options.
+  // the largest item on this page's first screen). Each gives what toLocaleDateString gave with the same options. A
+  // formatter keeps the time zone it was made in, so these work in UTC on the calendar date at UTC midnight (as
+  // history.js does): the words are the date's own in every zone, and stay right after a zone change with the page open.
   const dateWords = {
-    long: new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
-    weekday: new Intl.DateTimeFormat('en-US', { weekday: 'short' }),
-    month: new Intl.DateTimeFormat('en-US', { month: 'short' }),
-    monthYear: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }),
+    long: new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }),
+    weekday: new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' }),
+    month: new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }),
+    monthYear: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
   };
-  const longDay = key => { const [y, m, d] = key.split('-').map(Number); return dateWords.long.format(new Date(y, m - 1, d)); };
+  const utcDate = key => { const [y, m, d] = key.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d || 1)); };
+  const longDay = key => dateWords.long.format(utcDate(key));
   const stripRangeNow = () => D.stripRange(state.shown, lastDay());
   function renderStrip() {
     if (!strip || !window.calendarStrip) return;
@@ -327,8 +332,8 @@
     const dots = new Set(state.dots);
     const days = [];
     for (let date = from; date <= monthEnd; date = D.addDays(date, 1)) {
-      const [y, m, d] = date.split('-').map(Number);
-      const when = new Date(y, m - 1, d);
+      const d = Number(date.slice(8));
+      const when = utcDate(date);
       const off = date > last;
       // The lead-in from the month before is drawn as Home draws the next month's first days; the month's 1st then
       // shows its month's name in place of the weekday.
@@ -338,8 +343,7 @@
         label: [longDay(date), date === state.today ? 'today' : null, off ? 'not yet' : dots.has(date) ? 'food logged' : null].filter(Boolean).join(', ') });
     }
     const month = first.slice(0, 7);
-    const [y, m] = month.split('-').map(Number);
-    const monthName = dateWords.monthYear.format(new Date(y, m - 1, 1));
+    const monthName = dateWords.monthYear.format(utcDate(month));
     $('[data-strip-month]').textContent = monthName;
     $('[data-strip]').setAttribute('aria-label', `${monthName}. Pick a day to see its food.`);
     // A new month (or the first drawing) brings the day shown to the middle; otherwise the strip stays where it was

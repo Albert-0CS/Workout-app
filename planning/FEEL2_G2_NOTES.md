@@ -99,6 +99,13 @@ One key: **`workout-optimizer.food-shown`**, a JSON object of about 1.3 KB. It i
   "clear website data" removes both at once.
 - Not stored: the strip's dots and the re-check prompt. When the prompt shows (rare, until Not now), water and steps
   move down once at the read.
+- (Fable fix round, the lead's ruling against the review's dashes.) When Home's read never answers, after 5 s the card
+  stops waiting (`data-early` goes) but keeps the copy's numbers, and no message is added. The copy holds today's numbers,
+  checked against its day, unit and shape and last confirmed by a read, so dashes would hide right numbers. Before G2 a
+  stuck read gave dashes with no message, so none is added now either. A read that comes late still draws.
+- (Fable fix round.) Yesterday's whole copy is no longer removed when it is read on a new day: it is never shown, and the
+  next write replaces it. That way Home's first write of the day keeps the 2 kg prompt's room. Another unit or a bad
+  copy is still removed at once.
 
 ## Needs at merge (G1 owns the tab pages' tags; `service-worker.js` is no step's)
 1. `index.html`: `<script src="food-glance.js" defer></script>` on the line before
@@ -110,7 +117,7 @@ One key: **`workout-optimizer.food-shown`**, a JSON object of about 1.3 KB. It i
    `nutrition.js` and `nutrition-data.js` also have to run before the first frame, or the numbers cannot be in it.
    `tools/test-food-glance.cjs` fails otherwise.
 4. `service-worker.js` `shellFiles`: `'food-glance.js'` after `'home-nutrition.js'`. Then `node tools/stamp-offline.cjs`
-   (this worktree: `0b1b236fee` after the fix round; re-stamp after the merge).
+   (this worktree: `13aa33afe1` after the Fable fix round; re-stamp after the merge).
 5. `tools/verify-project.cjs`: `'test-food-glance.cjs'` in the syntax list, and the `require('./test-food-glance.cjs')`
    line after `test-day-extras.cjs`.
 6. `AGENTS.md`, for the lead: a line on the copy under Nutrition today, and the key in the storage list.
@@ -156,3 +163,39 @@ One key: **`workout-optimizer.food-shown`**, a JSON object of about 1.3 KB. It i
   - `g2-food-at-once` PASS, 96 checks at 375 and 320.
   - `s-backup` (`OLD_ROOT` = 8002f23), `h-home-previews`, `s-home`, `s-day-extras` PASS.
   - `ux-first-run` PASS, 278 checks (a173889). `s-nutrition` PASS (2dcf8ed; count in the report).
+
+## Fable fix round (2026-12-21; review `FEEL2_G2_REVIEW_FABLE.md`, the lead's list)
+- **S1, the strip's words after a time-zone change:** `nutrition.js`'s four `Intl.DateTimeFormat`s now use
+  `timeZone: 'UTC'` and format `new Date(Date.UTC(y, m - 1, d))` (`utcDate`), as `history.js` does. The month heading,
+  weekday, the 1st's month name and the spoken label are now the date's own words in every zone, and stay right with
+  the page left open across a zone change. G1's saving is kept (made once).
+- **C1, a held tap after leaving:** `pagehide` drops `heldTap`, so Back (from the back/forward cache) opens no sheet
+  unasked. Checked against the reviewer's `probe-c.cjs`: without the line the Add food sheet opened; with it, none.
+- **C2, the prompt's room across a new day:** `food-glance.js` `read` leaves a whole copy of another day in place (it
+  still returns null and is never shown). `write` with no `hold` in the view (Home) keeps the stored copy's room
+  whatever its day. Nutrition's own read measures it again. No new data: the same two layout numbers.
+- **C3, a stuck read on Home:** a 5 s timer, only when the copy was painted, removes `data-early` and logs a warning.
+  The numbers stay, no message is added, and a late read still draws. See Decisions.
+- **C4, no change:** for the phone list. Try the date label and + Add food in the first moment after opening Nutrition.
+  If the date picker or the keyboard does not open, leave that control out of the hold.
+- Tests: `test-food-glance.cjs` has 13. The read and write rules are changed for C2 (a new day from Home keeps the room,
+  Nutrition says again, another unit carries none). A new test formats the strip's words in a fresh Node made in Los
+  Angeles, Tokyo and UTC, then moved to New York, Tokyo and Honolulu. With the old formatters it gives "Sunday,
+  December 20".
+- `g2-food-at-once.cjs` adds:
+  - C1 at both widths: a tap held, then Home, then Back with `persisted: true`. Nothing opens.
+  - C2 at both widths: a copy dated yesterday at 9,999 is never shown, Home's copy keeps the room, and water and steps
+    don't move on Nutrition.
+  - C3 at 375: the read held 7 s. Waiting at 1 s; after 5 s not waiting, with the same numbers and no "not read yet";
+    the late read then draws 250.
+  - S1 at 375: made in Los Angeles, then Tokyo with the page open. The month heading, today's weekday and date, and the
+    spoken label all match `toLocaleDateString` in the new zone ("Tue", "22", "Tuesday, December 22").
+- `service-worker.js` restamped: `13aa33afe1`.
+- Results, port 8502, one headless browser at a time, server stopped after:
+  - `verify-project.cjs` PASS (exit 0). `test-food-glance` PASS, 13 tests.
+  - `g2-food-at-once` PASS, 111 checks.
+  - `s-home` PASS and `h-home-previews` PASS.
+  - `s-nutrition` PASS, 1,326 checks (`OLD_ROOT` = 2dcf8ed). A first run without `OLD_ROOT` passed every check and failed
+    only on the missing `/old/nutrition.html`.
+- Not done: nothing is committed.
+
