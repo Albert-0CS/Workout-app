@@ -362,9 +362,14 @@
   window.addEventListener('pageswap', () => zoom.settle());
   // Program ⇄ All programs is a page move (Feel plan: the list is above the program in use), drawn by the same rules as
   // moving between pages (styles.css, html[data-move]) in a same-page view transition: never with the zoom.
+  // Edit is a drawer (Release 2, G3; Feel plan: a side task that ends in Discard or Save changes): a program's day editor
+  // rises from the bottom over its workout's page and leaves the same way (Done, Back). A new program's setup steps
+  // through its days as before, so there it is no drawer.
   function stepMove(before, after, draw) {
     const inProgram = step => ['week', 'workout'].includes(step);
-    const move = before === 'list' && inProgram(after) ? 'push' : inProgram(before) && after === 'list' ? 'reverse' : null;
+    const drawer = state.mode !== 'new' && before !== after && (before === 'day' || after === 'day');
+    const move = drawer ? (after === 'day' ? 'rise' : 'lower')
+      : before === 'list' && inProgram(after) ? 'push' : inProgram(before) && after === 'list' ? 'reverse' : null;
     if (!move || typeof document.startViewTransition !== 'function' || zoom.running()) return draw();
     const root = document.documentElement;
     const mark = `step-${performance.now()}`;   // only this move's end clears its mark (review Could 7)

@@ -100,7 +100,10 @@
   // logger is under it and going to it is the way back. A profile opened from anywhere else starts the logger as a
   // cover, which rises (review S1). belowCover: the new page is a profile the logger was opened from, so coming back to
   // it from the logger lowers the cover.
-  function pageMove(from, to, { leavingCover = false, overCover = false, belowCover = false } = {}) {
+  // uaVisual (Release 2, G3): the browser has already animated this change itself (the iPhone's edge-swipe Back,
+  // hasUAVisualTransition), so the page's own move is skipped: 'none'.
+  function pageMove(from, to, { leavingCover = false, overCover = false, belowCover = false, uaVisual = false } = {}) {
+    if (uaVisual) return 'none';
     if (from == null || to == null) return 'fade';
     const a = pagePlace(from), b = pagePlace(to);
     const fromCover = Boolean(a.cover || leavingCover);
@@ -109,11 +112,20 @@
     if (fromCover) return b.profile && !belowCover ? 'push' : 'lower';
     return b.depth > a.depth ? 'push' : b.depth < a.depth ? 'reverse' : 'fade';
   }
+  // The exercise picture (Release 2, G3): Library to a profile is a push with the picture matched, the card's picture
+  // growing into the profile's, and the way back the reverse. Only between the Library and a profile, only for a push
+  // or its reverse, never under Reduce Motion (the page then fades and the picture with it).
+  function matchesPicture(from, to, move) {
+    if (from == null || to == null) return false;
+    const [a, b] = [pagePlace(from), pagePlace(to)];
+    return (move === 'push' && a.file === 'library.html' && b.profile === true)
+      || (move === 'reverse' && a.profile === true && b.file === 'library.html');
+  }
 
   // Node (tools/test-start-flow.cjs, tools/test-app-shell.cjs, tools/test-page-moves.cjs) reads the list and the rules;
   // a page builds the bar.
   if (typeof module === 'object' && module.exports) {
-    module.exports = { destinations, currentTab, startLabel, plusRoute, backLink, workoutBar, elapsedText, pageMove, pagePlace };
+    module.exports = { destinations, currentTab, startLabel, plusRoute, backLink, workoutBar, elapsedText, pageMove, pagePlace, matchesPicture };
     return;
   }
 
@@ -146,14 +158,13 @@
     read(key) { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } },
     write(key, value) { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: no move, no readout */ } },
   };
-  // The readout is on wherever this is not the live app (lead's ruling, review M1): the Home Screen app opens at the
-  // manifest's start address, so an address flag could never reach it. ?timing=0 hides it for this session, ?timing=1
-  // shows it again. Never on the live host (*.github.io), whatever the address says.
+  // The readout is off unless asked for (Release 2 proper, owner's decision): ?timing=1 shows it for this session,
+  // ?timing=0 hides it again and clears it. Never on the live host (*.github.io), whatever the address says.
   const liveHost = /(^|\.)github\.io$/.test(location.hostname);
   const timingFlag = new URLSearchParams(location.search).get('timing');
   if (timingFlag === '1') note.write('feel-timing', true);
   if (timingFlag === '0') { note.write('feel-timing', false); note.write('feel-timing-log', null); }
-  const timing = !liveHost && note.read('feel-timing') !== false;
+  const timing = !liveHost && note.read('feel-timing') === true;
   // A tap on a tab: { href, down, at } in ms since the epoch: touch-down, and the lift (click) the page change starts
   // from (review S5). A touch that turns into a scroll is dropped, and so is a tap older than 5 s.
   let lastTap = null;
@@ -199,11 +210,102 @@
   // pagehide too, in case a browser has the transition but not pageswap: the old page is hidden before the new one shows.
   let overCover = false;   // this page is a profile on top of the logger (pageMove), worked out at its first reveal
   let revealed = false;
-  const leaving = () => note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(),
-    tap: lastTap && Date.now() - lastTap.at < 5000 ? lastTap : null });
-  window.addEventListener('pageswap', leaving);
+  // The browser's own move (Release 2, G3): an iPhone's edge-swipe Back is animated by the browser itself, which says
+  // so on the navigate event (hasUAVisualTransition, where the Navigation API is). The page's move is then skipped on
+  // both sides, so it never plays twice. Without the API nothing is known and the move plays as before.
+  let uaVisual = false;
+  window.navigation?.addEventListener?.('navigate', event => { uaVisual = Boolean(event.hasUAVisualTransition); });
+  // Where this page is going, for the matched picture: the browser's word for it where it has one, else the last link
+  // or Back link tapped (a link's click comes before the page change it starts).
+  let lastLink = null;
+  document.addEventListener('click', event => {
+    const link = event.target.closest?.('a[href]');
+    lastLink = link && !link.getAttribute('href').startsWith('#') ? { href: link.href, at: Date.now() } : null;
+  }, { capture: true });
+  const goingTo = event => {
+    try {
+      const to = new URL(event?.activation?.entry?.url ?? (lastLink && Date.now() - lastLink.at < 5000 ? lastLink.href : ''));
+      return to.origin === location.origin ? placeOf(to) : null;
+    } catch { return null; }
+  };
+  // leftPicture: this page named its picture as it was left (review M1). The page arriving names its own only then.
+  let leftPicture = false;
+  const leaving = () => {
+    // pagehide after pageswap writes the same note again; the browser's own move and the picture are kept from the first.
+    note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(), ua: uaVisual, picture: leftPicture,
+      tap: lastTap && Date.now() - lastTap.at < 5000 ? lastTap : null });
+  };
+  window.addEventListener('pageswap', event => {
+    leftPicture = false;
+    if (event.viewTransition && uaVisual) event.viewTransition.skipTransition();
+    else if (event.viewTransition) {
+      // The old side of the matched picture, named before the browser takes its picture of this page. Only a picture
+      // that has loaded: a broken one would carry its words (review C2).
+      const to = goingTo(event);
+      const move = to && pageMove(openedAt, to, { overCover });
+      if (to && matchesPicture(openedAt, to, move) && !calmMotion()) {
+        const picture = pagePlace(openedAt).profile ? profilePicture() : libraryPicture(to);
+        if (picture && pictureLoaded(picture)) { namePicture(picture); leftPicture = true; }
+      }
+    }
+    leaving();
+  });
   window.addEventListener('pagehide', leaving);
+  // ---------- the matched picture (matchesPicture above) ----------
+  // The card's picture in the Library and the movement picture on the profile get one name for the length of the move,
+  // so the browser draws one picture changing size and place between them. The card draws its picture inside a box
+  // (object-fit: contain), so for the move it is given the picture's own size, centred where it was: the two then have
+  // the same shape and nothing stretches. On the profile the whole movement figure is named (review S1), so its grey
+  // cover (.paint-cover, AGENTS.md), leader line and dot move with the picture; its box is the picture's.
+  // The two sides agree (review M1): the page left says in its note whether it named its picture, and the page arriving
+  // names its own only then. When it cannot (its card out of sight, not in the list, or no card at all), the lone picture
+  // leaves with the page it was on (data-picture="alone", styles.css). A card in sight whose picture has not loaded yet
+  // is still named: the profile's picture is carried into it (data-picture="early").
+  const PICTURE = 'exercise-picture';
+  const calmMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const inSight = node => {
+    const box = node.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+  };
+  function libraryPicture(profile) {
+    const file = pagePlace(profile).file;
+    const link = [...document.querySelectorAll('.exercise-result-link')].find(each => each.getAttribute('href') === file);
+    const picture = link?.closest('.exercise-result')?.querySelector(':scope > img');
+    return picture && inSight(picture) ? picture : null;
+  }
+  function profilePicture() {
+    const figure = document.querySelector('.profile-movement');
+    return figure?.querySelector(':scope > img') && inSight(figure) ? figure : null;
+  }
+  const pictureLoaded = node => { const img = node.matches('img') ? node : node.querySelector(':scope > img'); return Boolean(img?.complete && img.naturalWidth); };
+  let named = null;
+  function namePicture(picture) {
+    clearPicture();
+    if (picture.closest('.exercise-result') && picture.naturalWidth && picture.naturalHeight) {
+      // Its laid-out size, not as drawn: a pressed card is scaled down a little (.is-pressed), and the move keeps that.
+      const box = { width: picture.offsetWidth, height: picture.offsetHeight };
+      const ratio = picture.naturalWidth / picture.naturalHeight;
+      let width = box.width, height = width / ratio;
+      if (height > box.height) { height = box.height; width = height * ratio; }
+      Object.assign(picture.style, { width: `${width.toFixed(2)}px`, height: `${height.toFixed(2)}px`,
+        marginBlock: `${((box.height - height) / 2).toFixed(2)}px`, marginInline: `${((box.width - width) / 2).toFixed(2)}px` });
+    }
+    picture.style.viewTransitionName = PICTURE;
+    named = picture;
+  }
+  function clearPicture() {
+    delete document.documentElement.dataset.picture;
+    if (!named) return;
+    for (const property of ['view-transition-name', 'width', 'height', 'margin-block', 'margin-inline']) named.style.removeProperty(property);
+    named = null;
+  }
+  // A page kept by the browser (Back to it) still carries the name it had when it was left. Only such a page: on a fresh
+  // one pageshow comes mid-move, and would take the arriving picture's name (review S2).
+  window.addEventListener('pageshow', event => { if (event.persisted && leftPicture) { clearPicture(); leftPicture = false; } });
   window.addEventListener('pagereveal', event => {
+    // Safari may reveal a kept page before its pageshow: the name is cleared here, so pageshow must not clear again (fix check F2).
+    clearPicture();
+    leftPicture = false;
     const left = note.read('feel-from');
     note.write('feel-from', null);
     const fresh = left && Date.now() - left.at < 5000 ? left : null;
@@ -225,15 +327,27 @@
         } catch { /* not known: a plain fade */ }
       }
       move = pageMove(from, openedAt, { leavingCover: Boolean(fresh?.cover), overCover: Boolean(fresh?.overCover),
-        belowCover: isProfile && !overCover && Boolean(fresh?.cover) });
-      const root = document.documentElement;
-      // Each move has its own mark, so the end of an earlier one never clears a later one's (review Could 7).
-      const mark = `page-${performance.now()}`;
-      root.dataset.move = move;
-      root.dataset.moveId = mark;
-      transition.types?.add?.(move);
-      const done = () => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; } };
-      transition.finished.then(done, done);
+        belowCover: isProfile && !overCover && Boolean(fresh?.cover), uaVisual: Boolean(fresh?.ua) });
+      if (move === 'none') transition.skipTransition();
+      else {
+        const root = document.documentElement;
+        // Each move has its own mark, so the end of an earlier one never clears a later one's (review Could 7).
+        const mark = `page-${performance.now()}`;
+        root.dataset.move = move;
+        root.dataset.moveId = mark;
+        transition.types?.add?.(move);
+        // The new side of the matched picture. A profile's picture that has not loaded yet has nothing to show, so the
+        // card's picture is carried to its place and stays until the move ends (data-picture="early", styles.css).
+        if (fresh?.picture && matchesPicture(from, openedAt, move) && !calmMotion()) {
+          const picture = isProfile ? profilePicture() : libraryPicture(from);
+          if (picture) {
+            namePicture(picture);
+            if (!pictureLoaded(picture)) root.dataset.picture = 'early';
+          } else root.dataset.picture = 'alone';
+        }
+        const done = () => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; clearPicture(); } };
+        transition.finished.then(done, done);
+      }
     }
     // The readout: from touch-down on a tab to the first frame of the page it opened (its move's first frame).
     const tap = fresh?.tap;

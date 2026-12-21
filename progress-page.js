@@ -17,11 +17,23 @@
   const remember = view => { try { localStorage.setItem(key, view); } catch { /* not kept */ } };
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let current = null;
+  // The switch's pill (Release 2, G3; styles.css "The Progress switch's pill"): one fill that glides to the button
+  // pressed, a matched move, instead of each button lighting on its own. Drawn in place first, gliding from the next frame.
+  const group = buttons[0].closest('[data-history-views]');
+  const pill = group ? document.createElement('span') : null;
+  if (pill) {
+    pill.className = 'history-views-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    group.prepend(pill);
+    group.classList.add('has-pill');
+    requestAnimationFrame(() => requestAnimationFrame(() => group.classList.add('pill-ready')));
+  }
 
   function show(view, { animate = false } = {}) {
     const from = current;
     current = view;
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.historyView === view));
+    if (pill) group.style.setProperty('--pill', String(Math.max(0, buttons.findIndex(button => button.dataset.historyView === view))));
     for (const [name, panel] of Object.entries(panels)) {
       panel.hidden = name !== view;
       panel.classList.remove('is-entering-forward', 'is-entering-back');
