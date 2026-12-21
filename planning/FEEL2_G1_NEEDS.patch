@@ -1,0 +1,89 @@
+diff --git a/calendar-strip.js b/calendar-strip.js
+index 9adbe14..dd04ad1 100644
+--- a/calendar-strip.js
++++ b/calendar-strip.js
+@@ -20,8 +20,12 @@
+   // recenter: bring the picked day to the middle; otherwise the strip keeps where it was scrolled (keepInView: and
+   // then moves only as far as needed to show the picked day, sideways only, never the page).
+   // A day that had focus keeps it when it is still the picked one.
++  const centring = new WeakSet();   // strips whose first centring waits for the next frame
+   function render(strip, { days, selected, today, controls = null, recenter = false, keepInView = false, onPick }) {
+-    const scrollLeft = strip.scrollLeft;
++    // The first drawing reads no sizes now: read while the page opens, they force a whole layout before its first frame
++    // (Feel Run 2, G1). Its centring waits for the next frame, which still comes before anything is painted.
++    const first = strip.childElementCount === 0 || centring.has(strip);
++    const scrollLeft = first ? 0 : strip.scrollLeft;
+     const focusedDate = strip.contains(document.activeElement) ? document.activeElement.dataset.date : null;
+     strip.replaceChildren(...days.map(day => {
+       const button = el('button', ['home-calendar-day', day.next ? 'home-calendar-day--next' : '', day.off ? 'home-calendar-day--off' : ''].filter(Boolean).join(' '));
+@@ -48,8 +52,16 @@
+       return button;
+     }));
+     if (recenter) {
+-      const picked = strip.querySelector('[aria-pressed="true"]');
+-      if (picked) strip.scrollLeft = picked.offsetLeft - strip.offsetLeft - (strip.clientWidth - picked.offsetWidth) / 2;
++      const centre = () => {
++        const picked = strip.querySelector('[aria-pressed="true"]');
++        if (picked) strip.scrollLeft = picked.offsetLeft - strip.offsetLeft - (strip.clientWidth - picked.offsetWidth) / 2;
++      };
++      if (first && typeof requestAnimationFrame === 'function') {
++        if (!centring.has(strip)) requestAnimationFrame(() => { centring.delete(strip); centre(); });
++        centring.add(strip);
++      } else centre();
++    } else if (first) {
++      // Nothing scrolled yet (or the first centring is still to come): nothing to keep.
+     } else {
+       strip.scrollLeft = scrollLeft;
+       const picked = keepInView ? strip.querySelector('[aria-pressed="true"]') : null;
+diff --git a/home.js b/home.js
+index e9e9683..b135a4d 100644
+--- a/home.js
++++ b/home.js
+@@ -160,7 +160,14 @@ if (typeof document === 'object') (() => {
+   const parseDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+   const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+   const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+-  const fmt = (date, options) => date.toLocaleDateString('en-US', options);
++  // One formatter per set of options: toLocaleDateString makes a new one on every call, and Home's strip asks for dozens
++  // before its first frame (Feel Run 2, G1).
++  const formats = new Map();
++  const fmt = (date, options) => {
++    const key = JSON.stringify(options);
++    if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat('en-US', options));
++    return formats.get(key).format(date);
++  };
+   const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+ 
+   // ---------- first open: the welcome and the install hint (2026-12-09) ----------
+diff --git a/sheet-motion.js b/sheet-motion.js
+index ab559e7..22df6e2 100644
+--- a/sheet-motion.js
++++ b/sheet-motion.js
+@@ -31,6 +31,7 @@
+   const reduced = () => matches('(prefers-reduced-motion: reduce)');
+   // sheet-motion.css says it is there (--sheet-motion); without it the dialogs keep their own opening and closing.
+   let styled = false;
++  let width = null;   // the window's width when a sheet last opened or the window last changed size
+   const hasStyles = () => styled ||= root.getComputedStyle(doc.documentElement).getPropertyValue('--sheet-motion').trim() === '1';
+   const canMove = () => Boolean(M) && doc.visibilityState !== 'hidden' && matches('(max-width: 559.98px)') && hasStyles();
+   // The on-screen keyboard (or a page zoomed in): no drag. The first pull puts the keyboard away.
+@@ -274,6 +275,7 @@
+   }
+ 
+   function open(dialog, options = {}) {
++    width ??= root.innerWidth;
+     let s = null;
+     try { if (M) s = attach(dialog, options); } catch (error) { console.warn(error); }
+     if (dialog.open) {
+@@ -358,8 +360,9 @@
+     doc.addEventListener('visibilitychange', tidy);
+     root.addEventListener('pagehide', tidy);
+     root.addEventListener('pageshow', event => { if (event.persisted) tidy(); });
+-    let width = root.innerWidth;
+-    root.addEventListener('resize', () => { if (root.innerWidth !== width) { width = root.innerWidth; tidy(); } });
++    // The width is first read when a sheet opens (or at the first resize), never while the page loads: read then, it
++    // forces a whole layout before the page is drawn (Feel Run 2, G1). Before a sheet has opened there is nothing to tidy.
++    root.addEventListener('resize', () => { const now = root.innerWidth; if (width !== null && now !== width) tidy(); width = now; });
+     // The keyboard came up under a drag: the sheet goes back to its place.
+     root.visualViewport?.addEventListener('resize', () => {
+       if (keyboardUp()) for (const s of sheets.values()) if (s.dragging) release(s);

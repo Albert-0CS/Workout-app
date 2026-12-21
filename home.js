@@ -160,7 +160,16 @@ if (typeof document === 'object') (() => {
   const parseDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
   const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const addDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-  const fmt = (date, options) => date.toLocaleDateString('en-US', options);
+  // One formatter per set of options: toLocaleDateString makes a new one on every call, and Home's strip asks for dozens
+  // before its first frame (Feel Run 2, G1). A formatter keeps the time zone it was made in, so they work in UTC on the
+  // date's own day, month and year (as history.js does): the words stay right after the phone changes zone with Home
+  // open. Date-only options only.
+  const formats = new Map();
+  const fmt = (date, options) => {
+    const key = JSON.stringify(options);
+    if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }));
+    return formats.get(key).format(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  };
   const iso = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
   // ---------- first open: the welcome and the install hint (2026-12-09) ----------

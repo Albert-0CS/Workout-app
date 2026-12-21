@@ -20,8 +20,15 @@
   // recenter: bring the picked day to the middle; otherwise the strip keeps where it was scrolled (keepInView: and
   // then moves only as far as needed to show the picked day, sideways only, never the page).
   // A day that had focus keeps it when it is still the picked one.
+  const centring = new WeakSet();   // strips whose first centring waits for the next frame
   function render(strip, { days, selected, today, controls = null, recenter = false, keepInView = false, onPick }) {
-    const scrollLeft = strip.scrollLeft;
+    // The first drawing reads no sizes now: read while the page opens, they force a whole layout before its first frame
+    // (Feel Run 2, G1). Its centring waits for the next frame, which still comes before anything is painted as long as
+    // render() is called from a script, a task or a promise (every caller now). A first drawing from inside a frame
+    // callback or a ResizeObserver would paint one frame uncentred. A first drawing with keepInView and no recenter does
+    // nothing to the scroll (no caller does that).
+    const first = strip.childElementCount === 0 || centring.has(strip);
+    const scrollLeft = first ? 0 : strip.scrollLeft;
     const focusedDate = strip.contains(document.activeElement) ? document.activeElement.dataset.date : null;
     strip.replaceChildren(...days.map(day => {
       const button = el('button', ['home-calendar-day', day.next ? 'home-calendar-day--next' : '', day.off ? 'home-calendar-day--off' : ''].filter(Boolean).join(' '));
@@ -48,8 +55,16 @@
       return button;
     }));
     if (recenter) {
-      const picked = strip.querySelector('[aria-pressed="true"]');
-      if (picked) strip.scrollLeft = picked.offsetLeft - strip.offsetLeft - (strip.clientWidth - picked.offsetWidth) / 2;
+      const centre = () => {
+        const picked = strip.querySelector('[aria-pressed="true"]');
+        if (picked) strip.scrollLeft = picked.offsetLeft - strip.offsetLeft - (strip.clientWidth - picked.offsetWidth) / 2;
+      };
+      if (first && typeof requestAnimationFrame === 'function') {
+        if (!centring.has(strip)) requestAnimationFrame(() => { centring.delete(strip); centre(); });
+        centring.add(strip);
+      } else centre();
+    } else if (first) {
+      // Nothing scrolled yet (or the first centring is still to come): nothing to keep.
     } else {
       strip.scrollLeft = scrollLeft;
       const picked = keepInView ? strip.querySelector('[aria-pressed="true"]') : null;
