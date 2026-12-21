@@ -103,4 +103,28 @@ test('every page the tab bar names is a tab (depth 0)', () => {
   for (const [href] of nav.destinations) assert.equal(nav.pagePlace(href).depth, 0, href);
 });
 
+test('Release 2, G3: the browser\'s own move (edge-swipe Back) skips the page\'s move', () => {
+  for (const from of pages) for (const to of pages) assert.equal(nav.pageMove(from, to, { uaVisual: true }), 'none', `${from} → ${to}`);
+  assert.equal(nav.pageMove('about.html', 'settings.html', { uaVisual: false }), 'reverse');
+});
+
+test('Release 2, G3: Home\'s cards that lead to a tab are tab fades', () => {
+  for (const to of ['history.html?view=workout', 'history.html?view=nutrition&week=2026-12-14', 'program.html', 'program.html?program=p1'])
+    assert.equal(nav.pageMove('index.html', to), 'fade', to);
+});
+
+test('Release 2, G3: the picture is matched between the Library and a profile only, for the push and its reverse', () => {
+  const profile = 'flat-bench-press.html';
+  for (const library of ['library.html', 'library.html?tag=muscle-group:chest']) {
+    assert.equal(nav.matchesPicture(library, profile, nav.pageMove(library, profile)), true, `${library} → ${profile}`);
+    assert.equal(nav.matchesPicture(profile, library, nav.pageMove(profile, library)), true, `${profile} → ${library}`);
+  }
+  assert.equal(nav.matchesPicture('library.html', profile, 'none'), false);   // the browser moved it
+  assert.equal(nav.matchesPicture('library.html', profile, 'fade'), false);
+  assert.equal(nav.matchesPicture('workout.html', profile, nav.pageMove('workout.html', profile)), false);   // from the logger
+  assert.equal(nav.matchesPicture('index.html', 'settings.html', 'push'), false);
+  assert.equal(nav.matchesPicture(profile, 'pull-ups.html', 'fade'), false);
+  assert.equal(nav.matchesPicture(null, profile, 'push'), false);
+});
+
 console.log(`PASS: ${passed.length} page move tests (the depth rule: push, reverse, fade, the logger's rise and lower).`);
