@@ -151,6 +151,31 @@
     return { headline: plural(muscle.primarySets, 'set'), detail: muscle.secondarySets ? `${muscle.secondarySets} more as a helper` : '' };
   }
 
+  // The Program tab's list of sets per muscle (Feel Plan, 2026-12-21): only muscles with main sets, most first, as
+  // [{ key, label, sets }]. Helper sets and muscles with none stay in planSets, for the coach; the list doesn't show them.
+  function planList(counted) {
+    return (counted?.muscles ?? []).filter(muscle => muscle.primarySets > 0).sort(byMostSets)
+      .map(muscle => ({ key: muscle.key, label: muscle.label, sets: muscle.primarySets }));
+  }
+
+  // The Program tab's cards (Feel Plan, 2026-12-21): one per different workout, from P.workoutGroups (program.js), so a
+  // workout that repeats is one card and A/B variations are a card each. In the order the program is trained (P.outline),
+  // with the days each comes up on. P: window.workoutProgram. Returns
+  //   [{ id (the first day's id, the one its page and editor open), name, dayIds, when: ["Monday", ...], short: ["Mon", ...] }]
+  // kind is the schedule's ('weekly', 'rotation', 'flexible'): only a weekly card names its days on the page.
+  function workoutCards(program, P) {
+    const { kind, cards } = P.outline(program);
+    const groups = P.workoutGroups(program).filter(group => group.length && group[0]);
+    const placeOf = group => { const at = cards.findIndex(card => group.includes(card.day)); return at < 0 ? cards.length : at; };
+    return groups.map((group, order) => ({ group, order, place: placeOf(group) }))
+      .sort((a, b) => a.place - b.place || a.order - b.order)
+      .map(({ group }) => {
+        const places = cards.filter(card => group.includes(card.day));
+        return { id: group[0].id, name: String(group[0].name ?? ''), kind, dayIds: group.map(day => day.id),
+          when: places.map(card => card.when), short: places.map(card => card.short) };
+      });
+  }
+
   // The weeks of a calendar month (month 1 to 12), Monday to Sunday, cut at the month's edges:
   // [{ start, end }] with end the day after the week's last day in the month.
   function monthWeeks(year, month) {
@@ -302,7 +327,7 @@
 
   const api = {
     weekStreak, restWeeks, weekCount,
-    weekStart, addDays, muscleTags, weekSets, planSets, planText, rowText, monthWeeks, shiftMonth, stepMonth, figureRegions, figureMuscles,
+    weekStart, addDays, muscleTags, weekSets, planSets, planText, planList, workoutCards, rowText, monthWeeks, shiftMonth, stepMonth, figureRegions, figureMuscles,
     programsIn, programLabel, totals,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

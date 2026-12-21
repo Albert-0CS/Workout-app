@@ -21,7 +21,9 @@
   .program-setup .button[aria-pressed="false"]:hover { border-color: transparent; background: var(--surface-raised); }
 }
 .program-setup .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.program-setup .button.program-effort-failure { color: var(--error); }   /* F, failure: red, as in the logger's RIR menu */
 .program-chips, .program-day-muscles, .program-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.program-chips .button { min-width: 44px; }
 .program-frequency { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); margin-block: var(--space-4); padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface); }
 .program-frequency .button { background: var(--surface-raised); }
 
@@ -119,24 +121,42 @@
   :is(.program-box, .program-card):has(.program-open:active) { scale: .98; }
 }
 
-/* The week: one card a day, one line an exercise, so a 4 to 6 day split is seen in one or two phone screens. */
+/* The program: one collapsed card per different workout, its name, days and mark (Feel Plan, 2026-12-21). */
+.program-all { display: inline-flex; align-items: center; min-height: 44px; margin: calc(var(--space-2) * -1) 0 0; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: var(--font-label); font-weight: var(--weight-control); cursor: pointer; }
+@media (hover: hover) { .program-all:hover { color: var(--primary-hover); } }
 .program-back { margin: calc(var(--space-2) * -1) 0 0 -4px; }
 .program-title { display: flex; align-items: center; gap: var(--space-2); }
 .program-setup .program-title h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .program-summary { margin: 0; color: var(--muted); font-size: var(--font-label); }
 .program-swap { width: 100%; margin-top: var(--space-3); }
 .program-cards { display: grid; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
-.program-card { padding: var(--space-2) var(--space-3); }
+.program-card { padding: var(--space-3) var(--space-4); }
+.program-card .program-card-head { min-height: 44px; }
+.program-card .program-open { display: grid; align-content: center; gap: 2px; min-height: 44px; }
+.program-card-name { font-size: 1.0625rem; }
+.program-card-days { color: var(--muted); font-size: var(--font-label); font-weight: var(--weight-text); }
 .program-card.is-marked { border-color: var(--primary-border); }
 .program-card h2 { flex: 1; min-width: 0; margin: 0; font-size: 1rem; line-height: 1.3; }
-.program-card-when { color: var(--primary); }
-.program-card-sets { flex: none; color: var(--muted); font-size: .75rem; }
 .program-card-muscles { margin: 0; color: var(--amber); font-size: .75rem; overflow-wrap: anywhere; }
-.program-card-empty { margin: var(--space-1) 0; color: var(--primary); font-size: var(--font-label); }
-.program-lines { margin: 2px 0 0; padding: 0; list-style: none; color: var(--text-soft); font-size: .875rem; line-height: 1.4; }
-.program-lines li { display: flex; justify-content: space-between; gap: var(--space-3); }
-.program-line-name { min-width: 0; overflow-wrap: anywhere; }
-.program-line-plan { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.program-card-empty { color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
+
+/* One workout to look at: each exercise with its sets and reps, large enough to read, and Edit. */
+.program-workout { margin-top: var(--space-2); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
+.program-workout-head { display: flex; align-items: center; gap: var(--space-2); }
+.program-setup .program-workout h1 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.program-workout-days { margin: var(--space-1) 0 0; color: var(--muted); font-size: var(--font-label); }
+.program-workout-list { display: grid; margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.program-workout-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--border); font-size: 1.0625rem; line-height: 1.35; }
+.program-workout-name { min-width: 0; overflow-wrap: anywhere; }
+.program-workout-plan { flex: none; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.program-edit { width: 100%; margin-top: var(--space-4); }
+.program-trains { gap: var(--space-2); }
+/* The card opening into its page (program-setup.js morph): only without reduced motion, which never starts it.
+   Under Reduce Motion a view comes in with a short fade (opacity only), as the brief asks. */
+@media (prefers-reduced-motion: reduce) { .program-setup .swap-in { animation: motion-fade 120ms linear backwards; } }
+html.program-morph::view-transition-group(program-workout) { animation-duration: 380ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); border-radius: var(--radius-lg); overflow: clip; }
+html.program-morph::view-transition-old(program-workout), html.program-morph::view-transition-new(program-workout) { animation-duration: 240ms; height: auto; object-fit: none; }   /* each picture at its own size, top-aligned, cropped by the group: never stretched */
+html.program-morph::view-transition-old(root), html.program-morph::view-transition-new(root) { animation-duration: 220ms; }
 .program-rest { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--font-label); }
 .program-manage { margin-top: var(--space-3); padding: 0 var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
 .program-manage[open] { padding-bottom: var(--space-4); }
@@ -187,18 +207,14 @@ html:has(.program-save:not([hidden])) { scroll-padding-bottom: calc(var(--app-ta
 .program-sheet h2:focus { outline: none; }
 .program-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Sets per muscle for the whole program (2026-12-05): whole sets, helper sets beside them (as on the History page). */
+/* Sets per muscle for the whole program: a plain list, "Chest 9", main sets only (Feel Plan, 2026-12-21). */
 .program-sets { margin-top: var(--space-5); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
 .program-sets > h2 { margin: 0; }
-.program-sets-missing, .program-sets-note { margin-top: var(--space-3); overflow-wrap: anywhere; }
-.program-sets-missing { color: var(--amber); font-weight: var(--weight-text); }   /* the one warning: a muscle with no sets at all */
-.program-sets-details > summary { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-2); color: var(--primary); font-weight: var(--weight-control); cursor: pointer; }
+.program-sets-details > summary { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-2); color: var(--primary); font-weight: var(--weight-control); cursor: pointer; }   /* the coach's How this works */
 .program-sets-list { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
-.program-sets-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-raised); }
-.program-sets-name { font-weight: var(--weight-text); overflow-wrap: anywhere; }
-.program-sets-count { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-2); font-variant-numeric: tabular-nums; text-align: right; }
-.program-sets-count span { color: var(--muted); font-size: .8125rem; }
-.program-sets-none .program-sets-count strong { color: var(--muted); font-weight: var(--weight-text); }
+.program-sets-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding: var(--space-1) 0; }
+.program-sets-name { min-width: 0; overflow-wrap: anywhere; }
+.program-sets-count { flex: none; font-variant-numeric: tabular-nums; font-weight: var(--weight-text); }
 
 /* One picker opens inside the day being edited. */
 .program-picker { margin-top: var(--space-4); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }

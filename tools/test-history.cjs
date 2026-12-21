@@ -421,7 +421,7 @@ test('the builder\'s words: the lead by schedule, five named against six counted
   assert.equal(text({ helperOnly: six, missing: six }).helperOnly, '6 muscles get only helper sets, such as A, B, and C. The list below shows each one.');
   const both = text({ noSets: m('Quads'), helperOnly: m('Glutes'), missing: m('Quads', 'Glutes') });
   assert.deepEqual([both.noSets.startsWith('No sets yet for Quads.'), both.helperOnly, both.done], [true, 'Only helper sets for Glutes.', '']);
-  assert.ok(/W\.planText\(/.test(fs.readFileSync(path.join(root, 'program-setup.js'), 'utf8')), 'the builder takes its words from weekly-sets.js');
+  assert.ok(/W\.planList\(/.test(fs.readFileSync(path.join(root, 'program-setup.js'), 'utf8')), 'the builder takes its list from weekly-sets.js (plain since the Feel Plan, 2026-12-21; planText stays for other uses)');
 });
 test('a month step: back and forward across a year, and back to the same month', () => {
   assert.deepEqual(W.shiftMonth(2026, 12, -1), { year: 2026, month: 11 });

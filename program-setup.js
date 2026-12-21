@@ -1,10 +1,11 @@
 // The Program page (program.html). The rules are in program.js. This file only draws them.
 //   list:  one box per saved program, the one in use first (program.html, or ?list=1)
-//   week:  a program as a week, one small card a day (?program=<id>)
-//   day:   one day of it. An exercise's controls show when it is tapped (?program=<id>&day=<day id>)
+//   week:  a program, one collapsed card per different workout (?program=<id>)
+//   workout: one workout to look at, with Edit (?program=<id>&workout=<day id>; Feel Plan, 2026-12-21)
+//   day:   one day of it to edit. An exercise's controls show when it is tapped (?program=<id>&day=<day id>)
 //   new:   split, schedule, the short questions, then the same week and day views to fill it in (?new=1)
-// With no program at all the page opens on the first step of a new one. With one, the one in use, program.html opens
-// its week, and "Programs" above it leads to the list.
+// With no program at all the page opens on the first step of a new one. With one in use, program.html opens on it,
+// also when others are saved, and "All programs" above it leads to the list (program.html?list=1).
 (() => {
   const { workoutStorage: storage, workoutProgram: P } = window;
   const main = document.querySelector('[data-setup]');
@@ -85,11 +86,11 @@
     // As it was read: original is its template (no skips), opened the whole program, originalSnapshot the stored text.
     original: null, opened: null, originalSnapshot,
     coachHowOpen: false, // the coach's How this works, open or closed across redraws
-    setsOpen: false,     // the Sets per muscle list and the Program settings, open or closed across redraws
     manageOpen: false,
   };
   let programDirty = false;
   let savingProgram = false;
+  const EDIT_STEPS = ['week', 'workout', 'day'];   // the views of a program, where its save bar shows
 
   // Shown above the tab bar while a saved program has changes that aren't saved yet.
   const saveBar = el('div', { class: 'program-save', role: 'group', 'aria-label': 'Unsaved changes', hidden: true },
@@ -105,7 +106,7 @@
   function setProgramDirty(dirty) {
     if (programDirty === dirty) return;
     programDirty = dirty;
-    saveBar.hidden = !dirty || state.mode === 'new' || !['week', 'day'].includes(state.step);
+    saveBar.hidden = !dirty || state.mode === 'new' || !EDIT_STEPS.includes(state.step);
     if (dirty) say('');
     tell(dirty && !saveBar.hidden ? 'Not saved. Save changes is at the end of the page.' : '');
     if (dirty) window.addEventListener('beforeunload', warnBeforeLeaving);
@@ -135,23 +136,24 @@
   // ---------- moving between the views ----------
   // Every view is an entry in the browser's history, so Back goes from a day to its week to the list. work says what an
   // entry is about: moving inside one piece of work keeps its unsaved changes, and leaving it asks first.
-  const stepOrder = ['list', 'split', 'schedule', 'questions', 'week', 'day'];
+  const stepOrder = ['list', 'split', 'schedule', 'questions', 'week', 'workout', 'day'];
   const workNow = () => state.mode === 'new' ? 'new' : state.mode ? `program:${state.program.id ?? ''}` : null;
   const addressOf = () => state.step === 'list' ? 'program.html?list=1' : state.mode === 'new' ? 'program.html?new=1'
-    : `program.html?program=${encodeURIComponent(state.program.id ?? '')}${state.step === 'day' ? `&day=${encodeURIComponent(state.dayId)}` : ''}`;
+    : `program.html?program=${encodeURIComponent(state.program.id ?? '')}${state.step === 'day' ? `&day=${encodeURIComponent(state.dayId)}`
+      : state.step === 'workout' ? `&workout=${encodeURIComponent(state.dayId)}` : ''}`;
   // What the page is about, for the browser's tab and its history: each view is an entry of its own there.
   function nameThePage() {
     const { step, mode, program } = state;
-    const day = step === 'day' ? program.days.find(other => other.id === state.dayId)?.name : null;
-    document.title = [day, step === 'list' ? 'Programs' : mode === 'new' ? 'New program' : program.name, 'Workout Optimizer'].filter(Boolean).join(' · ');
+    const day = ['day', 'workout'].includes(step) ? program?.days.find(other => other.id === state.dayId)?.name : null;
+    document.title = [day, step === 'list' ? 'Programs' : mode === 'new' ? 'New program' : program?.name, 'Workout Optimizer'].filter(Boolean).join(' · ');
   }
   const entryOf = () => ({ step: state.step, dayId: state.dayId, work: workNow() });
 
   function render(focus) {
-    const steps = { list: listStep, split: splitStep, schedule: scheduleStep, questions: questionsStep, week: weekStep, day: dayStep };
+    const steps = { list: listStep, split: splitStep, schedule: scheduleStep, questions: questionsStep, week: weekStep, workout: workoutStep, day: dayStep };
     for (const kept of [statusLine, spoken, saveBar]) kept.classList.remove('swap-in');   // kept across redraws, and must not slide again
     main.replaceChildren(...steps[state.step]().flat().filter(Boolean), statusLine, spoken, saveBar);
-    saveBar.hidden = !programDirty || state.mode === 'new' || !['week', 'day'].includes(state.step);
+    saveBar.hidden = !programDirty || state.mode === 'new' || !EDIT_STEPS.includes(state.step);
     const target = focus ? main.querySelector(focus) : null;
     // A button that has just been turned off can't take focus, so it goes to the next one in its row.
     const usable = target?.disabled ? target.closest('.program-exercise-edit')?.querySelector('button:not(:disabled)') : target;
@@ -169,7 +171,7 @@
     render(focus);
     // A new step slides in from the side it comes from (P8; review D1-1 S7): from the right going on, from the left
     // going back. Only a change of step moves, not a redraw inside one; styles.css runs it only without reduced motion.
-    if (moving) for (const child of main.children) {
+    if (moving && !morphing) for (const child of main.children) {
       child.style.setProperty('--swap-from', forward ? '16px' : '-16px');
       child.classList.add('swap-in');
     }
@@ -187,10 +189,10 @@
   }
   // A Back button on the page: the browser's own Back when this page made the entry, so the history never piles up.
   // step: where it leads when there is nothing behind it (the page was opened there by a link).
-  function back(step) {
+  function back(step, dayId = null) {
     if (history.state?.inside) return history.back();
     if (step === 'list' && !discardProgramEdits()) return;
-    go(step, { replace: true });
+    go(step, { replace: true, dayId });
   }
   window.addEventListener('popstate', event => {
     const entry = event.state ?? {};
@@ -210,9 +212,52 @@
     if (!inside) return openAddress();
     const before = state.step;
     const from = state.dayId;
+    // The state changes at once, so a second Back before the page is drawn finds it as it is (review 2, C4); the
+    // transition only draws it.
     Object.assign(state, { step: entry.step, dayId: entry.dayId ?? null });
-    arrive(before, before === 'day' && state.step === 'week' ? byKey(`open-${from}`) : 'h1');
+    const card = cardOf(from);
+    const update = () => arrive(before, ['day', 'workout'].includes(before) && state.step === 'week' ? byKey(`open-${card}`)
+      : before === 'day' && state.step === 'workout' ? byKey('edit') : 'h1');
+    // Back from a workout, its page closes into its card again, unless the browser has already animated it (the
+    // iPhone's edge swipe: hasUAVisualTransition, review 1 S2).
+    if (before === 'workout' && entry.step === 'week' && !event.hasUAVisualTransition) morph(main.querySelector('[data-workout-page]'), update, () => main.querySelector(`[data-card="${CSS.escape(card ?? '')}"]`));
+    else update();
   });
+
+  // A workout's card opens into its page, and the page closes into it (Feel Plan, 2026-12-21): the browser's view
+  // transition carries the one into the other (styles in program.css). Under reduced motion, or in a browser without
+  // it, the page is simply drawn, and the step's own short fade shows it.
+  let morphing = false;
+  let latestMorph = null;   // the transition running now: only it cleans up after itself
+  function morph(from, update, to) {
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || typeof document.startViewTransition !== 'function' || !from) return update();
+    const root = document.documentElement;
+    from.style.setProperty('view-transition-name', 'program-workout');
+    root.classList.add('program-morph');
+    let target = null;
+    const transition = document.startViewTransition(() => {
+      from.style.removeProperty('view-transition-name');
+      morphing = true;
+      try { update(); } finally { morphing = false; }
+      target = to();
+      target?.style.setProperty('view-transition-name', 'program-workout');
+    });
+    latestMorph = transition;
+    transition.ready.catch(() => {});   // skipped by a newer one: nothing to show
+    transition.finished.catch(() => {}).finally(() => {
+      target?.style.removeProperty('view-transition-name');
+      if (latestMorph !== transition) return;
+      latestMorph = null;
+      root.classList.remove('program-morph');
+    });
+  }
+  // The card a day is on: its group's first day.
+  const cardOf = dayId => {
+    if (!state.program || dayId === null) return dayId;
+    return W().workoutCards(state.program, P).find(card => card.dayIds.includes(dayId))?.id ?? dayId;
+  };
+  const W = () => window.weeklySets;
 
   // Opens what the address asks for: a program, a new one, or the list.
   function openAddress(focus = 'h1', moving = true) {
@@ -224,9 +269,10 @@
     if (found && !P.blocking(found).length) {
       load(found, found === active ? 'active' : 'saved');
       const day = found.days.find(other => other.id === params.get('day'));
-      Object.assign(state, { step: day ? 'day' : 'week', dayId: day?.id ?? null });
+      const workout = found.days.find(other => other.id === params.get('workout'));
+      Object.assign(state, { step: day ? 'day' : workout ? 'workout' : 'week', dayId: day?.id ?? workout?.id ?? null });
     } else if ((params.has('new') && !setupOver) || (!active && !saved.length)) startNew();
-    else if (active && !saved.length && !params.has('list') && !params.has('new') && id === null && !P.blocking(active).length) {
+    else if (active && !params.has('list') && !params.has('new') && id === null && !P.blocking(active).length) {
       load(active, 'active');
       Object.assign(state, { step: 'week', dayId: null });
     }
@@ -477,6 +523,10 @@
   }
 
   // ---------- step 3: the short questions ----------
+  // The usual effort: the same four choices as the logger's RIR (Feel Plan, 2026-12-21). F is 0 reps left (failure),
+  // 3+ is saved as 3, and an older answer of 4 shows as 3+ (it is kept as it is until another is picked).
+  const EFFORTS = [[0, 'F'], [1, '1'], [2, '2'], [3, '3+']];
+  const effortShown = rir => (rir >= 3 ? 3 : rir);
   function questionsStep() {
     const question = (title, ...content) => el('div', { class: 'program-question' }, el('h2', {}, title), ...content);
     const sameRange = range => !state.customRange && range[0] === state.repRange[0] && range[1] === state.repRange[1];
@@ -501,7 +551,11 @@
         number(state.repRange[1], event => { state.repRange[1] = Number(event.target.value); }, 'Most reps'), 'reps') : null,
       el('p', { class: 'program-hint' }, 'Every exercise starts on this range. You can change it for one exercise in the next step.')),
       question('When you stop a set, how many more reps could you usually do?', el('div', { class: 'program-chips', role: 'group', 'aria-label': 'Reps usually left' },
-        ...[0, 1, 2, 3, 4].map(rir => toggle(rir === 4 ? '4+' : String(rir), state.usualEffort === rir, () => { state.usualEffort = rir; render(byKey(`effort-${rir}`)); }, `effort-${rir}`))),
+        ...EFFORTS.map(([rir, label]) => {
+          const button = toggle(label, effortShown(state.usualEffort) === rir, () => { state.usualEffort = rir; render(byKey(`effort-${rir}`)); }, `effort-${rir}`, rir === 0 ? 'program-effort-failure' : '');
+          if (rir === 0) button.setAttribute('aria-label', 'Failure');
+          return button;
+        })),
       el('p', { class: 'program-hint' }, 'We recommend stopping 0–2 reps short of failure. This is what the app assumes for a set you don\'t rate.')),
       question('What\'s the smallest jump in weight you can make?',
         jump('barbell', 'Barbell'), jump('dumbbell', 'Dumbbells, per dumbbell'), jump('smith', 'Smith machine'),
@@ -593,8 +647,8 @@
     const own = program.exercises[id];
     return Array.isArray(own?.repRange) ? own.repRange : program.repRange;
   };
-  const backLink = (label, step) => el('button', { class: 'app-back program-back', type: 'button', 'data-key': 'back', onclick: () => back(step) },
-    el('span', { class: 'app-back-chevron', 'aria-hidden': 'true' }), el('span', {}, label), el('span', { class: 'app-sr' }, ', back'));
+  const backLink = (label, step, dayId = null) => el('button', { class: 'app-back program-back', type: 'button', 'data-key': 'back', onclick: () => back(step, dayId) },
+    el('span', { class: 'app-back-chevron', 'aria-hidden': 'true' }), el('span', {}, label), label === 'Back' ? null : el('span', { class: 'app-sr' }, ', back'));
 
   // ---------- the question sheet ----------
   // A small sheet (styles.css .start-sheet) with one question. choices: [{ label, value, primary }]. Gives the value
@@ -763,39 +817,44 @@
       return {};
     }
   }
-  // One day as a small card: when, its name, its muscles, one line an exercise. The whole card opens the day.
-  function dayCard(program, { day, when, short }, marked) {
-    const mark = marked[day.id] ?? null;
-    const muscles = dayMuscles(day);
-    return el('li', { class: `program-card${mark ? ' is-marked' : ''}`, 'data-day': day.id },
+  // One collapsed card per different workout (Feel Plan, 2026-12-21): its name, the days it comes up on (a weekly
+  // program's weekdays) and the mark of today's, a missed or the next one. The whole card opens the workout's page; in
+  // a new program's setup it opens the day to fill in.
+  const MARK_ORDER = ['Missed', 'Today', 'Done today', 'Next'];
+  function workoutCard(program, card, marked) {
+    const fresh = state.mode === 'new';
+    const mark = MARK_ORDER.find(word => card.dayIds.some(id => marked[id] === word)) ?? null;
+    const days = card.kind === 'weekly' ? card.short.join(' · ') : '';
+    const spokenDays = card.kind === 'weekly' ? listNames.format(card.when) : '';
+    const day = program.days.find(other => other.id === card.id);
+    const empty = !day?.exercises.length;
+    const open = event => fresh ? go('day', { dayId: card.id }) : latestMorph || state.step !== 'week' ? null
+      : morph(event.currentTarget.closest('.program-card'), () => go('workout', { dayId: card.id }), () => main.querySelector('[data-workout-page]'));
+    return el('li', { class: `program-card${mark ? ' is-marked' : ''}`, 'data-day': card.id, 'data-card': card.id, 'data-days': card.dayIds.join(' ') },
       el('div', { class: 'program-card-head' },
-        el('h2', {}, el('button', { class: 'program-open', type: 'button', 'data-key': `open-${day.id}`, onclick: () => go('day', { dayId: day.id }) },
-          el('span', { class: 'program-card-when' }, el('span', { 'aria-hidden': 'true' }, short), el('span', { class: 'program-sr' }, `${when}, `)), ' ', day.name)),
+        el('h2', {}, el('button', { class: 'program-open', type: 'button', 'data-key': `open-${card.id}`, onclick: open },
+          el('span', { class: 'program-card-name' }, card.name),
+          days ? el('span', { class: 'program-card-days' }, el('span', { 'aria-hidden': 'true' }, days), el('span', { class: 'program-sr' }, `, ${spokenDays}`)) : null,
+          fresh && empty ? el('span', { class: 'program-card-empty' }, el('span', { class: 'program-sr' }, ', '), 'Add exercises') : null)),
         mark ? el('span', { class: 'program-chip' }, mark) : null,
-        el('span', { class: 'program-card-sets' }, day.exercises.length ? plural(setsOf(day), 'set') : null),
-        el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›')),
-      el('p', { class: 'program-card-muscles' }, shortList(muscles, 4)),
-      day.exercises.length ? el('ul', { class: 'program-lines' }, ...day.exercises.map(entry => {
-        const range = rangeOf(program, entry.exerciseId);
-        return el('li', {}, el('span', { class: 'program-line-name' }, exerciseName(entry.exerciseId)), ' ',
-          el('span', { class: 'program-line-plan' }, `${entry.sets} × ${range[0]}–${range[1]}`));
-      })) : el('p', { class: 'program-card-empty' }, 'Add exercises'));
+        el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›')));
   }
 
   function weekStep() {
     const program = state.program;
     const fresh = state.mode === 'new';
-    const { kind, cards, rest } = P.outline(program);
+    const { kind, cards: places, rest } = P.outline(program);
     const marked = markedDays(program);
     const agenda = fresh && kind !== 'flexible' ? P.agenda({ program, date: program.startDate }) : null;
     const first = agenda?.open ?? agenda?.next;
     return [
-      fresh ? null : backLink('Programs', 'list'),
+      fresh ? null : state.mode === 'saved' ? backLink('All programs', 'list')
+        : el('button', { class: 'program-all', type: 'button', 'data-key': 'all-programs', onclick: () => { if (discardProgramEdits()) go('list'); } }, 'All programs'),
       fresh ? heading('Build your week', 4) : el('div', { class: 'program-title' }, heading(program.name), state.mode === 'active' ? el('span', { class: 'program-chip' }, 'Active') : null),
-      el('p', { class: 'program-summary' }, fresh ? `${program.name}. Tap a day to add its exercises.` : `${scheduleWords(program)} · ${plural(program.days.reduce((sum, day) => sum + setsOf(day), 0), 'set')}`),
+      el('p', { class: 'program-summary' }, fresh ? `${program.name}. Tap a day to add its exercises.` : `${kind === 'weekly' ? `${plural(places.length, 'day')} a week` : scheduleWords(program)} · ${plural(program.days.reduce((sum, day) => sum + setsOf(day), 0), 'set')}`),
       state.mode === 'saved' ? el('button', { class: 'button button-primary program-swap', type: 'button', 'data-key': 'swap', onclick: () => swapTo(program) }, readPrograms().active ? 'Swap to this program' : 'Use this program') : null,
       state.unitNote ? el('p', { class: 'program-hint', role: 'status' }, `You changed to ${state.unitNote}, so each exercise's weight jump was set again. Check the ones you had changed.`) : null,
-      el('ol', { class: 'program-cards' }, ...cards.map(card => dayCard(program, card, marked))),
+      el('ol', { class: 'program-cards' }, ...window.weeklySets.workoutCards(program, P).map(card => workoutCard(program, card, marked))),
       rest.length ? el('p', { class: 'program-rest' }, `Rest: ${rest.join(', ')}`) : null,
       fresh ? [workoutMode(program), nameField(program)] : null,
       setsCheck(program),
@@ -852,30 +911,20 @@
   }
 
 
-  // Sets per muscle for the whole program (added 2026-12-05; Programs - Template Builder, "Consider"), counted by
-  // weeklySets.planSets: whole sets where a muscle is a main muscle, helper sets beside them, never added in. The words
-  // are weeklySets.planText: muscles the days are meant to train with no sets at all (amber, the one warning), muscles
-  // only helped (plain text, information). Shown once a day has an exercise.
+  // Sets per muscle for the whole program (added 2026-12-05; plain since the Feel Plan, 2026-12-21): "Chest 9", main
+  // sets only, most first, from weeklySets.planSets by its whole-set rule. No lead, no helper lines, no muscles with
+  // none and no warning: those stay in planSets for the coach. Shown once a day has an exercise.
   function setsCheck(program) {
     if (catalogFailed || !window.weeklySets || !program.days.some(day => day.exercises.length)) return null;
     const W = window.weeklySets;
     const counted = W.planSets(program, [...catalog.values()]);
-    const words = W.planText(counted);
+    const rows = W.planList(counted);
+    if (!rows.length) return null;
     return el('section', { class: 'program-sets', 'aria-labelledby': 'program-sets-title', 'data-sets-check': '' },
       el('h2', { id: 'program-sets-title' }, 'Sets per muscle'),
-      el('p', { class: 'program-hint', 'data-sets-lead': '' }, words.lead),
-      words.noSets ? el('p', { class: 'program-sets-missing', 'data-sets-none': '' }, words.noSets) : null,
-      words.helperOnly ? el('p', { class: 'program-sets-note', 'data-sets-helper': '' }, words.helperOnly) : null,
-      words.done ? el('p', { class: 'program-sets-note', 'data-sets-done': '' }, words.done) : null,
-      counted.unknown ? el('p', { class: 'program-hint' }, `${counted.unknown} ${counted.unknown === 1 ? 'set is' : 'sets are'} not counted: the exercise isn't in this library.`) : null,
-      el('details', { class: 'program-sets-details', open: state.setsOpen, ontoggle: event => { state.setsOpen = event.target.open; } },
-        el('summary', { 'data-key': 'sets-check' }, `Sets for each muscle (${counted.muscles.length})`),
-        el('ul', { class: 'program-sets-list' }, ...counted.muscles.map(muscle => {
-          const words = W.rowText(muscle);
-          return el('li', { 'data-muscle': muscle.key.slice('muscle-group:'.length), class: muscle.primarySets ? null : 'program-sets-none' },
-            el('span', { class: 'program-sets-name' }, muscle.label), ' ',
-            el('span', { class: 'program-sets-count' }, el('strong', {}, words.headline), words.detail ? [' ', el('span', {}, words.detail)] : null));
-        }))));
+      el('ul', { class: 'program-sets-list' }, ...rows.map(row => el('li', { 'data-muscle': row.key.slice('muscle-group:'.length) },
+        el('span', { class: 'program-sets-name' }, row.label), ' ',
+        el('span', { class: 'program-sets-count' }, String(row.sets), el('span', { class: 'program-sr' }, row.sets === 1 ? ' set' : ' sets'))))));
   }
 
 
@@ -1081,6 +1130,36 @@
   }
 
 
+  // ---------- one workout, to look at (Feel Plan, 2026-12-21) ----------
+  // Each exercise with its sets and reps, large enough to read, and Edit, which opens the day's editor. A change there
+  // reaches every repeat of the workout (program.js onDay).
+  function workoutStep() {
+    const program = state.program;
+    const card = window.weeklySets.workoutCards(program, P).find(other => other.dayIds.includes(state.dayId));
+    const day = program.days.find(other => other.id === (card?.id ?? state.dayId)) ?? program.days[0];
+    const marked = markedDays(program);
+    const mark = MARK_ORDER.find(word => (card?.dayIds ?? [day.id]).some(id => marked[id] === word)) ?? null;
+    const days = card?.kind === 'weekly' ? card.when.join(' · ') : '';
+    const edit = el('button', { class: `button${day.exercises.length ? '' : ' button-primary'} program-edit`, type: 'button', 'data-key': 'edit',
+      'aria-label': `Edit ${day.name}`, onclick: () => go('day', { dayId: day.id }) }, 'Edit');
+    return [
+      backLink(program.name, 'week'),
+      el('section', { class: 'program-workout', 'data-workout-page': day.id, 'aria-labelledby': 'program-workout-title' },
+        el('div', { class: 'program-workout-head' },
+          el('h1', { tabindex: '-1', id: 'program-workout-title' }, day.name),
+          mark ? el('span', { class: 'program-chip' }, mark) : null),
+        days ? el('p', { class: 'program-workout-days' }, days) : null,
+        day.exercises.length
+          ? el('ol', { class: 'program-workout-list' }, ...day.exercises.map(entry => {
+            const range = rangeOf(program, entry.exerciseId);
+            return el('li', {}, el('span', { class: 'program-workout-name' }, exerciseName(entry.exerciseId)),
+              el('span', { class: 'program-workout-plan' }, `${entry.sets} × ${range[0]}–${range[1]}`));
+          }))
+          : el('p', { class: 'program-day-empty' }, 'No exercises yet.'),
+        edit),
+    ];
+  }
+
   function dayStep() {
     const program = state.program;
     const { cards } = P.outline(program);
@@ -1092,8 +1171,24 @@
     const picking = Boolean(state.picker);
     const step = (card, label, arrow) => card ? el('button', { class: 'button', type: 'button', 'data-key': `day-${label}`, 'aria-label': `${label === 'next' ? 'Next' : 'Previous'} day: ${card.day.name}, ${card.when}`,
       onclick: () => go('day', { dayId: card.day.id, replace: true }) }, arrow < 0 ? '‹ ' : null, `${card.short} ${card.day.name}`, arrow > 0 ? ' ›' : null) : el('span');
+    const fresh = state.mode === 'new';
+    // A program's day is edited from its workout's page, and goes back there (Feel Plan, 2026-12-21). In a new
+    // program's setup it is reached from the week, and steps through the days.
+    const done = () => back('workout', repeats[0].id);
+    const trainsOn = other => {
+      const whenNow = whenOf(other);
+      return el('select', { 'data-key': `weekday-${other.id}`, 'aria-label': repeats.length > 1 ? `${other.name} on ${whenNow}, trains on` : `${other.name} trains on`,
+        onchange: event => moveTo(other, Number(event.target.value)) },
+      ...WEEKDAYS.map(([number, , long]) => {
+        const holder = program.days.find(another => another.id !== other.id && another.weekday === number);
+        // A day of the same workout: swapping with it would change nothing, so it is shown plain and can't be picked.
+        if (holder && repeats.includes(holder)) return el('option', { value: String(number), disabled: true }, long);
+        const holderWhen = holder ? cards.find(card => card.day === holder)?.when ?? holder.name : '';
+        return el('option', { value: String(number), selected: other.weekday === number }, holder ? `${long} (swaps with ${holder.name === other.name ? holderWhen : holder.name})` : long);
+      }));
+    };
     return [
-      backLink('Week', 'week'),
+      fresh ? backLink('Week', 'week') : backLink('Back', 'workout', repeats[0].id),
       heading(day.name),
       el('p', { class: 'program-summary' }, `${when}${day.exercises.length ? ` · ${plural(day.exercises.length, 'exercise')} · ${plural(setsOf(day), 'set')}` : ''}`),
       el('p', { class: 'program-card-muscles' }, shortList(dayMuscles(day), 6)),
@@ -1107,18 +1202,17 @@
         others.length && !day.exercises.length ? field(`Or copy another day into ${day.name}`, el('select', { onchange: event => {
           if (event.target.value) change(P.copyDay(state.program, event.target.value, day.id), byKey('add'));
         } }, el('option', { value: '' }, 'Choose a day'), ...others.map(other => el('option', { value: other.id }, other.name)))) : null),
-      program.schedule === 'weekly' ? field('Trains on', el('select', { 'data-key': `weekday-${day.id}`, 'aria-label': `${day.name} trains on`, onchange: event => moveTo(day, Number(event.target.value)) },
-        ...WEEKDAYS.map(([number, , long]) => {
-          const holder = program.days.find(other => other.id !== day.id && other.weekday === number);
-          return el('option', { value: String(number), selected: day.weekday === number }, holder ? `${long} (swaps with ${holder.name === day.name ? when : holder.name})` : long);
-        }))) : null,
+      // Every day the workout comes up on can be moved here, since the week shows the workout once.
+      program.schedule === 'weekly' ? (repeats.length === 1 ? field('Trains on', trainsOn(day))
+        : el('div', { class: 'program-field program-trains' }, el('span', {}, 'Trains on'), ...repeats.map(trainsOn))) : null,
       state.moved ? el('p', { class: 'program-hint', role: 'status' }, state.moved === todayIso()
         ? 'You moved a training day. The new weekdays apply from today, and everything before today stays as it was planned.'
         : `You moved a training day. Today's workout is already settled, so the new weekdays apply from ${longDate(state.moved)}. Everything before then stays as it was planned.`) : null,
       problemList(),
-      el('div', { class: 'program-day-nav' }, step(cards[at - 1], 'previous', -1), cards[at + 1] ? step(cards[at + 1], 'next', 1)
-        : el('button', { class: `button${state.mode === 'new' && day.exercises.length ? ' button-primary' : ''}`, type: 'button', 'data-key': 'to-week', onclick: () => back('week') }, 'Back to the week')),
-      state.mode === 'new' && !cards[at + 1] ? el('p', { class: 'program-hint' }, 'Start or save the program from the week.') : null,
+      fresh ? el('div', { class: 'program-day-nav' }, step(cards[at - 1], 'previous', -1), cards[at + 1] ? step(cards[at + 1], 'next', 1)
+        : el('button', { class: `button${day.exercises.length ? ' button-primary' : ''}`, type: 'button', 'data-key': 'to-week', onclick: () => back('week') }, 'Back to the week'))
+        : el('div', { class: 'program-day-nav' }, el('span'), el('button', { class: 'button', type: 'button', 'data-key': 'done', onclick: done }, 'Done')),
+      fresh && !cards[at + 1] ? el('p', { class: 'program-hint' }, 'Start or save the program from the week.') : null,
     ];
   }
 
