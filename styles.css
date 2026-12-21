@@ -114,10 +114,50 @@ section[id] { scroll-margin-top: 18px; }
 
 /* Moving between pages fades instead of flashing blank, and the header and tab bar stay put
    (where the browser supports it: Chrome 126+, Safari 18.2+). */
+/* One move per tap (Feel plan, Release 2 prototype, 2026-12-21). app-navigation.js works out the move from the two
+   pages (pageMove: push, reverse, fade, rise, lower) and marks it on <html data-move> before the new page's first
+   frame; the rules below draw it. Push and reverse: 350 ms, no bounce, the page underneath moves 30 % and dims but
+   never leaves. Tabs: a quick fade while the highlight glides (below, with the tab bar). The logger (rise, lower) is a
+   full cover from the bottom. The tab bar and the running workout's bar have names of their own, so they stay put.
+   Reduce Motion: every move is a 150 ms fade, nothing slides. A move between pages is a film that cannot be caught
+   part-way, so they stay short. */
 @view-transition { navigation: auto; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 120ms; }
+:root { --move-page: 350ms; --move-tab: 180ms; --move-calm: 150ms; --ease-page: cubic-bezier(.32, .72, 0, 1); --move-dim: brightness(.6); }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--move-calm); }
+@keyframes page-in-right { from { transform: translateX(100%); } }
+@keyframes page-out-right { to { transform: translateX(100%); } }
+@keyframes page-under-left { to { transform: translateX(-30%); filter: var(--move-dim); } }
+@keyframes page-back-left { from { transform: translateX(-30%); filter: var(--move-dim); } }
+@keyframes page-in-bottom { from { transform: translateY(100%); } }
+@keyframes page-out-bottom { to { transform: translateY(100%); } }
+@keyframes page-dim { to { filter: var(--move-dim); } }
+@keyframes page-undim { from { filter: var(--move-dim); } }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-move="fade"]::view-transition-old(root), html[data-move="fade"]::view-transition-new(root) { animation-duration: var(--move-tab); }
+  html:is([data-move="push"], [data-move="reverse"], [data-move="rise"], [data-move="lower"])::view-transition-old(root),
+  html:is([data-move="push"], [data-move="reverse"], [data-move="rise"], [data-move="lower"])::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-duration: var(--move-page);
+    animation-timing-function: var(--ease-page);
+    animation-fill-mode: both;
+  }
+  /* The page coming on top is drawn over the one going under; on the way back the one leaving is on top. */
+  html[data-move="push"]::view-transition-old(root) { animation-name: page-under-left; }
+  html[data-move="push"]::view-transition-new(root) { animation-name: page-in-right; }
+  html[data-move="reverse"]::view-transition-old(root) { z-index: 1; animation-name: page-out-right; }
+  html[data-move="reverse"]::view-transition-new(root) { animation-name: page-back-left; }
+  html[data-move="rise"]::view-transition-old(root) { animation-name: page-dim; }
+  html[data-move="rise"]::view-transition-new(root) { animation-name: page-in-bottom; }
+  html[data-move="lower"]::view-transition-old(root) { z-index: 1; animation-name: page-out-bottom; }
+  html[data-move="lower"]::view-transition-new(root) { animation-name: page-undim; }
+  /* The edge that slides carries a soft shadow, so the page on top reads as on top. */
+  html[data-move="push"]::view-transition-new(root), html[data-move="reverse"]::view-transition-old(root) { box-shadow: -12px 0 32px #0008; }
+  html[data-move="rise"]::view-transition-new(root), html[data-move="lower"]::view-transition-old(root) { box-shadow: 0 -12px 32px #0008; }
+}
 @media (prefers-reduced-motion: reduce) {
-  @view-transition { navigation: none; }
+  /* Nothing moves or glides: the bars land in place and every picture fades for 150 ms. */
+  ::view-transition-group(*) { animation: none; }
+  ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--move-calm); }
 }
 .site-header { background: var(--bg); view-transition-name: site-header; }
 .header-inner { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 64px; }
@@ -252,6 +292,25 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
   .app-tab { position: relative; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: var(--space-1) 2px; border-radius: var(--radius-lg); color: var(--text); font-size: .6875rem; line-height: 1.2; white-space: nowrap; }
   .app-tab .app-icon { --icon-size: 22px; }
   .app-tab[aria-current] { background: var(--surface-tonal); color: var(--primary); }
+  /* The highlight glides to the new tab (Feel plan, owner's decision) while the page fades. The tab you are on gives
+     its fill a name of its own; each tab's icon and label have theirs, so the fill's picture is the fill alone and the
+     icons are drawn over it, each fading in place from its old look to its new. */
+  .app-tab[aria-current] { view-transition-name: tab-glide; }
+  .app-tab:nth-child(1) .app-icon { view-transition-name: tab-icon-1; }
+  .app-tab:nth-child(2) .app-icon { view-transition-name: tab-icon-2; }
+  .app-tab:nth-child(3) .app-icon { view-transition-name: tab-icon-3; }
+  .app-tab:nth-child(4) .app-icon { view-transition-name: tab-icon-4; }
+  .app-tab:nth-child(5) .app-icon { view-transition-name: tab-icon-5; }
+  .app-tab:nth-child(1) .app-tab-label { view-transition-name: tab-label-1; }
+  .app-tab:nth-child(2) .app-tab-label { view-transition-name: tab-label-2; }
+  .app-tab:nth-child(3) .app-tab-label { view-transition-name: tab-label-3; }
+  .app-tab:nth-child(4) .app-tab-label { view-transition-name: tab-label-4; }
+  .app-tab:nth-child(5) .app-tab-label { view-transition-name: tab-label-5; }
+  ::view-transition-group(tab-glide) { border-radius: var(--radius-lg); }
+  @media (prefers-reduced-motion: no-preference) {
+    ::view-transition-group(tab-glide) { animation-duration: 300ms; animation-timing-function: var(--ease); }
+    ::view-transition-old(tab-glide), ::view-transition-new(tab-glide) { animation-duration: 200ms; }
+  }
   .app-start { width: 52px; height: 52px; margin-inline-start: var(--space-1); }
   .app-start-glyph { width: 22px; height: 22px; }
 }
@@ -875,3 +934,20 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
   :is(.ex-done, .ex-next):active:not(:has(:is(a, button):active)) { filter: brightness(1.25); }
   .button-primary:active, .app-start:active { transform: none; }
 }
+/* Pressed at touch-down (Feel plan, Release 2 prototype, 2026-12-21): app-navigation.js marks the tapped tab, row or
+   card .is-pressed on the first touch and keeps it until the page it opens shows, so the tap is answered before anything
+   loads. It goes in at once (no easing in: a press that lags reads as a missed tap) and out with the usual press time. */
+.is-pressed:is(.app-tab, .settings-link, .exercise-result, .home-preview, .program-card, .program-box, .program-exercise-open) { background: var(--surface-raised); transition-duration: 0s; }
+.app-tab.is-pressed[aria-current] { background: color-mix(in srgb, var(--primary) 22%, var(--surface-tonal)); }
+@media (prefers-reduced-motion: no-preference) {
+  .is-pressed:is(.app-tab, .app-back) { scale: .95; transition-duration: 0s; }
+  .is-pressed:is(.workout-bar, .settings-link, .exercise-result, .home-preview, .program-card, .program-box, .program-exercise-open, .history-page .row) { scale: .98; transition-duration: 0s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-pressed { filter: brightness(1.25); }
+}
+
+/* The tap-to-first-frame readout (app-navigation.js): a prototype tool for the owner and the lead, on wherever this is
+   not the live app, hidden with ?timing=0. It takes no taps, and sits at the foot of the page's top area, left, small
+   and see-through, so Home's gear and a page's back link stay in sight (review Could 10). */
+.feel-timing { position: fixed; z-index: 50; inset-block-start: calc(env(safe-area-inset-top, 0px) + 56px); inset-inline-start: 4px; max-width: calc(100% - 8px); padding: 4px 6px; border-radius: var(--radius-sm); background: #000a; color: #fff; font: 10px/1.3 ui-monospace, Menlo, monospace; white-space: pre; pointer-events: none; }

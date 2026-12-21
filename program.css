@@ -151,12 +151,17 @@
 .program-workout-plan { flex: none; color: var(--text-soft); font-variant-numeric: tabular-nums; }
 .program-edit { width: 100%; margin-top: var(--space-4); }
 .program-trains { gap: var(--space-2); }
-/* The card opening into its page (program-setup.js morph): only without reduced motion, which never starts it.
-   Under Reduce Motion a view comes in with a short fade (opacity only), as the brief asks. */
+/* The zoom (program-setup.js, Feel plan Release 2 prototype): a card grows into its workout's page and closes back,
+   drawn by springs in script, so it can be caught. One of the two views is a still copy for the length of the move;
+   the page on top gets the page colour, so the one under shows only outside its clip. A catcher over the page takes the
+   touch that turns it back; the tab bar stays above it. Under Reduce Motion the zoom never starts: a view comes in with
+   a short fade (opacity only). */
 @media (prefers-reduced-motion: reduce) { .program-setup .swap-in { animation: motion-fade 120ms linear backwards; } }
-html.program-morph::view-transition-group(program-workout) { animation-duration: 380ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); border-radius: var(--radius-lg); overflow: clip; }
-html.program-morph::view-transition-old(program-workout), html.program-morph::view-transition-new(program-workout) { animation-duration: 240ms; height: auto; object-fit: none; }   /* each picture at its own size, top-aligned, cropped by the group: never stretched */
-html.program-morph::view-transition-old(root), html.program-morph::view-transition-new(root) { animation-duration: 220ms; }
+.program-zoom-copy { position: fixed; margin: 0; overflow: hidden; pointer-events: none; background: var(--bg); }
+.program-zoom-copy.is-under { z-index: 0; }
+.program-zoom-copy.is-top { z-index: 5; }
+main.program-zoom-top { position: relative; z-index: 1; background: var(--bg); }
+.program-zoom-catch { position: fixed; inset: 0; z-index: 5; touch-action: none; }
 .program-rest { margin: var(--space-2) 0 0; color: var(--muted); font-size: var(--font-label); }
 .program-manage { margin-top: var(--space-3); padding: 0 var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
 .program-manage[open] { padding-bottom: var(--space-4); }

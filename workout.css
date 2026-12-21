@@ -264,6 +264,28 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
   .banner-check { animation: pop-in 460ms 120ms cubic-bezier(.34, 1.56, .64, 1) both; }
   .banner-check path { stroke-dasharray: 1; animation: check-draw 300ms 360ms ease-out both; }
 }
+/* The set-row burst for a new best (Feel plan's aha moment, Release 2 prototype, 2026-12-21): 400 ms, starting on the
+   frame the tick pops. A wash of the best's colour crosses the row and a ring bursts from "New best", all drawn inside
+   the row's own cells (clipped there): the row never moves and nothing reaches the next set's boxes. Once per exercise
+   per workout (workout.js). Reduced motion: "New best" fades in, nothing else. */
+.row-burst .col-weight { position: relative; overflow: clip; }
+@media (prefers-reduced-motion: no-preference) {
+  .row-burst > * { animation: best-wash 400ms ease-out; }
+  .row-burst .set-best { transform-origin: 0 50%; animation: best-label 400ms cubic-bezier(.34, 1.56, .64, 1) both; }
+  .row-burst .col-weight::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 30% 70%, color-mix(in srgb, var(--chart-strength) 55%, transparent) 0 18%, transparent 19% 100%),
+      radial-gradient(circle at 30% 70%, transparent 0 34%, color-mix(in srgb, var(--chart-strength) 70%, transparent) 35% 38%, transparent 39%);
+    animation: best-ring 400ms ease-out both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-burst .set-best { animation: best-calm 400ms ease-out both; }
+}
+@keyframes best-wash { from { background: color-mix(in srgb, var(--chart-strength) 30%, transparent); } }
+@keyframes best-label { from { transform: scale(.6); opacity: 0; } 50% { opacity: 1; } }
+@keyframes best-ring { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes best-calm { from { opacity: 0; } }
 @keyframes tick-pop { from { transform: scale(.7); } 60% { transform: scale(1.12); } to { transform: none; } }
 @keyframes row-flash { from { background: color-mix(in srgb, var(--green) 26%, transparent); } }
 

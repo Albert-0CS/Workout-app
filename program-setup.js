@@ -185,7 +185,8 @@
     Object.assign(state, { step, dayId });
     if (step === 'list') Object.assign(state, { mode: null, program: null });
     history[replace ? 'replaceState' : 'pushState']({ ...entryOf(), inside: !replace || Boolean(history.state?.inside) }, '', addressOf());
-    arrive(before, focus);
+    if (morphing) arrive(before, focus);   // drawn inside the zoom
+    else stepMove(before, step, () => arrive(before, focus));
   }
   // A Back button on the page: the browser's own Back when this page made the entry, so the history never piles up.
   // step: where it leads when there is nothing behind it (the page was opened there by a link).
@@ -209,7 +210,8 @@
       if (entry.inside) return history.back();
       if (anyProgram()) return go('list', { replace: true });
     }
-    if (!inside) return openAddress();
+    // Leaving the program (Back twice during a zoom): the zoom ends first, so the list comes with its own move (review Could 1).
+    if (!inside) { zoom.settle(); return openAddress(); }
     const before = state.step;
     const from = state.dayId;
     // The state changes at once, so a second Back before the page is drawn finds it as it is (review 2, C4); the
@@ -218,39 +220,159 @@
     const card = cardOf(from);
     const update = () => arrive(before, ['day', 'workout'].includes(before) && state.step === 'week' ? byKey(`open-${card}`)
       : before === 'day' && state.step === 'workout' ? byKey('edit') : 'h1');
+    // Back or forward while the zoom moves (a touch on it goes this way too): it turns back from where it is.
+    // The iPhone's own swipe has already drawn its move: the zoom ends at once instead.
+    if (zoom.running()) {
+      if (event.hasUAVisualTransition) { zoom.settle(); return update(); }
+      return void zoom.reverse(update);
+    }
     // Back from a workout, its page closes into its card again, unless the browser has already animated it (the
     // iPhone's edge swipe: hasUAVisualTransition, review 1 S2).
-    if (before === 'workout' && entry.step === 'week' && !event.hasUAVisualTransition) morph(main.querySelector('[data-workout-page]'), update, () => main.querySelector(`[data-card="${CSS.escape(card ?? '')}"]`));
-    else update();
+    if (before === 'workout' && entry.step === 'week' && !event.hasUAVisualTransition) zoom.close(main.querySelector('[data-workout-page]'), update, () => main.querySelector(`[data-card="${CSS.escape(card ?? '')}"]`));
+    else if (event.hasUAVisualTransition) update();
+    else stepMove(before, state.step, update);
   });
 
-  // A workout's card opens into its page, and the page closes into it (Feel Plan, 2026-12-21): the browser's view
-  // transition carries the one into the other (styles in program.css). Under reduced motion, or in a browser without
-  // it, the page is simply drawn, and the step's own short fade shows it.
-  let morphing = false;
-  let latestMorph = null;   // the transition running now: only it cleans up after itself
-  function morph(from, update, to) {
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || typeof document.startViewTransition !== 'function' || !from) return update();
+  // The zoom (Feel plan, Release 2 prototype, 2026-12-21): a workout's card grows into its page and the page closes
+  // back into it, drawn with the springs in motion.js (response .38, no bounce), so it can be caught and turned back
+  // part-way: a touch while it moves, or Back, reverses it from where it is, at the speed it has. The page on top is
+  // clipped from the card's rectangle to the whole page while the program under it dims; one of the two is the page
+  // itself and the other a still copy (aria-hidden, inert) that goes when the move ends. A catcher above the page takes
+  // the touch, so nothing under it is pressed by it; the tab bar stays tappable. Reduce Motion, or no motion.js: the
+  // page is drawn at once and the step's own short fade shows it (program.css).
+  let morphing = false;   // a step drawn by the zoom or a page move: the step's own slide stays off
+  const zoom = (() => {
+    const RESPONSE = .38;
+    const WHOLE = 1000;   // the move runs from 0 to 1000 (motion.js ends a spring within .4 of its end: on 0 to 1 that would be too soon)
+    let run = null;   // { mover, real: 'top' | 'under', topEl, underEl, copy, catcher, card, target, pending }
+    const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !window.motion;
+    const drawn = draw => { morphing = true; try { draw(); } finally { morphing = false; } };
+    function copyOf(node, className) {
+      const box = node.getBoundingClientRect();
+      const copy = document.createElement('div');
+      copy.className = `${node.className} program-zoom-copy ${className}`;
+      copy.setAttribute('aria-hidden', 'true');
+      copy.inert = true;
+      for (const child of node.children) copy.append(child.cloneNode(true));
+      // A div does not get the rules written for main (its padding): it takes main's own, so nothing shifts (review S3).
+      const own = getComputedStyle(node);
+      Object.assign(copy.style, { top: `${box.top}px`, left: `${box.left}px`, width: `${box.width}px`, height: `${box.height}px`,
+        padding: own.padding, boxSizing: own.boxSizing });
+      document.body.append(copy);
+      return copy;
+    }
+    function apply(p) {
+      const { topEl, underEl, card } = run;
+      const box = topEl.getBoundingClientRect();
+      const k = 1 - p;
+      const view = { top: Math.max(box.top, 0), bottom: Math.min(box.bottom, innerHeight), left: box.left, right: box.right };
+      const edge = (from, to) => from + (to - from) * p;
+      const inset = [edge(card.top, view.top) - box.top, box.right - edge(card.right, view.right), box.bottom - edge(card.bottom, view.bottom), edge(card.left, view.left) - box.left]
+        .map(v => `${Math.max(0, v).toFixed(1)}px`).join(' ');
+      topEl.style.clipPath = `inset(${inset} round ${(16 * k).toFixed(1)}px)`;
+      topEl.style.opacity = Math.min(1, Math.max(0, p * 2.5)).toFixed(3);
+      underEl.style.filter = `brightness(${(1 - .35 * Math.max(0, Math.min(1, p))).toFixed(3)})`;
+    }
+    function cleanup() {
+      const r = run;
+      run = null;
+      if (r.restoration) history.scrollRestoration = r.restoration;
+      r.copy.remove();
+      r.catcher.remove();
+      for (const node of [main]) { node.style.removeProperty('clip-path'); node.style.removeProperty('opacity'); node.style.removeProperty('filter'); }
+      main.classList.remove('program-zoom-top', 'program-zoom-under');
+    }
+    function finish() {
+      if (!run) return;
+      const showing = run.mover.value >= WHOLE / 2 ? 'top' : 'under';
+      const pending = showing !== run.real ? run.pending : null;
+      // An open turned back ends where the program was, not on its card centred (review S4).
+      const scroll = pending && showing === 'under' ? run.scrollY : null;
+      cleanup();
+      if (pending) drawn(pending);
+      if (scroll !== null) window.scrollTo(0, scroll);
+    }
+    function start(r) {
+      run = r;
+      r.catcher = document.createElement('div');
+      r.catcher.className = 'program-zoom-catch';
+      r.catcher.setAttribute('aria-hidden', 'true');
+      r.catcher.addEventListener('pointerdown', event => { event.preventDefault(); catchIt(); });
+      document.body.append(r.catcher);
+      main.classList.add(r.real === 'top' ? 'program-zoom-top' : 'program-zoom-under');
+      // The browser must not move the page on top when the history is walked during the move (review S4).
+      r.restoration = history.scrollRestoration;
+      history.scrollRestoration = 'manual';
+      // Within 3 % of its end the move is over to the eye: it ends there, so the catcher goes as soon as the move looks
+      // still, and a quick tap on the opened page reaches it (review S2).
+      r.mover = window.motion.mover({ value: r.target ? 0 : WHOLE, onUpdate: value => {
+        if (run !== r) return;
+        apply(value / WHOLE);
+        if (Math.abs(value - r.target * WHOLE) < WHOLE * .03) queueMicrotask(() => { if (run === r) zoomApi.settle(); });
+      } });
+      r.mover.aim(r.target * WHOLE, { response: RESPONSE, damping: 1, limit: 1200, done: finish });
+    }
+    // A touch while it moves: the way back, through the history, so Back and the address stay right (popstate then
+    // calls reverse).
+    function catchIt() {
+      if (!run) return;
+      if (run.target === 1) history.back();
+      else history.forward();
+    }
+    const zoomApi = {
+      running: () => Boolean(run),
+      // card: the card's element; draw: draws the workout's page.
+      open(card, draw) {
+        this.settle();
+        if (calm() || !card) return draw();
+        const rect = card.getBoundingClientRect();
+        const scrollY = window.scrollY;
+        const copy = copyOf(main, 'is-under');
+        drawn(draw);
+        start({ real: 'top', topEl: main, underEl: copy, copy, card: rect, target: 1, pending: null, scrollY });
+      },
+      // page: the workout's page now showing; draw: draws the program; cardNow: finds its card once drawn.
+      close(page, draw, cardNow) {
+        this.settle();
+        if (calm() || !page) return draw();
+        const copy = copyOf(main, 'is-top');
+        drawn(draw);
+        const card = cardNow();
+        if (!card) { copy.remove(); return; }
+        start({ real: 'under', topEl: copy, underEl: main, copy, card: card.getBoundingClientRect(), target: 0, pending: null });
+      },
+      // Turns the move back from where it is. draw: draws the step the move now ends on, when the page is not on it.
+      reverse(draw) {
+        if (!run) return false;
+        run.target = run.target ? 0 : 1;
+        run.pending = (run.target ? 'top' : 'under') !== run.real ? draw : null;
+        run.mover.aim(run.target * WHOLE, { response: RESPONSE, damping: 1, limit: 1200, done: finish });
+        return true;
+      },
+      // Ends it at once where it is going (a page change, another move, the iPhone's own swipe).
+      settle() {
+        if (!run) return;
+        run.mover.stop();
+        run.mover.set(run.target * WHOLE);
+        finish();
+      },
+    };
+    return zoomApi;
+  })();
+  window.addEventListener('pageswap', () => zoom.settle());
+  // Program ⇄ All programs is a page move (Feel plan: the list is above the program in use), drawn by the same rules as
+  // moving between pages (styles.css, html[data-move]) in a same-page view transition: never with the zoom.
+  function stepMove(before, after, draw) {
+    const inProgram = step => ['week', 'workout'].includes(step);
+    const move = before === 'list' && inProgram(after) ? 'push' : inProgram(before) && after === 'list' ? 'reverse' : null;
+    if (!move || typeof document.startViewTransition !== 'function' || zoom.running()) return draw();
     const root = document.documentElement;
-    from.style.setProperty('view-transition-name', 'program-workout');
-    root.classList.add('program-morph');
-    let target = null;
-    const transition = document.startViewTransition(() => {
-      from.style.removeProperty('view-transition-name');
-      morphing = true;
-      try { update(); } finally { morphing = false; }
-      target = to();
-      target?.style.setProperty('view-transition-name', 'program-workout');
-    });
-    latestMorph = transition;
-    transition.ready.catch(() => {});   // skipped by a newer one: nothing to show
-    transition.finished.catch(() => {}).finally(() => {
-      target?.style.removeProperty('view-transition-name');
-      if (latestMorph !== transition) return;
-      latestMorph = null;
-      root.classList.remove('program-morph');
-    });
+    const mark = `step-${performance.now()}`;   // only this move's end clears its mark (review Could 7)
+    root.dataset.move = move;
+    root.dataset.moveId = mark;
+    const transition = document.startViewTransition(() => { morphing = true; try { draw(); } finally { morphing = false; } });
+    transition.ready.catch(() => {});
+    transition.finished.catch(() => {}).finally(() => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; } });
   }
   // The card a day is on: its group's first day.
   const cardOf = dayId => {
@@ -278,7 +400,7 @@
     }
     else Object.assign(state, { step: 'list', mode: null, program: null, dayId: null });
     history.replaceState({ ...entryOf(), inside: Boolean(history.state?.inside) }, '', addressOf());
-    arrive(before, focus);
+    stepMove(before, state.step, () => arrive(before, focus));   // Back to the list: a reverse push
   }
   function load(program, mode) {
     const again = state.mode === mode && (state.program?.id ?? null) === (program.id ?? null);
@@ -829,8 +951,8 @@
     const spokenDays = card.kind === 'weekly' ? listNames.format(card.when) : '';
     const day = program.days.find(other => other.id === card.id);
     const empty = !day?.exercises.length;
-    const open = event => fresh ? go('day', { dayId: card.id }) : latestMorph || state.step !== 'week' ? null
-      : morph(event.currentTarget.closest('.program-card'), () => go('workout', { dayId: card.id }), () => main.querySelector('[data-workout-page]'));
+    const open = event => fresh ? go('day', { dayId: card.id }) : zoom.running() || state.step !== 'week' ? null
+      : zoom.open(event.currentTarget.closest('.program-card'), () => go('workout', { dayId: card.id }));
     return el('li', { class: `program-card${mark ? ' is-marked' : ''}`, 'data-day': card.id, 'data-card': card.id, 'data-days': card.dayIds.join(' ') },
       el('div', { class: 'program-card-head' },
         el('h2', {}, el('button', { class: 'program-open', type: 'button', 'data-key': `open-${card.id}`, onclick: open },
