@@ -142,6 +142,9 @@
     const { backup, food: fileFood } = pending;
     let before = null;
     try { before = storage.readProgram(); } catch { /* none */ }
+    // The copy of today's food numbers (food-glance.js, G2) is dropped before anything changes, so no screen paints numbers
+    // from before the restore; the next read writes it again. Settings has no food-glance.js: the key is named here too.
+    try { window.foodGlance ? window.foodGlance.clear() : localStorage.removeItem('workout-optimizer.food-shown'); } catch { /* nothing to clear */ }
     try {
       const done = await storage.restoreBackup(backup, { useProgram });
       pending = null;

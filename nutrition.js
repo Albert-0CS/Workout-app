@@ -9,6 +9,9 @@
 
   const D = window.nutritionData;
   const S = window.nutritionStorage;
+  // food-glance.js (G2): its copy paints the first frame, and its build words the day. Missing (an older page with this
+  // script), the page is read again once, at the start below.
+  const G = window.foodGlance ?? null;
   const $ = selector => document.querySelector(selector);
 
   // ---------- building elements ----------
@@ -68,6 +71,10 @@
   const closeNow = () => { if (SM) SM.closeNow(sheet); else if (sheet.open) sheet.close(); };
 
   function showMessage(text) {
+    // A food log that cannot be read: its copy is not painted again on the next visit (review 1, could 1).
+    G?.clear();
+    endEarly();
+    heldTap = null;
     message.textContent = text;
     message.hidden = false;
     day.hidden = true;
@@ -139,6 +146,44 @@
   });
   const saveFailed = () => toast('That could not be saved. Try again.');
 
+  // ---------- painted from the copy, before the read (G2) ----------
+  // A tap on the day screen, the dock or the menu button while it shows the copy is held (the controls need the read) and
+  // made once after the read: only the last one, found again by its own mark.
+  let heldTap = null;
+  const isEarly = () => day.hasAttribute('data-early');
+  function endEarly() {
+    if (!isEarly()) return;
+    delete day.dataset.early;
+    day.removeAttribute('aria-busy');
+    $('[data-recheck]').style.minHeight = '';
+  }
+  document.addEventListener('click', event => {
+    if (!isEarly()) return;
+    const control = event.target.closest?.('button, a, [role="button"]');
+    if (!control || !(day.contains(control) || dock.contains(control) || control === menuButton)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const attr = [...control.attributes].find(a => a.name.startsWith('data-'));
+    // By its mark and value (a day in the strip, a step), else by its mark alone (Undo's value is the add it takes back).
+    heldTap = attr ? [`[${attr.name}${attr.value ? `="${CSS.escape(attr.value)}"` : ''}]`, `[${attr.name}]`] : null;
+  }, true);
+  function replayTap() {
+    const selectors = heldTap;
+    heldTap = null;
+    const node = selectors ? selectors.map(selector => document.querySelector(selector)).find(Boolean) : null;
+    if (node && !node.disabled && node.getClientRects().length) node.click();
+  }
+  // The room the 2 kg prompt takes between the totals and water and steps (0 without it), kept with the copy.
+  function promptRoom() {
+    try {
+      const extras = $('[data-extras]');
+      const gap = extras.getBoundingClientRect().top - $('[data-summary]').getBoundingClientRect().bottom - parseFloat(getComputedStyle(extras).marginTop);
+      return gap > 0.5 ? { height: Math.round(gap * 10) / 10, width: innerWidth } : null;
+    } catch {
+      return null;
+    }
+  }
+
   // ---------- loading a day ----------
   // Home's Add food links to nutrition.html?add=1: the add sheet opens once, after the first day has loaded.
   let askedToAdd = new URLSearchParams(location.search).get('add') === '1';
@@ -172,6 +217,8 @@
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
       skippedLine.hidden = !skipped;
       skippedLine.textContent = skipped === 1 ? '1 saved record could not be read, so it is not shown.' : `${skipped} saved records could not be read, so they are not shown.`;
+      // A tap held while the copy showed (G2) gives way to what the address asked for.
+      if (askedToAdd || askedFor) heldTap = null; else if (heldTap) replayTap();
       if (askedToAdd) {
         askedToAdd = false;
         // The slot comes from the clock now, not from Home (its page may be hours old). The address loses ?add=1,
@@ -264,7 +311,15 @@
   // with food logged (entries only; never water, steps or weigh-ins). A tap moves the day log to that day.
   const strip = $('[data-strip-days]');
   let stripMonth = null;
-  const longDay = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
+  // The strip's words, from formatters made once (G1's measure, item 6: a toLocaleDateString call per day of the month was
+  // the largest item on this page's first screen). Each gives what toLocaleDateString gave with the same options.
+  const dateWords = {
+    long: new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' }),
+    weekday: new Intl.DateTimeFormat('en-US', { weekday: 'short' }),
+    month: new Intl.DateTimeFormat('en-US', { month: 'short' }),
+    monthYear: new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }),
+  };
+  const longDay = key => { const [y, m, d] = key.split('-').map(Number); return dateWords.long.format(new Date(y, m - 1, d)); };
   const stripRangeNow = () => D.stripRange(state.shown, lastDay());
   function renderStrip() {
     if (!strip || !window.calendarStrip) return;
@@ -278,13 +333,13 @@
       // The lead-in from the month before is drawn as Home draws the next month's first days; the month's 1st then
       // shows its month's name in place of the weekday.
       const before = date < first;
-      days.push({ date, next: before, weekday: from < first && date === first ? when.toLocaleDateString('en-US', { month: 'short' }) : when.toLocaleDateString('en-US', { weekday: 'short' }),
+      days.push({ date, next: before, weekday: from < first && date === first ? dateWords.month.format(when) : dateWords.weekday.format(when),
         number: String(d), dot: !off && dots.has(date), off,
         label: [longDay(date), date === state.today ? 'today' : null, off ? 'not yet' : dots.has(date) ? 'food logged' : null].filter(Boolean).join(', ') });
     }
     const month = first.slice(0, 7);
     const [y, m] = month.split('-').map(Number);
-    const monthName = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const monthName = dateWords.monthYear.format(new Date(y, m - 1, 1));
     $('[data-strip-month]').textContent = monthName;
     $('[data-strip]').setAttribute('aria-label', `${monthName}. Pick a day to see its food.`);
     // A new month (or the first drawing) brings the day shown to the middle; otherwise the strip stays where it was
@@ -310,17 +365,21 @@
   // number landing is seen to move (450 ms); under reduced motion they show the new value at once. key: which bar or
   // circle, kept across redraws. unit: '%' for a bar, '' for a circle.
   const calm = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return true; } };
+  // still: painting from the copy (G2, review 1 M1). The bars and circles are drawn at the copy's values with no fill
+  // movement, so the read moves one only when its number changed, from where the copy put it.
   const lastFill = new Map();
+  let still = false;
   function fillTo(node, key, to, unit) {
     const from = lastFill.get(key) ?? 0;
     lastFill.set(key, to);
     node.style.setProperty('--fill', `${to}${unit}`);
-    if (from === to || calm()) return;
+    if (still || from === to || calm()) return;
     node.style.setProperty('--fill', `${from}${unit}`);
     const start = performance.now();
     const step = now => {
       if (!node.isConnected) return;
-      const t = Math.min(1, (now - start) / 450);
+      // A frame's time can be a little before start: never below the starting value.
+      const t = Math.min(1, Math.max(0, (now - start) / 450));
       node.style.setProperty('--fill', `${Math.round((from + (to - from) * (1 - (1 - t) ** 3)) * 10) / 10}${unit}`);
       if (t < 1) requestAnimationFrame(step);
     };
@@ -352,11 +411,12 @@
       line.progress ? h('p', { class: `macro-left${line.progress.isOver ? ' is-over' : ''}`, text: line.rest, 'aria-hidden': 'true' }) : null);
   }
 
-  function renderSummary() {
-    const summary = D.daySummary(state.entries, state.target);
+  // view: foodGlance.build's, from the read, or (before the read, today only) the copy it saved (G2, 2026-12-21).
+  function renderSummary(view) {
+    const summary = view;
     const { kcal } = summary;
     // The day's diet style in small type next to "of 2,370 kcal" (DS15); an unknown id shows no name.
-    const styleName = summary.hasTarget ? D.styleName(D.styleOf(state.target)) : null;
+    const styleName = view.style;
     const top = h('div', { 'data-kcal': kcal.eaten, role: 'img', 'aria-label': styleName ? `${kcal.label}. Diet style: ${styleName}` : kcal.label },
       h('p', { class: 'kcal-line', 'aria-hidden': 'true' },
         h('span', { class: 'kcal-value', text: kcal.text, 'data-total-kcal': true }),
@@ -364,20 +424,14 @@
         styleName ? h('span', { class: 'kcal-style', 'data-day-style': true, text: styleName }) : null),
       kcal.progress ? h('p', { class: `kcal-left${kcal.progress.isOver ? ' is-over' : ''}`, text: kcal.rest, 'aria-hidden': 'true' }) : null,
       kcal.progress ? bar(kcal.progress, 'bar-kcal', 'kcal') : null);
-    let note = null;
-    // No targets for this day: plain totals, no bars and no "left".
-    if (summary.empty) {
-      note = state.shown === state.today ? 'Nothing logged yet today. Tap Add food after you eat, and it adds up here.' : 'Nothing logged on this day.';
-    } else if (!summary.hasTarget) {
-      note = state.todayTarget ? 'Totals for the day. No targets were set for this day.'
-        : state.targetsOff ? 'Totals for the day. Your targets are turned off.' : 'Totals for the day. Calorie and macro targets are not set up yet.';
-    }
+    // No targets for this day: plain totals, no bars and no "left" (the words are worked out in food-glance.js).
+    const { note } = view;
     // With no targets today, Set your targets opens the setup; About your targets is always there (Day Log note).
     const links = h('div', { class: 'target-links' },
-      !state.todayTarget ? h('button', { class: 'button', type: 'button', text: 'Set your targets', 'data-set-targets': true, onclick: () => { begin(); showTargetSetup(); } }) : null,
+      view.setTargets ? h('button', { class: 'button', type: 'button', text: 'Set your targets', 'data-set-targets': true, onclick: () => { begin(); showTargetSetup(); } }) : null,
       h('button', { class: 'button button-link', type: 'button', text: 'About your targets', 'data-about-targets': true, onclick: () => { begin(); showTargetsAbout(); } }));
     // Keto and Lower carb count net carbs (D128): the fibre taken off is named, so the carbs line can be checked.
-    const fibreOff = D.fibreOffText(summary.fibreOff);
+    const fibreOff = view.fibre;
     put($('[data-summary]'), top, h('div', { class: 'macros' }, summary.macros.map(macroBlock)),
       fibreOff ? h('p', { class: 'summary-note', 'data-fibre-off': true, text: fibreOff }) : null,
       note ? h('p', { class: 'summary-note', text: note }) : null, links);
@@ -454,6 +508,8 @@
       }
       state.notNow = check.date;
       renderRecheck();
+      // The prompt is gone: the next first frame keeps no room for it (G2).
+      if (state.shown === state.today) G.setHold(null);
       $('[data-about-targets]')?.focus();
     };
     put(box, h('div', { class: 'recheck', 'data-recheck-prompt': check.kind, role: 'region', 'aria-label': 'Your targets' },
@@ -487,15 +543,13 @@
     extraOpener = null;
     if (key) setTimeout(() => { if (!sheet.open && (document.activeElement === document.body || !document.activeElement)) focusExtra(key); }, 0);
   });
-  function renderExtras() {
+  function renderExtras(view) {
     const box = $('[data-extras]');
     if (!box) return;
     const had = extraKeys.find(key => document.activeElement?.hasAttribute?.(key) && box.contains(document.activeElement)) ?? null;
     const unit = unitNow();
-    const water = D.waterSummary(state.extras.water, state.waterGoal, unit);
-    const steps = D.stepsSummary(state.extras.steps, state.stepGoal, state.todayTarget);
+    const { water, steps, lastAdd } = view;
     const quick = D.waterQuick(unit);
-    const lastAdd = D.lastWaterAdd(state.extras.water);
     const weight = D.lastWeighIn(weighIns(), state.shown, unit);
     const words = (name, text, rest, go = false) => h('span', { class: 'extra-words', 'aria-hidden': 'true' },
       h('span', { class: 'extra-name' }, name, go ? h('span', { class: 'extra-name-go', text: ' ›' }) : null), h('span', { class: 'extra-nums' }, h('span', { text }), h('small', { text: rest })));
@@ -859,12 +913,19 @@
     day.hidden = state.view !== 'day';
     dock.hidden = state.view !== 'day';
     menuButton.hidden = false;
+    // The day screen drawn from the copy (early) is now the read's (G2).
+    endEarly();
+    const view = G.build(D, { day: state.shown, isToday: state.shown === state.today, unit: unitNow(), entries: state.entries, target: state.target,
+      todayTarget: state.todayTarget, targetsOff: state.targetsOff, extras: state.extras, waterGoal: state.waterGoal, stepGoal: state.stepGoal });
     renderDate();
     renderChip();
-    renderSummary();
+    renderSummary(view);
     renderRecheck();
-    renderExtras();
+    renderExtras(view);
     renderSlots();
+    // Today's numbers as drawn, for the next page's first frame (food-glance.js), with the room the 2 kg prompt takes;
+    // another day shown leaves it alone.
+    if (state.shown === state.today && state.loaded === state.today && D.dayKey() === state.today) G.write({ ...view, hold: promptRoom() });
     if (keep && focusLost() && !sheet.open && !menu.open) focusFinder(keep);
   }
 
@@ -2956,6 +3017,48 @@
 
   // ---------- start ----------
   const updated = 'The app was updated. Reload to continue.';
+  // No food-glance.js (an older nutrition.html with this script, the moment an update lands, as the phone's ec47b60 page
+  // has no tag for it; review 1, S3): the page is read again once a visit to get its match, then it says so.
+  if (!G) {
+    const mark = 'workout-optimizer:food-glance-reload';
+    let again = false;
+    try { again = sessionStorage.getItem(mark) === '1'; if (!again) sessionStorage.setItem(mark, '1'); } catch { again = true; }
+    if (again) showMessage(updated); else location.reload();
+    return;
+  }
+  // Before the first frame (G2, 2026-12-21): today's totals, water and steps as this screen or Home last showed them, from
+  // the copy in food-glance.js, so they are there as the page arrives, bars and circles already at their values. The meals
+  // come with the read, which draws the whole screen again and corrects the numbers in place. A tap made before the read
+  // is held and made once the read has drawn the screen (review 1, S1), so + Add food always opens. The room the 2 kg
+  // prompt took is kept for it, so water and steps don't move when it comes. No copy for today in this unit: the screen
+  // waits for the read, as before. Anything going wrong here gives the screen back to the read.
+  const early = state.view === 'day' && state.shown === state.today ? G.read(state.today, unitNow()) : null;
+  if (early) {
+    try {
+      message.hidden = true;
+      views.hidden = false;
+      day.hidden = false;
+      dock.hidden = false;
+      menuButton.hidden = false;
+      day.dataset.early = '';
+      day.setAttribute('aria-busy', 'true');
+      still = true;
+      renderDate();
+      renderChip();
+      renderSummary(early);
+      renderExtras(early);
+      if (early.hold && early.hold.width === innerWidth) $('[data-recheck]').style.minHeight = `${early.hold.height}px`;
+    } catch (error) {
+      console.warn('The saved food numbers could not be drawn.', error);
+      G.clear();
+      endEarly();
+      day.hidden = true;
+      dock.hidden = true;
+      menuButton.hidden = true;
+    } finally {
+      still = false;
+    }
+  }
   S.onUpdate(() => showMessage('The app was updated in another window. Reload to continue.'));
   let opened = false;
   // A database that never answers (another window holding it, a stuck browser) would leave a blank page.

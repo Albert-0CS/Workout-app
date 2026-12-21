@@ -5,7 +5,7 @@ const cachePrefix = `workout-optimizer:${scope.pathname}:`;
 // `node tools/stamp-offline.cjs` (verify-project.cjs fails when it is out of date). A new version
 // makes this file change, so the phone downloads the whole new set in the background, and the
 // next page opened uses it. Old and new files are never mixed.
-const shellVersion = 'e2f26e6a81';
+const shellVersion = 'f0f790a900';
 // The day this fingerprint was stamped (also written by stamp-offline.cjs); the About page shows it with the version.
 const shellStamped = '2026-12-21';
 const shellCache = `${cachePrefix}shell-${shellVersion}`;
@@ -68,7 +68,7 @@ const shellFiles = [
   // The rotating figure's five pictures (about 290 KB), so the History page's figure works offline from the first visit.
   'deadlift-rotation-rear.webp', 'deadlift-rotation-rear-quarter.webp', 'deadlift-rotation-side.webp',
   'deadlift-rotation-front-quarter.webp', 'anatomy-model-front.webp',
-  'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js', 'home-nutrition.js', 'nutrition-progress.js', 'nutrition-history.js',
+  'nutrition.html', 'nutrition.css', 'nutrition.js', 'nutrition-data.js', 'nutrition-storage.js', 'home-nutrition.js', 'food-glance.js', 'nutrition-progress.js', 'nutrition-history.js',
   'nutrition-photos.js', 'nutrition-zip.js',
   'nutrition-barcode.js', 'nutrition-scan.js', 'nutrition-scan.css',
   'calendar-strip.js',

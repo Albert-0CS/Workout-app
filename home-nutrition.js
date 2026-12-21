@@ -5,6 +5,8 @@
 // Nutrition tab does, then closes the database so Home stays light.
 // The card's markup is in index.html with a fixed structure, so nothing below it moves when the numbers land: dashes
 // first, then the numbers, never a flash of 0. Bars fill from where they were (home.css, only with motion allowed).
+// Since 2026-12-21 (Feel run 2, G2) the first frame already has today's numbers as the card last showed them, from the
+// small copy in food-glance.js, and the read corrects them in place; with no copy for today, dashes as before.
 // Hidden in the sample preview: it shows your own data only.
 (() => {
   'use strict';
@@ -16,6 +18,7 @@
   if (!card || !card.querySelector('[data-food-extra-notice]')) return;
   const D = window.nutritionData;
   const S = window.nutritionStorage;
+  const G = window.foodGlance ?? null;
   const $ = selector => card.querySelector(selector);
   const names = { protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
   card.hidden = false;
@@ -39,11 +42,14 @@
 
   // A macro line too long for its third of the card (four-digit numbers, D43 allows them) gets smaller text, down to
   // 10 px, never a second line: the line height is fixed in home.css, so the card keeps one height.
-  function fit(nums) {
-    nums.style.fontSize = '';
-    for (let size = 14; size >= 10 && nums.scrollWidth > nums.clientWidth + 0.5; size--) nums.style.fontSize = `${size}px`;
+  // All three are reset first and measured together, so the card is laid out once, not once a line; only a line that
+  // overflows is measured again (G1's measure, item 6: 24 ms at 4x CPU slow-down).
+  function fit(...lines) {
+    for (const nums of lines) nums.style.fontSize = '';
+    const over = lines.filter(nums => nums.scrollWidth > nums.clientWidth + 0.5);
+    for (const nums of over) for (let size = 14; size >= 10 && nums.scrollWidth > nums.clientWidth + 0.5; size--) nums.style.fontSize = `${size}px`;
   }
-  const fitAll = () => card.querySelectorAll('[data-food-macro] .home-food-macro-nums').forEach(fit);
+  const fitAll = () => fit(...card.querySelectorAll('[data-food-macro] .home-food-macro-nums'));
   window.addEventListener('resize', fitAll);
 
   function draw(summary, skipped) {
@@ -142,12 +148,10 @@
     noticeLine.hidden = !on;
     noticeLine.textContent = on ? notice.text : '';
   }
-  // target: today's targets, for the default step goal (D101).
-  function drawExtras(extras, waterGoal, stepGoal, target) {
-    const unit = unitNow();
-    const water = D.waterSummary(extras.water, waterGoal, unit);
-    const steps = D.stepsSummary(extras.steps, stepGoal, target);
-    lastAdd = D.lastWaterAdd(extras.water);
+  // view: foodGlance.build's, from the read or from the copy (water, steps and the last add's size).
+  function drawExtras(view) {
+    const { water, steps } = view;
+    lastAdd = view.lastAdd;
     const waterCell = extra('water');
     const stepsCell = extra('steps');
     setBar(waterCell.querySelector('[data-food-bar]'), water);
@@ -261,13 +265,23 @@
     shownDay = day;
     // Every read is allowed to finish before the connection is closed, so a read that fails alone never leaves
     // another one holding a connection opened after the close.
-    const [entries, target, extras, waterGoal, stepGoal] = await Promise.allSettled([S.entriesForDay(day), S.targetFor(day), S.dayExtras(day),
-      S.readSetting('waterGoal'), S.readSetting('stepGoal')]);
+    const [entries, target, extras, waterGoal, stepGoal, targetsOff] = await Promise.allSettled([S.entriesForDay(day), S.targetFor(day), S.dayExtras(day),
+      S.readSetting('waterGoal'), S.readSetting('stepGoal'), S.targetsOffOn(day)]);
     // Closed after reading, so Home stays eligible for the back/forward cache and never holds up an update.
     if (ticket === reading) S.close();
     if (ticket !== reading) return;
+    try { drawRead({ day, entries, target, extras, waterGoal, stepGoal, targetsOff }); } catch (error) {
+      // Anything going wrong in the drawing: dashes, and no copy kept of numbers the read never confirmed (review 1, could 2).
+      console.warn('The food card could not be drawn.', error);
+      G.clear();
+      fail();
+      failExtras();
+    }
+  }
+  function drawRead({ day, entries, target, extras, waterGoal, stepGoal, targetsOff }) {
     if (entries.status === 'rejected' || target.status === 'rejected') {
       console.warn('The food log could not be read.', entries.reason ?? target.reason);
+      G.clear();
       fail();
       failExtras();
       return;
@@ -275,19 +289,50 @@
     // targetFor checks the record first (2c): a bad one is no target, counted with the skipped entries; so is a bad
     // water or steps record (2026-12-04).
     const extrasRead = [extras, waterGoal, stepGoal].every(read => read.status === 'fulfilled');
-    if (extrasRead) drawExtras(extras.value, waterGoal.value, stepGoal.value, target.value);
+    // targetsOff is only for the Nutrition tab's note, which shares the copy; it never stops the card drawing.
+    const view = G.build(D, { day, unit: unitNow(), entries: entries.value, target: target.value, todayTarget: target.value,
+      targetsOff: targetsOff.status === 'fulfilled' && targetsOff.value, extras: extrasRead ? extras.value : null,
+      waterGoal: extrasRead ? waterGoal.value : null, stepGoal: extrasRead ? stepGoal.value : null });
+    if (extrasRead) drawExtras(view);
     else { console.warn('Water and steps could not be read.', extras.reason ?? waterGoal.reason ?? stepGoal.reason); failExtras(); }
     const skipped = S.skipped();
-    draw(D.daySummary(entries.value, target.value), skipped.entries + (skipped.targets ?? 0) + (extrasRead ? skipped.extras ?? 0 : 0));
+    draw(view, skipped.entries + (skipped.targets ?? 0) + (extrasRead ? skipped.extras ?? 0 : 0));
+    // The copy the next page paints from at once (food-glance.js): kept only when everything it holds was read, and
+    // only for the day still shown.
+    if (extrasRead && targetsOff.status === 'fulfilled' && D.dayKey() === day) G.write(view); else G.clear();
   }
 
-  if (!D || !S) {
+  // No food-glance.js (an older index.html with this script, as the phone's ec47b60 page has no tag for it; review 1, S3):
+  // the page is read again once a visit to get its match (a mark of its own: home.js clears its mark on every good page).
+  // A second miss: dashes and the card's message, as with no database.
+  if (D && S && !G) {
+    const mark = 'workout-optimizer:food-glance-reload';
+    let again = false;
+    try { again = sessionStorage.getItem(mark) === '1'; if (!again) sessionStorage.setItem(mark, '1'); } catch { again = true; }
+    if (!again) { location.reload(); return; }
+  }
+  if (!D || !S || !G) {
     fail();
     failExtras();
     return;
   }
   setQuick();
-  refresh();
+  // Today's numbers as the card last showed them, before the first frame (food-glance.js, G2): the read below corrects
+  // them. No copy for today in this unit: dashes, as before.
+  const early = G.read(D.dayKey(), unitNow());
+  if (early) {
+    try {
+      drawExtras(early);
+      draw(early, 0);
+      card.dataset.early = '';
+    } catch (error) {
+      console.warn('The saved food numbers could not be drawn.', error);
+      G.clear();
+      fail();
+      failExtras();
+    }
+  }
+  refresh().finally(() => { delete card.dataset.early; });
   // Back from the Nutrition tab through the back/forward cache, back in the foreground, or a new day.
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
