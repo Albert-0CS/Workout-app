@@ -19,6 +19,11 @@
   // Every step from the old version to the new one runs in order, so a phone that skipped a version
   // still ends up right. Version 1 makes every store, even the ones later steps fill (D9).
   function upgrade(db, oldVersion) {
+    // Made from nothing: a first visit, or the browser's data was wiped. A copy of food numbers shown before
+    // (food-glance.js, G2) is then from data that is gone, so it goes too. Pages without food-glance.js name the key here.
+    if (oldVersion === 0) {
+      try { root.foodGlance ? root.foodGlance.clear() : root.localStorage?.removeItem('workout-optimizer.food-shown'); } catch { /* nothing to clear */ }
+    }
     if (oldVersion < 1) {
       const foods = db.createObjectStore('foods', { keyPath: 'id' });
       foods.createIndex('barcode', 'barcode');

@@ -995,7 +995,11 @@ window.workoutStorage = (() => {
   // the rest of it. Nothing you typed or logged is ever dropped. Only a full browser is answered this way.
   const isFull = error => /quota/i.test(`${error?.name} ${error?.message}`) || error?.code === 22 || error?.code === 1014;
   const aiLog = 'workout-optimizer:coach-ai-log';
+  // First of all, the copy of today's food numbers (food-glance.js, G2, 2026-12-21; security review C2): about 1 KB that
+  // the next food read writes again. Its key has a dot, so it is named here, not in keys.
+  const foodShown = 'workout-optimizer.food-shown';
   const makeRoom = [
+    () => { if (localStorage.getItem(foodShown) === null) return false; localStorage.removeItem(foodShown); return true; },
     () => { if (localStorage.getItem(aiLog) === null) return false; localStorage.removeItem(aiLog); return true; },
     () => {
       if (localStorage.getItem(keys.coachLog) === null) return false;
