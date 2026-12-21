@@ -651,6 +651,13 @@ test('a lighter week waits for its own program, and the other program gets its o
 });
 
 // coach-ai-tasks.js in a sandbox page: its own storage, the stand-in service, and a program in workoutStorage.
+// The coach's tasks see the fixture's day, not the real one (security pass 2026-12-21, S2): the fixture's last bench session
+// is 2026-12-07, and from 2026-12-21 the real clock made it a break (14 days), so the close call never came.
+const FIXED_NOW = new Date(2026, 11, 14, 9).getTime();
+class FixedDate extends Date {
+  constructor(...args) { if (args.length) super(...args); else super(FIXED_NOW); }
+  static now() { return FIXED_NOW; }
+}
 function tasksPage(script = [good], settings = {}, shared = {}) {
   const it = page(script, shared.store ? { store: shared.store, bare: true } : {});
   it.client.saveSettings({ on: true, tasks: { welcome: true, close: true, overview: true, chat: true, ...settings } });
@@ -659,7 +666,7 @@ function tasksPage(script = [good], settings = {}, shared = {}) {
   const workoutStorage = { ...program, readWorkouts: () => snap.workouts, readAnswers: () => snap.answers, readCoach: () => snap.coach, readBodyweight: () => snap.bodyweight };
   const window = { coachAi: A, coachAiData: T, coachAiClient: it.client, coachAiProgram: Cards, workoutStorage, workoutEquipment: { startingStep: () => ({ step: lb, guessed: true }) },
     nutritionStorage: { readHistoryLog: async () => ({ exists: false }) }, nutritionData: { stepsSite: 'steps' }, weeklySets: W, loadExerciseCatalog: () => catalog };
-  vm.runInNewContext(read('coach-ai-tasks.js'), { window, navigator: {}, crypto: globalThis.crypto, Date, JSON, Promise, Set, Map, Object, Array, String, Number, Error });
+  vm.runInNewContext(read('coach-ai-tasks.js'), { window, navigator: {}, crypto: globalThis.crypto, Date: FixedDate, JSON, Promise, Set, Map, Object, Array, String, Number, Error });
   return { ...it, tasks: window.coachAiTasks, program };
 }
 const chatReply = (extra = {}) => reply({ topic: 'training', reply: 'Your bench is flat.', change: { kind: 'sets', day: UPPER, exercise: 'seated-row', with: '', sets: 4 }, ...extra });

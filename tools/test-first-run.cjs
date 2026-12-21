@@ -100,8 +100,10 @@ test('the steps, where they lead, and what a visit keeps', () => {
   assert.equal(F.destination({}), null);
   assert.equal(F.destination({ goal: 'lose' }), null, 'a goal alone opens nothing');
   assert.equal(F.destination({ goal: 'log', program: true }), 'program.html?new=1');
-  assert.equal(F.destination({ goal: 'hold', targets: true }), 'nutrition.html?targets=1&goal=hold');
-  assert.equal(F.destination({ goal: 'gain', program: true, targets: true }), 'nutrition.html?targets=1&goal=gain&then=program');
+  // The goal after '#', never in the query the host receives (security pass 2026-12-21, S1).
+  assert.equal(F.destination({ goal: 'hold', targets: true }), 'nutrition.html?targets=1#goal=hold');
+  assert.equal(F.destination({ goal: 'gain', program: true, targets: true }), 'nutrition.html?targets=1&then=program#goal=gain');
+  for (const goal of ['lose', 'hold', 'gain']) for (const program of [false, true]) assert.ok(!F.destination({ goal, program, targets: true }).split('#')[0].includes('goal'), 'no goal in the query');
   assert.equal(F.destination({ targets: true }), 'nutrition.html?targets=1');
   for (const { key: goal } of F.goals) if (goal !== 'log') assert.ok(D.goals.includes(goal), `${goal} is a goal of the targets setup`);
   const fresh = { step: 'goal', goal: null, program: false, done: false };

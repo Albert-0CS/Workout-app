@@ -97,6 +97,12 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: .875rem; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+/* The scroll line (Feel run F3, 2026-12-21; Feel Plan, Release 1, Part 3): on phones the page shows no scroll indicator,
+   as an app's screens do. Whether iPhone Safari obeys this for the page itself is checked on the owner's phone. */
+@media (max-width: 700px) and (pointer: coarse) {   /* touch screens only: a narrow desktop window keeps its scrollbar (review C7) */
+  html { scrollbar-width: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; width: 0; height: 0; }
+}
 a { color: inherit; }
 button, select { font: inherit; }
 ::placeholder { color: var(--muted); opacity: 1; }
@@ -754,6 +760,29 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 .start-sheet h2 { margin-bottom: var(--space-4); font-size: 1.25rem; }
 .start-sheet-actions { display: grid; gap: var(--space-2); }
 .start-sheet-actions .button { min-height: 48px; text-align: center; overflow-wrap: anywhere; }
+/* The logger's Discard workout question (discard-sheet.js, Feel run F3, 2026-12-21): the start sheet with the workout's own
+   line, the red Discard workout and Keep going in the accent colour, the default, last (under the thumb on a phone). */
+.discard-sheet h2 { margin-bottom: var(--space-2); }
+.discard-sheet-line { color: var(--text); font-size: 1rem; font-weight: var(--weight-control); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.discard-sheet-loss { margin: var(--space-1) 0 var(--space-5); color: var(--text-soft); font-size: var(--font-label); }
+.discard-sheet-discard { border-color: var(--border-strong); background: transparent; color: #f54863; }   /* --error a step lighter: 4.65:1 on the sheet, not 4.44 (review C6) */
+@media (hover: hover) { .discard-sheet-discard:hover { border-color: var(--error); background: transparent; } }
+/* No see-through scrim for anyone who asks for less transparency or more contrast. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .discard-sheet::backdrop { background: #000; } }
+@media (prefers-contrast: more) { .discard-sheet-discard { border-color: var(--error); } }
+@media (forced-colors: active) { .discard-sheet { border: 2px solid CanvasText; } }
+/* Under Reduce Motion it fades in and out where sheet-motion.js is not moving it (wider than a phone); on a phone the
+   script fades it itself. */
+@media (prefers-reduced-motion: reduce) {
+  dialog.discard-sheet:not(.sheet-moves), dialog.discard-sheet:not(.sheet-moves)::backdrop { transition: opacity var(--motion-rise) var(--ease); }
+  @starting-style { dialog.discard-sheet[open]:not(.sheet-moves), dialog.discard-sheet[open]:not(.sheet-moves)::backdrop { opacity: 0; } }
+  @supports (overlay: auto) {
+    dialog.discard-sheet:not(.sheet-moves):not([open]), dialog.discard-sheet:not(.sheet-moves):not([open])::backdrop {
+      opacity: 0;
+      transition: opacity var(--motion-exit) var(--ease-exit), overlay var(--motion-exit) allow-discrete, display var(--motion-exit) allow-discrete;
+    }
+  }
+}
 @media (max-width: 700px) {
   .start-sheet {
     width: 100%;

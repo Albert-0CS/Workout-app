@@ -146,7 +146,9 @@
   const askedWith = key => new URLSearchParams(location.search).get(key);
   let askedFor = ['water', 'steps'].find(key => ['1', 'goal'].includes(askedWith(key))) ?? (askedWith('targets') === '1' ? 'targets' : null);
   // The first run (first-run.js) also sends the goal picked there, and then=program when the program setup comes next.
-  const askedAim = askedFor === 'targets' && D.goals.includes(askedWith('goal')) ? askedWith('goal') : null;
+  // Since 2026-12-21 it comes after '#' (never sent to the host); an older address with ?goal= still works.
+  const sentAim = new URLSearchParams(location.hash.slice(1)).get('goal') ?? askedWith('goal');
+  const askedAim = askedFor === 'targets' && D.goals.includes(sentAim) ? sentAim : null;
   let goOn = null;   // opens the first run's next page, while its targets sheet is open
   const askedThen = askedFor === 'targets' && askedWith('then') === 'program';
   let cameWith = '';   // the address the targets were asked for with: the setup's one reload goes back to it
@@ -181,7 +183,7 @@
         // opens the targets the same way, and =goal opens the water or steps sheet at its daily goal.
         const open = askedFor;
         askedFor = null;
-        if (open === 'targets') cameWith = location.search;
+        if (open === 'targets') cameWith = location.search + location.hash;
         history.replaceState(null, '', 'nutrition.html');
         // Done then leaves focus on the card's own button, never the page (review 2026-12-04, optional 5).
         if (state.view === 'day' && state.shown === state.today) {
