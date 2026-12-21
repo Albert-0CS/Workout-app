@@ -411,20 +411,32 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
 .summary-exercise > div { min-width: 0; }
 .summary-check { display: grid; place-items: center; width: 28px; height: 28px; margin-top: 4px; border-radius: 50%; background: var(--green); }
 .summary-check::after { content: ''; width: 7px; height: 13px; margin-top: -3px; border: solid var(--bg); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+/* The summary moment (Feel Plan, Release 2, "The two aha moments"; G4): right after Finish workout only, once, at most
+   1.2 s (MOMENT_MS in workout.js, which takes .celebrate away at the end or at the first tap, key or scroll). The words and
+   numbers never start hidden, faded or small: they can be read from the first frame. Only the title moves (6 px), and
+   nothing that can be tapped moves at all. The
+   badge, its ring and burst and the checks carry the moment. Each line's end (delay + length) is kept under 1200 ms. */
 @media (prefers-reduced-motion: no-preference) {
-  .celebrate .summary-badge svg { animation: pop-in 520ms cubic-bezier(.34, 1.56, .64, 1) both; }
-  .celebrate .summary-badge path { stroke-dasharray: 1; animation: check-draw 360ms 300ms ease-out both; }
-  .celebrate .summary-badge::after { animation: ripple 900ms 340ms ease-out; }
-  .celebrate .summary-badge::before { animation: burst 760ms 360ms cubic-bezier(.2, .7, .3, 1); }
-  .celebrate .summary-hero :is(h2, p) { animation: rise-in 420ms 380ms ease-out both; }
-  .celebrate .summary-exercise { animation: rise-in 380ms calc(600ms + var(--i, 0) * 110ms) ease-out both; }
-  .celebrate .summary-check { animation: pop-in 420ms calc(720ms + var(--i, 0) * 110ms) cubic-bezier(.34, 1.56, .64, 1) both; }
+  .celebrate .summary-badge svg { animation: pop-in 480ms cubic-bezier(.34, 1.56, .64, 1) both; }              /* 0-480 */
+  .celebrate .summary-badge path { stroke-dasharray: 1; animation: check-draw 320ms 200ms ease-out both; }     /* -520 */
+  .celebrate .summary-badge::after { animation: ripple 700ms 260ms ease-out; }                                  /* -960 */
+  .celebrate .summary-badge::before { animation: burst 640ms 280ms cubic-bezier(.2, .7, .3, 1); }               /* -920 */
+  .celebrate .summary-hero h2 { animation: settle 360ms ease-out both; }                                        /* -360 */
+  /* The rows hold still: they hold links, and a tap that skips the moment must open what it was drawn over (G4 review
+     S3). Only their checks pop, capped at the ninth (--i, workout.js): 260 + 8 × 60 + 360 = 1100. */
+  .celebrate .summary-check { animation: pop-in 360ms calc(260ms + var(--i, 0) * 60ms) cubic-bezier(.34, 1.56, .64, 1) both; }
+}
+/* Reduce Motion: calm. Nothing moves; the badge alone fades in, 150 ms. */
+@media (prefers-reduced-motion: reduce) {
+  .celebrate .summary-badge svg { animation: fade-in 150ms ease-out both; }
 }
 @keyframes pop-in { from { opacity: 0; transform: scale(.3); } 50% { opacity: 1; } to { transform: none; } }
 @keyframes check-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes ripple { from { opacity: .8; transform: none; } to { opacity: 0; transform: scale(1.7); } }
 @keyframes burst { from { opacity: 1; transform: scale(.45); } 70% { opacity: 1; } to { opacity: 0; transform: scale(1.1); } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes settle { from { transform: translateY(6px); } }
+@keyframes mark-pop { 40% { transform: scale(1.08); } }   /* from full size: "N new bests" is readable throughout (review C1) */
 /* A title that opens something: white text with an amber › (AGENTS.md). */
 .summary-exercise h3 { font-size: 1.125rem; letter-spacing: var(--track-title); }
 /* The padding gives a 44 px tall tap target (less on top, so it stays clear of the tag row above); the matching
@@ -647,8 +659,9 @@ html:has(#rest-timer:not([hidden])) { scroll-padding-top: 84px; }
 .sheet-stats-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bests-mark { padding: 1px 10px; border: 1px solid var(--chart-strength); border-radius: var(--radius-full); color: var(--chart-strength); font-weight: var(--weight-title); white-space: nowrap; }
 @media (prefers-reduced-motion: no-preference) {
-  .celebrate .bests-pop { animation: rise-in 420ms 520ms ease-out both; }
-  .celebrate .bests-pop .bests-mark { animation: pop-in 460ms 640ms cubic-bezier(.34, 1.56, .64, 1) both; }
+  /* Part of the summary moment: readable from the first frame (no fade), done by 720 ms. */
+  .celebrate .bests-pop { animation: settle 360ms 120ms ease-out both; }
+  .celebrate .bests-pop .bests-mark { animation: mark-pop 420ms 300ms ease-out both; }
 }
 
 /* Next time: each exercise's next target and the rule behind it. */

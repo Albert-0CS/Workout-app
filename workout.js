@@ -23,6 +23,10 @@
   const KG_TO_LB = 2.20462;
   // A stopwatch past this point is a forgotten draft, not a workout in progress.
   const MAX_CLOCK_MS = 12 * 60 * 60 * 1000;
+  // A double tap's second tap comes within this of the first (F3 review C8 saw 80 to 350 ms).
+  const DOUBLE_TAP_MS = 300;   // under Reduce Motion the 150 ms fade covers part of it
+  // The summary moment (Feel Plan, Release 2): at most this long, a tap skips it. workout.css draws it.
+  const MOMENT_MS = 1200;
   const fromDisk = location.protocol === 'file:';
   const catalogError = fromDisk
     ? 'Open Workout Optimizer through the local server (run node tools/serve.cjs, then visit http://127.0.0.1:8000/). Browsers block the exercise library when the page is opened as a file.'
@@ -93,6 +97,7 @@
   // The row's tick was tapped with no RIR and no pick followed (security pass on Release 1, device S1): the set was done,
   // so the row counts as not logged (hasUnsavedSet asks before it is dropped) and a reload brings it back still owed.
   let tickWaiting = false;
+  let tickBeforeWarmup = false;   // a tick still waiting for its RIR when W went on: W off brings it back (G4 review S1)
   // The form opened on a target's numbers, and ticking Warm-up set took them out again.
   let targetFilled = false;
   let clearedForWarmup = false;
@@ -1653,6 +1658,7 @@
     renderEffort();
     initialExtras = { rir: rirChoice, warmup: warmupOn() };
     tickWaiting = false;
+    tickBeforeWarmup = false;
     renderNudge(current);
     weightInput.value = weightSource ? convertedWeight(weightSource.weight, weightSource.unit, unitSelect.value) : '';
     // A warm-up row and a reps target that is a range start with no reps.
@@ -2108,13 +2114,33 @@
     setup.querySelector('[type=submit]').disabled = !catalog.length;
   }
 
-  // celebrate: animate the completion screen (only right after Finish workout, not for a saved summary link).
+  // The summary moment (Feel Plan, Release 2, G4): .celebrate on the summary for at most MOMENT_MS, drawn by workout.css.
+  // It plays once: only right after Finish workout (the address then says ?summary=, so a reload, Back or a link shows
+  // the plain summary), and any redraw (an edit saved) ends it. A tap, a key or a scroll skips it: the class goes, and
+  // every picture is at its end at once. The tap itself still does what it does (nothing is swallowed).
+  let moment = null;
+  function endMoment() {
+    if (!moment) return;
+    clearTimeout(moment.timer);
+    for (const type of moment.types) document.removeEventListener(type, moment.skip, true);
+    moment = null;
+    $('#workout-summary').classList.remove('celebrate');
+  }
+  function startMoment(summary) {
+    endMoment();
+    summary.classList.add('celebrate');
+    const skip = () => endMoment();
+    moment = { skip, types: ['pointerdown', 'keydown', 'wheel', 'touchmove'], timer: setTimeout(skip, MOMENT_MS) };
+    for (const type of moment.types) document.addEventListener(type, skip, { capture: true, passive: true });
+  }
+
+  // celebrate: the summary moment (only right after Finish workout, not for a saved summary link).
   function showSummary(workout, celebrate = false) {
     $('#discard-workout').hidden = true;
     $('#logger').hidden = true;
     labelPlus();
     const summary = $('#workout-summary');
-    summary.classList.toggle('celebrate', celebrate);
+    endMoment();
     summary.hidden = false;
     showError(''); // Notices about adding exercises don't apply to a finished workout.
     stopClock();
@@ -2156,6 +2182,8 @@
     $('#delete-workout').onclick = () => deleteFinished(workout);
     // The new bests, Next time and the share card (workout-summary.js). Quiet: the summary stands without them.
     try { summaryExtras.draw(summaryData(workout, bests, celebrate, duration)); } catch { /* the checklist is the summary */ }
+    // Everything is drawn: the moment starts on the frame the summary first shows.
+    if (celebrate) startMoment(summary);
   }
 
   // The working sets of an exercise in the newest workout before this one (a workout called a typo is passed over).
@@ -2364,6 +2392,15 @@
     warmupButton.addEventListener('click', () => {
       setWarmup(!warmupOn());
       const warmup = warmupOn();
+      // A warm-up needs no RIR, so a tick waiting for one rests while W is on; W off brings it back with its outline,
+      // so a pick logs the set and leaving still asks about the set not logged (final review C7, G4 review S1).
+      if (warmup) {
+        tickBeforeWarmup = tickBeforeWarmup || tickWaiting;
+        tickWaiting = false;
+      } else if (tickBeforeWarmup) {
+        tickBeforeWarmup = false;
+        if (rirChoice === null) tickWaiting = true;
+      }
       if (warmup && targetFilled && weightInput.value === initialSetValues[0] && repsInput.value === initialSetValues[1]) {
         clearedSource = weightSource;
         weightInput.value = repsInput.value = '';
@@ -2380,6 +2417,7 @@
         clearedForWarmup = false;
       }
       renderEffort();
+      if (tickWaiting) rirBox.classList.add('rir-wanted');
       const tick = $('#set-rows .tick-log');
       tick?.setAttribute('aria-label', warmup ? 'Log warm-up set' : 'Log set ' + tick.dataset.number);
       persistEntry();
@@ -2597,12 +2635,24 @@
     });
     $('#discard-workout').addEventListener('click', async event => {
       // The app's own question (discard-sheet.js, Feel run F3); the browser's box only if that file is missing.
-      if (saving || !(await (window.discardSheet?.ask(draftUnsaved ? { ...withDetails(draft), startedAt: null } : withDetails(draft), event.currentTarget) ?? confirm('Discard “' + (draft.name || 'Workout') + '”? Any sets logged in this workout will be deleted.'))) || saving) return;
+      // No menu while a save is on its way: its Discard could do nothing (G4 fix check F1).
+      if (saving) return;
+      const yes = window.discardSheet?.ask(draftUnsaved ? { ...withDetails(draft), startedAt: null } : withDetails(draft), event.currentTarget);
+      if (saving || !(await (yes ?? confirm('Discard “' + (draft.name || 'Workout') + '”? Any sets logged in this workout will be deleted.'))) || saving) return;
+      // From the answer on, the page takes no taps (G4 review C4): a double tap's second half lands on nothing.
+      document.body.inert = true;
       if (await changeDraft(() => workoutStorage.discard(draftSnapshot), 'This workout could not be discarded. Try again.')) {
         clearRest();
         leaving = true;
+        // A double tap on Discard workout (F3 review C8): the second tap must not land on Home. With a page move, the
+        // leaving page covers Home while a second tap can come, so Home opens at once (G4 review S2, lead's ruling). Under
+        // Reduce Motion, or in a browser with no page moves, Home would be live at once: it opens no sooner than
+        // DOUBLE_TAP_MS after the tap that discarded.
+        const moves = typeof window.PageRevealEvent === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const left = moves ? 0 : (window.discardSheet?.answeredAt?.() ?? -Infinity) + DOUBLE_TAP_MS - performance.now();
+        if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
         location.replace('index.html');
-      }
+      } else document.body.inert = false;
     });
     const finishWorkout = async () => {
       if (saving) return;
@@ -2701,6 +2751,9 @@
   }
 
   async function init() {
+    // Forward to the Discard menu's old history entry after a discard (F3 review C2): it is read before anything here
+    // rewrites the entry's state, so the logger does not open a new empty workout on it (see !draft below).
+    const staleMenu = Boolean(history.state?.discardSheet);
     $('#reload-workout').addEventListener('click', reloadFresh);
     // New code with an older cached copy of this page or its scripts can't work; say so instead of failing silently.
     // (An old catalog script defines the loader but not the shared section helper; a missing one
@@ -2816,6 +2869,14 @@
           notice = notice || busy;
         } else notice = notice || notRepeated;
       }
+    }
+    if (!draft && staleMenu && !dayId && !repeatId && !requested) {
+      // The menu's entry of a workout that was discarded: nothing to show here. Back to where the person came from,
+      // where the entry is taken away by discard-sheet.js's pageshow (review C1), or here if that file is missing.
+      // Nothing of the page shows meanwhile ("New workout" could read as a workout started; G4 review C3).
+      $('#main-content').hidden = true;
+      if (!window.discardSheet) history.back();
+      return;
     }
     if (!draft) {
       // No setup step (2026-12-08): a bare workout.html, a profile's ?exercise= link, ?quick=1 (the picker opens) and the

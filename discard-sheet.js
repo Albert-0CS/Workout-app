@@ -6,6 +6,8 @@
 //   ask(workout, opener) shows the menu; a promise of true for Discard workout, false for Keep going, a tap on the dim
 //                        area, Escape or the browser's Back. Keep going is the default (focus starts on it), and focus goes
 //                        back to opener when it closes. What discarding does is the logger's (workoutStorage.discard).
+//   answeredAt()         performance.now() of the last tap on Discard workout: the logger holds Home back until a second
+//                        tap of a double tap has had its moment (review C8).
 // Back: opening adds a history entry (same address), so Back closes the menu and keeps the workout instead of leaving the
 // page. Any other way of closing takes that entry away again, so the history never piles up.
 (function (root) {
@@ -54,6 +56,7 @@
   let sheet = null;
   let state = null;       // the open question: { resolve, answer, opener, entry }
   let openedAt = -Infinity;
+  let yesAt = -Infinity;  // when Discard workout was last tapped (performance.now()), for the logger's guard (review C8)
   let popping = null;     // a Back of our own on its way (history.back() answers later)
   let token = 0;
   // Back to this page (from another, or a reload) on the menu's old entry with no question open: it is taken away, so no
@@ -135,6 +138,7 @@
   function answer(yes) {
     if (!state || !sheet?.open) return;
     state.answer = yes;
+    if (yes) yesAt = root.performance.now();
     // Discard: the menu's entry goes now, while the sheet leaves and the page behind is still inert, so there is no moment
     // between the menu closing and the discard where a tap on the logger lands (review C5).
     if (yes) dropEntry();
@@ -181,5 +185,5 @@
     });
   }
 
-  root.discardSheet = Object.freeze({ line, ask });
+  root.discardSheet = Object.freeze({ line, ask, answeredAt: () => yesAt });
 })(typeof window === 'object' ? window : globalThis);
