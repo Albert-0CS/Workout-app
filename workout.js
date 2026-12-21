@@ -931,6 +931,8 @@
   const typedEntry = () => ({
     exerciseId: draft.active, editing, values: setInputs.map(input => input.value),
     rir: rirChoice, warmup: warmupOn(), weightSource, clearedSource, clearedForWarmup, ...(tickWaiting ? { ticked: true } : {}),
+    // A tick resting while W is on is kept too, so a redraw or a reload brings it back (G4 Fable review C1).
+    ...(tickBeforeWarmup ? { ticked: true } : {}),
   });
   const confirmDiscardSet = () => !hasUnsavedSet() || confirm('Discard the set you entered but did not log?');
 
@@ -1111,6 +1113,9 @@
     clearedSource = usableSource(set.clearedSource);
     clearedForWarmup = set.clearedForWarmup === true;
     tickWaiting = set.ticked === true && !warmupOn() && rirChoice === null;
+    // A tick resting while W is on comes back with the row too: a redraw that keeps what is typed (a unit switch, an
+    // exercise added) or a reload (G4 Fable review C1).
+    tickBeforeWarmup = set.ticked === true && warmupOn();
     renderEffort();
     if (tickWaiting) rirBox.classList.add('rir-wanted');
     return true;
@@ -2476,13 +2481,18 @@
       try { rest = R.load(localStorage); } catch { /* keep what is shown */ }
       renderRest();
     });
+    // New numbers typed while W is on are a new set: the tick given to the old ones is forgotten, so W off brings back no
+    // outline and a RIR pick logs nothing until the new numbers are ticked (G4 Fable review C2).
+    const forgetRestingTick = () => { if (warmupOn()) tickBeforeWarmup = false; };
     weightInput.addEventListener('input', () => {
+      forgetRestingTick();
       weightSource = null;
       weightInput.setCustomValidity('');
       persistEntry();
     });
     // The weight × reps limit is reported on Weight, so changing either field clears it.
     repsInput.addEventListener('input', () => {
+      forgetRestingTick();
       repsInput.setCustomValidity('');
       weightInput.setCustomValidity('');
       persistEntry();
@@ -2637,6 +2647,7 @@
       // The app's own question (discard-sheet.js, Feel run F3); the browser's box only if that file is missing.
       // No menu while a save is on its way: its Discard could do nothing (G4 fix check F1).
       if (saving) return;
+      const opener = event.currentTarget;
       const yes = window.discardSheet?.ask(draftUnsaved ? { ...withDetails(draft), startedAt: null } : withDetails(draft), event.currentTarget);
       if (saving || !(await (yes ?? confirm('Discard “' + (draft.name || 'Workout') + '”? Any sets logged in this workout will be deleted.'))) || saving) return;
       // From the answer on, the page takes no taps (G4 review C4): a double tap's second half lands on nothing.
@@ -2652,7 +2663,11 @@
         const left = moves ? 0 : (window.discardSheet?.answeredAt?.() ?? -Infinity) + DOUBLE_TAP_MS - performance.now();
         if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
         location.replace('index.html');
-      } else document.body.inert = false;
+      } else {
+        // inert took focus off Discard workout: it goes back there, beside the message (G4 Fable review C3).
+        document.body.inert = false;
+        opener.focus({ preventScroll: true });
+      }
     });
     const finishWorkout = async () => {
       if (saving) return;
@@ -2875,7 +2890,13 @@
       // where the entry is taken away by discard-sheet.js's pageshow (review C1), or here if that file is missing.
       // Nothing of the page shows meanwhile ("New workout" could read as a workout started; G4 review C3).
       $('#main-content').hidden = true;
-      if (!window.discardSheet) history.back();
+      // After a reload with the menu open, the entry before is this page's own, so that Back stays here: the page then
+      // starts again, as a reload with no menu would (G4 Fable review S1). A Back that leaves for Home never comes here.
+      if (!history.state?.discardSheet) location.reload();
+      else {
+        window.addEventListener('popstate', () => location.reload(), { once: true });
+        if (!window.discardSheet) history.back();
+      }
       return;
     }
     if (!draft) {
