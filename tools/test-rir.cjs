@@ -67,6 +67,8 @@ test('RIR is required on a working set: with none, the set is not read (the tick
   const picked = O.readTypedSet({ weight: '185', reps: 8, unit: 'lb', warmup: false, rir: 0, needRating: true });
   assert.deepEqual(p(picked.set), { weight: 185, unit: 'lb', reps: 8, rir: 0 }, 'F is saved as 0');
   for (const rir of [1, 2, 3]) assert.equal(O.readTypedSet({ weight: '185', reps: 8, unit: 'lb', rir, needRating: true }).set.rir, rir);
+  // A weight over the limit is said at the tick, before the RIR is asked for (final review C5).
+  assert.equal(O.readTypedSet({ weight: '185', reps: 8, unit: 'lb', rir: null, needRating: true }, () => false).field, 'weight');
 });
 
 test('a warm-up needs no RIR and never saves one', () => {

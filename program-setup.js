@@ -554,9 +554,10 @@
         ...EFFORTS.map(([rir, label]) => {
           const button = toggle(label, effortShown(state.usualEffort) === rir, () => { state.usualEffort = rir; render(byKey(`effort-${rir}`)); }, `effort-${rir}`, rir === 0 ? 'program-effort-failure' : '');
           if (rir === 0) button.setAttribute('aria-label', 'Failure');
+          if (rir === 3) button.setAttribute('aria-label', '3 or more');
           return button;
         })),
-      el('p', { class: 'program-hint' }, 'We recommend stopping 0–2 reps short of failure. This is what the app assumes for a set you don\'t rate.')),
+      el('p', { class: 'program-hint' }, 'We recommend stopping 0–2 reps short of failure.')),
       question('What\'s the smallest jump in weight you can make?',
         jump('barbell', 'Barbell'), jump('dumbbell', 'Dumbbells, per dumbbell'), jump('smith', 'Smith machine'),
         el('p', { class: 'program-hint' }, 'Machines and cables differ, so you set their jump when you add one.')),

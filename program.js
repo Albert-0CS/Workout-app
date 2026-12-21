@@ -241,7 +241,7 @@
     const add = (code, message, where = null) => problems.push({ code, where, message });
     if (!['lb', 'kg'].includes(program.unit)) add('unit', 'Pick pounds or kilograms.');
     if (!isRange(program.repRange)) add('rep-range', 'The rep range needs a bottom and a top, such as 8 to 12.');
-    if (!isRir(program.usualEffort)) add('usual-effort', 'Pick how many reps you usually have left, from 0 to 4+.');
+    if (!isRir(program.usualEffort)) add('usual-effort', 'Pick how many reps you usually have left, F, 1, 2 or 3+.');
     for (const equipment of ['barbell', 'dumbbell', 'smith']) {
       if (!isStep(program.steps?.[equipment])) add('step', 'Enter the smallest weight jump you can make.', { equipment });
     }

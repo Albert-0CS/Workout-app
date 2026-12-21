@@ -291,8 +291,10 @@
     const set = { weight: number, unit, reps };
     if (warmup) set.warmup = true;
     else if (Number.isInteger(rir) && rir >= 0 && rir <= 4) set.rir = rir;
-    else if (needRating) return { field: 'rir', message: 'Pick how many more reps you could have done.' };
+    // The weight and reps are checked before the rating is asked for, so a weight over the limit is said at the tick,
+    // not after a pick (final review C5).
     if (typeof valid === 'function' && !valid(set)) return { field: 'weight', message: 'Enter a smaller weight or number of reps.' };
+    if (!warmup && !('rir' in set) && needRating) return { field: 'rir', message: 'Pick how many more reps you could have done.' };
     return { set };
   }
 

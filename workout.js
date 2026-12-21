@@ -732,8 +732,9 @@
       renderEffort();
       persistEntry();
       // A second tap after the pick lands on the menu's shield (logger-extras.js), so no tap guard is set here: the next
-      // set's tick and pick are never held up (review F2-1 S1).
-      if (logAfter) {
+      // set's tick and pick are never held up (review F2-1 S1). A tick already given (its menu closed with no pick, or
+      // a reload) counts too: the pick from the marked box logs the set (final review S1).
+      if (logAfter || tickWaiting) {
         lastTickClick = null;
         tapGuard.until = -Infinity;   // the tick's guard (set when it opened this menu) is done: the next tick is meant
         form.requestSubmit();
