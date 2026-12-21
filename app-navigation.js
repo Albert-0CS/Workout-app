@@ -156,7 +156,8 @@
   const openedAsCover = pagePlace(openedAt).cover === true;
   const note = {
     read(key) { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } },
-    write(key, value) { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode: no move, no readout */ } },
+    // true when written: storage blocked (Safari's settings, private mode) gives no move and no readout.
+    write(key, value) { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } },
   };
   // The readout is off unless asked for (Release 2 proper, owner's decision): ?timing=1 shows it for this session,
   // ?timing=0 hides it again and clears it. Never on the live host (*.github.io), whatever the address says.
@@ -232,10 +233,16 @@
   let leftPicture = false;
   const leaving = () => {
     // pagehide after pageswap writes the same note again; the browser's own move and the picture are kept from the first.
-    note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(), ua: uaVisual, picture: leftPicture,
+    const written = note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(), ua: uaVisual, picture: leftPicture,
       tap: lastTap && Date.now() - lastTap.at < 5000 ? lastTap : null });
+    // A link is used once (Fable review S2): a page kept for Back must not take its old link for where it goes next.
+    lastLink = null;
+    return written;
   };
   window.addEventListener('pageswap', event => {
+    // A name left by an earlier change that did not happen (a second tap while the page was being left) or by a move
+    // still arriving goes first: the browser's picture of this page holds only what this change named (Fable review S1).
+    clearPicture();
     leftPicture = false;
     if (event.viewTransition && uaVisual) event.viewTransition.skipTransition();
     else if (event.viewTransition) {
@@ -248,7 +255,9 @@
         if (picture && pictureLoaded(picture)) { namePicture(picture); leftPicture = true; }
       }
     }
-    leaving();
+    // The page arriving names its side only from the note: if the note could not be written, nothing is named here
+    // either, so no picture goes loose (Fable review C2).
+    if (!leaving() && leftPicture) { clearPicture(); leftPicture = false; }
   });
   window.addEventListener('pagehide', leaving);
   // ---------- the matched picture (matchesPicture above) ----------
@@ -259,7 +268,8 @@
   // cover (.paint-cover, AGENTS.md), leader line and dot move with the picture; its box is the picture's.
   // The two sides agree (review M1): the page left says in its note whether it named its picture, and the page arriving
   // names its own only then. When it cannot (its card out of sight, not in the list, or no card at all), the lone picture
-  // leaves with the page it was on (data-picture="alone", styles.css). A card in sight whose picture has not loaded yet
+  // leaves with the page it was on (styles.css, an old picture with no new one: :only-child, whatever the script did;
+  // data-picture="alone" marks it). A card in sight whose picture has not loaded yet
   // is still named: the profile's picture is carried into it (data-picture="early").
   const PICTURE = 'exercise-picture';
   const calmMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
