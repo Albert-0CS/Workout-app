@@ -96,7 +96,7 @@ test('the copy holds only what the screens show: no food names, entries, ids, ti
   assert.ok(!/Oats|weightKg/.test(store.getItem(G.KEY)));
 });
 
-test('read: today in this unit only; another day, unit, version or shape is removed and never shown', () => {
+test('read: today in this unit only; another unit, version or shape is removed; another day is never shown', () => {
   const { G, store } = loadGlance();
   G.write(G.build(N, reads()));
   assert.equal(G.read(DAY, 'kg').kcal.text, '467');
@@ -104,7 +104,10 @@ test('read: today in this unit only; another day, unit, version or shape is remo
   assert.equal(store.getItem(G.KEY), null, 'and the copy is gone');
   G.write(G.build(N, reads()));
   assert.equal(G.read('2026-12-22', 'kg'), null, 'a new day: never yesterday\'s numbers');
-  assert.equal(store.getItem(G.KEY), null);
+  assert.equal(JSON.parse(store.getItem(G.KEY)).day, DAY, 'left for the next write, which replaces it (Fable C2)');
+  G.write(G.build(N, reads({ day: '2026-12-22' })));
+  assert.equal(JSON.parse(store.getItem(G.KEY)).day, '2026-12-22', 'replaced by the new day\'s copy');
+  assert.equal(G.read(DAY, 'kg'), null, 'and the day before is not shown either');
   for (const bad of ['{', '[]', '"x"', '42', JSON.stringify({ v: 2 }),
     JSON.stringify({ ...G.pack(G.build(N, reads())), v: 2 }),
     JSON.stringify({ ...G.pack(G.build(N, reads())), day: '21-12-2026' }),
@@ -251,7 +254,7 @@ test('exactly the packed keys (security C3), and the room kept for the 2 kg prom
     assert.equal(G.check({ ...good, hold }), false, why);
   }
   assert.ok(G.check({ ...good, hold: { height: 96.5, width: 375 } }));
-  // Nutrition saves the room; Home (no hold in its view) keeps it for the same day; another day starts with none.
+  // Nutrition saves the room; Home (no hold in its view) keeps it, also into a new day (Fable C2); Nutrition says again.
   assert.equal(G.write({ ...G.build(N, reads()), hold: { height: 96.5, width: 375 } }), true);
   G.write(G.build(N, reads({ entries: [] })));
   same(G.read(DAY, 'kg').hold, { height: 96.5, width: 375 }, 'kept through Home\'s write');
@@ -259,8 +262,15 @@ test('exactly the packed keys (security C3), and the room kept for the 2 kg prom
   G.write({ ...G.build(N, reads()), hold: null });
   assert.equal(G.read(DAY, 'kg').hold, null, 'Nutrition without the prompt: no room');
   G.write({ ...G.build(N, reads()), hold: { height: 96.5, width: 375 } });
+  // The next morning Home opens first: its read finds yesterday's copy (not shown), and its write keeps the room.
+  assert.equal(G.read('2026-12-22', 'kg'), null);
   G.write(G.build(N, reads({ day: '2026-12-22' })));
-  assert.equal(G.read('2026-12-22', 'kg').hold, null, 'a new day keeps no room from the day before');
+  same(G.read('2026-12-22', 'kg').hold, { height: 96.5, width: 375 }, 'a new day from Home keeps the room the prompt took');
+  G.write({ ...G.build(N, reads({ day: '2026-12-22' })), hold: null });
+  assert.equal(G.read('2026-12-22', 'kg').hold, null, 'Nutrition\'s own read says again (the prompt gone)');
+  assert.equal(G.read('2026-12-22', 'lb'), null);
+  G.write(G.build(N, reads({ day: '2026-12-22', unit: 'lb' })));
+  assert.equal(G.read('2026-12-22', 'lb').hold, null, 'another unit: the copy was removed, so no room is carried');
   G.write({ ...G.build(N, reads()), hold: { height: 96.5, width: 375 } });
   assert.equal(G.setHold(null), true);
   same([G.read(DAY, 'kg').hold, G.read(DAY, 'kg').kcal.text], [null, '467'], 'Not now: the room goes, the numbers stay');
@@ -302,6 +312,24 @@ test('the pages work without food-glance.js, and painting from the copy never an
   assert.match(home, /if \(D && S && !G\) \{/);
   assert.ok(!/inert = true/.test(page), 'taps on the copy are held and made after the read, never dropped');
   assert.match(page, /else if \(heldTap\) replayTap\(\);/);
+});
+
+test('the strip\'s words are the date\'s own in every time zone, also after a zone change (Fable S1)', () => {
+  const page = read('nutrition.js');
+  const block = page.slice(page.indexOf('  const dateWords = {'), page.indexOf('  const stripRangeNow'));
+  assert.equal((block.match(/timeZone: 'UTC'/g) ?? []).length, 4, 'all four formatters work in UTC');
+  assert.ok(!/new Date\(y, m - 1/.test(page.slice(page.indexOf('  const dateWords = {'), page.indexOf('  const stripRangeNow') + 3000)),
+    'no local-midnight dates in the strip');
+  // Made under one zone and used under others, as a page left open through a flight: each in its own Node, made in
+  // Los Angeles, then moved east (New York, Tokyo) and west (Honolulu) before formatting.
+  const { execFileSync } = require('node:child_process');
+  const script = `${block}\nconst out = [];\nfor (const zone of ['America/New_York', 'Asia/Tokyo', 'Pacific/Honolulu']) {\n  process.env.TZ = zone;\n`
+    + `  out.push([longDay('2026-12-21'), dateWords.weekday.format(utcDate('2026-12-21')), dateWords.monthYear.format(utcDate('2026-12')), longDay('2026-12-01')].join('|'));\n}\n`
+    + 'console.log(JSON.stringify(out));';
+  for (const made of ['America/Los_Angeles', 'Asia/Tokyo', 'UTC']) {
+    const out = JSON.parse(execFileSync(process.execPath, ['-e', script], { env: { ...process.env, TZ: made }, encoding: 'utf8' }));
+    for (const line of out) assert.equal(line, 'Monday, December 21|Mon|December 2026|Tuesday, December 1', `made in ${made}`);
+  }
 });
 
 console.log(`PASS: food numbers at once, ${passed.length} tests`);

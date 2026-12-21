@@ -7,8 +7,8 @@
 // targets and bars, the day's diet style name, the line under the totals, whether "Set your targets" shows, water and
 // steps with their goals, and the size of the last water add (Undo's name). No food names, meals, entries, times, body
 // weight or profile. It is never in a backup (workout-storage.js and home-data.js build the file field by field) and never
-// sent anywhere. It is ignored and removed when its day is not today, when the weight unit changed, when it fails its
-// check, after a restore (home-data.js) and when the food database is created from nothing (nutrition-storage.js: the
+// sent anywhere. When its day is not today it is never shown, and kept only until Home's first write of the new day, so
+// the 2 kg prompt's room carries over. It is removed when the weight unit changed, when it fails its check, after a restore (home-data.js) and when the food database is created from nothing (nutrition-storage.js: the
 // browser's data was wiped). Its key has a dot, not the app's colon prefix: first-run.js (and the phone's ec47b60) count
 // any "workout-optimizer:" key as saved data, and the backup's size line counts only those.
 // build() is pure (it takes nutritionData), so tools/test-food-glance.cjs checks it and the check without a page.
@@ -117,26 +117,30 @@
   function clear(store) {
     try { storeOf(store)?.removeItem(KEY); } catch { /* nothing to clear */ }
   }
-  // The copy for today in this unit, or null. A copy of another day, unit or shape is removed, so it is never shown.
+  // The copy for today in this unit, or null. A copy of another unit or shape is removed, so it is never shown. A whole
+  // copy of another day is never shown either, but stays until the next write replaces it (Fable review, C2): Home opens
+  // first each morning, and its write keeps the room the 2 kg prompt took from it (no new data: the same copy, kept until
+  // the read that follows).
   function read(day, unit, store) {
     const where = storeOf(store);
     if (!where) return null;
     let copy = null;
     try { copy = JSON.parse(where.getItem(KEY)); } catch { copy = undefined; }
     if (copy === null) return null;
-    if (!check(copy) || copy.day !== day || copy.unit !== unit) { clear(where); return null; }
-    return copy;
+    if (!check(copy) || copy.unit !== unit) { clear(where); return null; }
+    return copy.day === day ? copy : null;
   }
   const stored = where => { try { const copy = JSON.parse(where.getItem(KEY)); return check(copy) ? copy : null; } catch { return null; } };
   // Saved only when it differs, so a screen reading again with the same numbers writes nothing. A view that does not say
-  // (hold undefined: Home, which has no 2 kg prompt) keeps the room the Nutrition screen last saved for that day.
+  // (hold undefined: Home, which has no 2 kg prompt) keeps the room the Nutrition screen last saved, also from the day
+  // before (the prompt stands across days until Not now; Nutrition's next read measures it again).
   function write(view, store) {
     const where = storeOf(store);
     if (!where) return false;
     let copy = null;
     try {
       const before = view && view.hold === undefined ? stored(where) : null;
-      copy = view ? pack({ ...view, hold: before && before.day === view.day ? before.hold : view.hold ?? null }) : null;
+      copy = view ? pack({ ...view, hold: view.hold === undefined ? before?.hold ?? null : view.hold ?? null }) : null;
     } catch { copy = null; }
     if (!copy) { clear(where); return false; }
     try {

@@ -332,7 +332,15 @@
       failExtras();
     }
   }
-  refresh().finally(() => { delete card.dataset.early; });
+  // A read that never answers (a stuck database; Fable review, C3): after 5 s the card stops waiting. The copy's numbers
+  // stay (they are today's, as last shown), no message is added (before G2 the card stayed on its dashes without one), and
+  // the read still draws if it comes.
+  const slow = early ? setTimeout(() => {
+    if (!card.hasAttribute('data-early')) return;
+    console.warn('The food log is taking too long to read; the card keeps the numbers it last showed.');
+    delete card.dataset.early;
+  }, 5000) : null;
+  refresh().finally(() => { clearTimeout(slow); delete card.dataset.early; });
   // Back from the Nutrition tab through the back/forward cache, back in the foreground, or a new day.
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
