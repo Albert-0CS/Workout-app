@@ -73,4 +73,4 @@ Every page reads and writes through the two storage modules only, and asks the p
 
 ## More
 
-`AGENTS.md` and `CLAUDE.md` hold the full working notes (every rule, check and decision, written for the people and agents who change the code); `planning/` holds the design system (`DESIGN_SYSTEM.md`) and the reviews. Fonts and icons are Plus Jakarta Sans (OFL) and Phosphor (MIT), shipped locally; the barcode reader is ZXing (Apache-2.0); generic foods are from USDA FoodData Central (public domain); brands from Open Food Facts (ODbL).
+`AGENTS.md` is the entry point for anyone changing the code: it points to one short file per topic in `docs/`. Fonts and icons are Plus Jakarta Sans (OFL) and Phosphor (MIT), shipped locally; the barcode reader is ZXing (Apache-2.0); generic foods are from USDA FoodData Central (public domain); brands from Open Food Facts (ODbL).

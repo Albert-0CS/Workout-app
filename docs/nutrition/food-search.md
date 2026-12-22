@@ -1,0 +1,25 @@
+# Open Food Facts search, fibre and net carbs
+
+**Food database search (step 2e, built 2026-12-05, changed after two reviews 2026-12-08; D120 to D139 in `Nutrition - Decisions.md`, reviews `planning/FOOD_SEARCH_REVIEW.md` and `FOOD_SEARCH_REVIEW_2.md`; spec `Nutrition - Food Database and Barcode.md`).**
+`nutrition-online.js` (`window.nutritionOnline`, loaded before `nutrition.js`, in the offline shell) talks to Open Food Facts: `search(words)` (`/cgi/search.pl`, 20 results) and `lookupBarcode(code)` (`/api/v2/product/<13 digits>.json`, shared with the scanner, step 2f, through `scanLookup`, which answers in the scanner's four outcomes: a code read by the scanner's own rule, `nutritionBarcode.read` (`nutrition-barcode.js` loads first), else refused with no request; an EAN-8 is sent as scanned, everything kept as 13 digits, the code asked for; a 404 whose body says `status: 0` is "not found"; a UPC-A not found is asked for once more under its UPC-E, D172).
+Both ask only for the fields the mapper reads, send no cookies, no referrer, no extra header and `cache: 'no-store'`, give up after 8 seconds (a barcode lookup, its second try included, within 14), and never throw: every answer is `{ ok, ... }` or `{ ok: false, error, message }` (offline, limit, timeout, busy, unreachable, bad).
+A limiter in the page counts 10 searches and 15 reads over a sliding minute and never sends one over; a 429 holds that kind back for a minute (its `Retry-After`, if a page can read it, held to 5 minutes); a clock set back never locks it.
+Search words are cut at 100 whole characters.
+`mapProduct` reads both shapes (v2's `nutriments`, v3.6's `nutrition.aggregated_set`), kcal then kJ / 4.184, per 100 first, per serving brought to per 100 with the serving weight, ml from the unit, the serving text or the quantity (ml, cl, l, fl oz; a unit of g wins), `carbohydrates-total` read (D135: only the total, carbs are the total with fibre in; both and different, fibre apart, known), a weight in brackets left off a serving name when the weight is kept, and never fills in a number the service did not give (null, listed in `missing`).
+The pure parts are tested on real answers saved in `tools/fixtures/open-food-facts` (`node tools/test-food-search.cjs`, run by `verify-project.cjs`); no test or browser check reaches the live service.
+**On the add sheet** a row under the list offers "Search Open Food Facts for “words”" whenever words are typed, first when none of your foods match, else last (offline: "No signal.
+Showing your own foods only."); nothing is sent before its tap, and the keyboard's search key only closes the keyboard.
+The first time, the notice of D20 with Continue and Not now (`settings.onlineNoticeSeen`, never in a backup).
+Results show name, brand and kcal per 100 g ("Showing 20 of 1,596..." when there are more), with the ODbL credit and its links; a result whose barcode (or, for a shop's own code, `offCode`) is already in My foods says so and opens your own food.
+A second tap on the same words waits for the search on its way.
+Otherwise the **check screen** is the New food form filled in ("Check the numbers", the source line, "Not given: fat.
+Check the label."); protein, carbs and fat must each be typed before Save (`readFood`'s `needMacros`), and Save and choose amount saves it into My foods with `source: 'off'` and its barcode, then opens the amount step.
+Every food, typed or picked, must pass `nutritionData.checkFoodRecord` (the backup file's food check) before it is written.
+**Fibre and net carbs:** a food may carry `nutrients.fibre` and `nutrients.fibreInCarbs` (true on US and Canadian labels, false on EU and UK labels, which already leave fibre out of carbohydrate under Regulation 1169/2011, null when not sure); the form asks "Do the carbs on this label include the fibre?"
+(No (EU, UK) / Yes (US, Canada)) once a fibre is typed; picked products are guessed from `countries_tags` (Australia and New Zealand count as apart), said to be a guess, and not guessed when the calories fit only the other side (D138).
+Entries keep `fibre` and the rule in their own copy; net carbs work the fibre out from that copy and the amount, never from the stored `fibre` (D136).
+On Keto and Lower carb only, `daySummary`'s carbs line counts net carbs (`entryNetCarbs`: fibre off only when the label includes it; quick adds as typed) and gives `fibreOff`, which the day screen names ("Net carbs: 4 g of fibre taken off.");
+Home's card names the line "Net carbs" on those days (set on the line), on one line, so it keeps its height;
+History's days on a limit count the same, and its carbs headline and Average a day say "Net carbs on Keto and Lower carb days." when the frame has one (`nutritionHistory.netCarbsNote`, D137).
+An older copy of the app (main's code, frozen in the tests) shows, restores and logs such foods and ignores fibre.
+Browser check `Workout-app.tools/browser-checks/s-food-search.cjs` (run by `s-nutrition.cjs` on branches that have the search) answers every request through the DevTools Fetch domain from the fixtures.

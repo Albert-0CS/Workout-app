@@ -1,0 +1,22 @@
+# Programs, splits, schedule, Program tab
+
+`program.js` (`window.workoutProgram`) holds the splits (grouped by `frequency`, plus custom splits), the shape of a saved program (version 2: each day carries its muscle tags, and the program its `schedule`: `weekly`, `rotation` or `flexible`), the template changes (`addExercise`, `removeExercise`, `moveExercise`, `setSets`, `setExercise`, `replaceExercise`, `copyDay`), `check` (everything wrong with a program), and the order of workouts: `agenda` (which workout is open on a date), `calendar`, `upcoming`, `skip`, `skipMissed` and `moveDay` (a training day moved to another weekday; the weekdays it replaces are kept in `program.earlier` with the date they ran until, so earlier dates stay as they were planned) and `settleMove` (the builder calls it on save, in case today's workout was done after a day was moved).
+A missed workout stays pending until it is done or skipped, and no workout can be started before its date.
+`plans` turns a program day into the plans `progression.js` takes.
+It is plain data and arithmetic, with no storage or page access.
+`index.html`, `workout.html` and `program.html` load it;
+`equipment.js` (`window.workoutEquipment`) lists each exercise's one equipment tag by name (barbell, dumbbell, machine, plate, cable, smith, bodyweight; settled by the owner on 2026-11-28, and `verify-project.cjs` checks every library exercise has one), read by the Program page and the logger for the equipment filter and an exercise's starting weight jump (`jumpsFor`, `jumpQuestion`; plate-loaded machines offer plate pairs).
+A variant with other equipment becomes an exercise of its own; `program-setup.js` draws setup (step 3 asks the usual RIR with the logger's four choices, F, 1, 2, 3+, and ends with the coach question) and the builder (in edit mode, with the Coach section below its buttons; a **Sets per muscle** list below the workouts, from `weeklySets.planSets` and `planList`, so `program.html` loads `weekly-sets.js`).
+**The Program tab (Feel run, 2026-12-21):** it opens on the program in use ("All programs" at the top goes to the list);
+the week shows one collapsed card per different workout (`weeklySets.workoutCards`: its name, its weekdays for a weekly program, one mark: Missed, Today, Done today or Next);
+a card opens the view-only `workout` view, zooming out of the card (`?program=<id>&workout=<day id>`: exercises with sets x reps, **Edit** opens the day editor as a drawer that rises over the workout's page and lowers on Done or Back (`stepMove`; Discard redraws in place; a new program's setup, its days included, keeps its step slide, also when it leaves for the list through the history), with a "Trains on" choice for a repeated workout's days; the zoom is `program-setup.js` `zoom`, drawn by script on `motion.js`, so it never meets a page move, a touch mid-move turns it back, and Reduce Motion fades);
+`tools/test-program-tab.cjs`, and the program is saved through `workoutStorage.readProgram` / `saveProgram`.
+**Several programs (step C, 2026-12-17).**
+`workout-optimizer:program` still holds the one in use, in the shape it always had, so older versions keep working; the others are kept in `workout-optimizer:programs` (`{ version: 1, programs: [...] }`), which may also hold an older copy of the one in use (never shown while it is in use).
+An optional `away` field (`[{ from, until }]`) records the stretches a program was not in use, so its days are not counted as missed and a rotation carries on where it was left.
+The Program page has four views, each an entry in the browser's history: the list of programs (`program.html?list=1`), a program's week (`?program=<id>`; the tab opens on the one in use), one workout (`&workout=<day id>`, view only) and one day's editor (`&day=<id>`).
+Saves of more than one key go through `writeTogether` (`workout-storage.js`): all or nothing, never removing an old value on the way, and putting back what it wrote if any write fails.
+A saved workout fills a slot through `programId`, `programDayId` and `programDate`.
+Its spec is the Programs notes in `10-Projects/workout-app/specs/programs/` in the vault.
+The muscle names on each split day must be muscle-group tags that `library.html` really uses, and a day's id is saved with each workout, so no two splits may share one and an existing id must never be renamed; the tests check both.
+Run `node tools/test-program.cjs` after any change; `node tools/verify-project.cjs` runs it too.
