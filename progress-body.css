@@ -33,7 +33,7 @@
 .target-q-label { color: var(--muted); font-size: var(--font-label); }
 .choice-row { display: grid; grid-template-columns: repeat(var(--count, 3), minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
 .choice-row .button { min-width: 0; padding: 6px 4px; border-color: transparent; background: transparent; color: var(--muted); line-height: 1.25; text-align: center; }
-.choice-row .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.choice-row .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 .choice-name { overflow-wrap: anywhere; }
 [data-choice][aria-invalid="true"] { outline: 1px solid var(--error); outline-offset: 1px; }
 .method-choice .choice-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -83,7 +83,7 @@ dialog .toast { z-index: 2; bottom: calc(var(--keyboard, 0px) + 104px); }
 /* The Body cards: weight, goal, body fat, measurements, photos. Charts are chart.js's renderLine (chart.css). */
 .range-switch { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
 .range-switch .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
-.range-switch .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.range-switch .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 .progress { display: grid; gap: var(--space-3); }
 .progress-card { display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface); }
 .progress-head h2 { font-size: 1rem; font-weight: var(--weight-title); }

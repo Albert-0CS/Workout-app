@@ -3,7 +3,8 @@
 ## Colours
 
 Use the palette in `styles.css`: neutral graphite surfaces, borders and text (owner's decision, 2026-11-29), with teal as the one accent.
-**Teal** (`--primary`) identifies the main action, links, focus, selection and the joint action.
+**Teal** (`--primary`) identifies the main action, links, focus, where you are (the tab, the day) and the joint action.
+Everything else stays neutral, so teal stands out (2026-12-22): a secondary button is `--fill-soft`, and the picked part of a switch is a raised neutral thumb (`--thumb`, `--thumb-shadow`).
 **Amber** (`--amber`) identifies primary muscles, and **cyan** secondary muscles.
 Keep those tag colors consistent with the artwork, and keep body-section colors in the library sidebar.
 **Green** (`--green`) identifies workout completion.
@@ -13,6 +14,10 @@ On the homepage graph only the bar for the current day, week or month carries th
 Stat cards are numbers only, with no glyphs: three lead figures (workouts logged, weight lifted, week streak) and a strip of supporting counts (sets, reps, personal bests).
 Titles and row text use `--text`.
 A row that opens something uses a teal `›`.
+A muscle or joint tag on a card or profile is its role colour on an 11% wash of the same colour.
+An exercise's picture stands on a soft spotlight (`--spot`, or the radial tile used by `.workout-preview-picture`, `.program-picture`, `.ex-picture` and `.exercise-result > img`).
+Those pictures are the library's thumbnails (`loadExerciseCatalog()`'s `image`), are hidden from screen readers and take themselves away if they cannot load.
+Calories are a ring (`.kcal-ring` in `styles.css`, `--fill` in %) on Nutrition and on Home's card; over the target it is full and striped, never red.
 Use tonal card surfaces and the shared `--primary-hover` and `--primary-border` tokens for control states.
 
 ## Graphs

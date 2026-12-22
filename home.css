@@ -21,7 +21,8 @@
 /* It runs on under the gear, so it keeps to one line on a phone; the gear's icon sits above it. */
 .home-consistency { margin: 0 -46px var(--space-3) 0; color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
 .home-card-title { margin: 0; font-size: 1.25rem; line-height: 1.2; }
-.workout-feature > .home-card-title { display: flex; align-items: center; min-height: 44px; margin-bottom: var(--space-3); }
+/* The workout's own name is the card's title to the eye; "Workout" stays as its heading for a screen reader. */
+.workout-feature > .home-card-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Sections sit 40 apart so each reads as its own group; a heading sits 12 above its card. */
 .home-section { margin-top: 40px; }
 .home-section > h2 { margin-bottom: var(--space-3); }
@@ -63,16 +64,33 @@
 /* A single feature card keeps the main action ahead of the day's details. */
 /* The same padding and corners as the Nutrition card, its equal (2026-12-08); the teal edge keeps the start action first. */
 .workout-feature {
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  border: 1px solid var(--primary-border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  position: relative;
+  overflow: clip;
+  padding: var(--space-5);
+  border-radius: var(--radius-xl);
+  background: radial-gradient(100% 260px at 88% 0, #ffffff17, transparent 72%), var(--surface);
+  box-shadow: var(--card-shine);
 }
-.workout-feature--rest { border-color: var(--border); background: var(--surface); }
-.workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
-.workout-feature-copy > h3 { margin: 0; font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.25; letter-spacing: var(--track-title); overflow-wrap: anywhere; }
+.workout-feature--rest { background: var(--surface); }
+/* A planned workout (2026-12-22): its first exercise, lit from behind, beside the name. The words keep the left side; the
+   picture never takes a tap and is gone for a screen reader. */
+.workout-art { position: absolute; z-index: 0; top: 10px; right: -14px; width: min(56%, 300px); height: 178px; pointer-events: none; }
+.workout-art::before { content: ''; position: absolute; inset: -10% -6%; background: var(--spot); }
+.workout-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: right center; }
+.workout-feature-copy > :not(.workout-art) { position: relative; z-index: 1; }
+.has-art .workout-feature-copy > :is(.workout-feature-status, h3, .workout-feature-detail, .workout-feature-muscles) { max-width: 52%; }
+/* The name, how much and the muscles always fill the picture's height, so Start never moves when the muscles land. */
+.has-art .workout-feature-muscles { min-height: 3.9em; }
+.workout-feature-muscles { margin-top: var(--space-2); color: var(--amber); font-size: .8125rem; line-height: 1.45; }
+.has-art .workout-feature-muscles ~ .workout-feature-detail { max-width: 54ch; margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .workout-art img { animation: home-art 420ms var(--ease) backwards; }
+  @keyframes home-art { from { opacity: 0; transform: translateX(18px) scale(.97); } }
+}
+.workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: .8125rem; font-weight: var(--weight-control); }
+.workout-feature-copy > h3 { margin: 0; font-size: clamp(1.75rem, 8.2vw, 2.25rem); font-weight: var(--weight-title); line-height: 1.08; letter-spacing: var(--track-display); overflow-wrap: anywhere; }
 .workout-feature-detail { max-width: 54ch; margin-top: var(--space-2); color: var(--muted); }
-.start-workout-button { gap: var(--space-2); min-height: 48px; margin-top: var(--space-4); padding-inline: var(--space-4); text-align: center; }
+.start-workout-button { gap: var(--space-2); min-height: 54px; font-size: 1rem; margin-top: var(--space-4); padding-inline: var(--space-4); text-align: center; }
 [data-storage-error] { margin-top: var(--space-3); }
 
 /* The two previews (2026-12-09): Nutrition and Last workout, stacked on phones and side by side from 768 px. Each card
@@ -82,7 +100,7 @@
   .home-previews { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   .home-last { align-content: start; }
 }
-.home-preview { position: relative; display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-4) var(--space-5) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.home-preview { position: relative; display: grid; gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-5) var(--space-5); border: 1px solid transparent; border-radius: var(--radius-xl); box-shadow: var(--card-shine); background: var(--surface); }
 .home-preview > * { margin: 0; }
 .home-preview-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; }
 .home-preview-link { color: var(--text); text-decoration: none; }
@@ -143,21 +161,29 @@
 
 /* Calendar strip: the current month, at the very top. Added with the program work on 2026-11-27. The strip's days
    are drawn by calendar-strip.js and styled in styles.css, shared with the Nutrition day screen (2026-12-04). */
-.home-calendar { margin-bottom: var(--space-6); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
+.home-calendar { margin-bottom: var(--space-4); }
 
 /* Workout panel: the selected day's exercises, and what can be done about it. */
 .workout-feature h4 { margin: var(--space-4) 0 0; font-size: 1rem; font-weight: var(--weight-title); }
-.workout-preview { margin-top: var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
+.workout-preview { margin-top: var(--space-2); border-top: 1px solid var(--border); }
 .workout-preview summary { min-height: 44px; padding-block: var(--space-3); color: var(--primary); font-size: var(--font-label); cursor: pointer; }
 .workout-preview-list { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
 .workout-preview .workout-preview-list { margin-top: 0; }
-.workout-preview-list li { display: grid; gap: 2px; padding-block: var(--space-2); border-top: 1px solid var(--border); }
+.workout-preview-list li { display: grid; gap: 2px; padding-block: var(--space-2); }
+.workout-preview-list li + li { border-top: 1px solid var(--border); }
+/* Each exercise with its picture on a soft tile. */
+.workout-preview-list .has-picture { grid-template-columns: 56px minmax(0, 1fr); align-content: center; column-gap: var(--space-3); min-height: 72px; }
+.workout-preview-list .has-picture > :not(.workout-preview-picture) { grid-column: 2; }
+.workout-preview-picture { grid-row: 1 / span 3; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-self: center; width: 56px; height: 56px; padding: 4px; border-radius: var(--radius-md); background: radial-gradient(circle at 50% 35%, #ffffff24, #ffffff0a 75%); }
+.workout-preview-picture img { width: 100%; height: 100%; object-fit: contain; }
+.workout-preview .exercise-name { font-weight: var(--weight-control); }
 .workout-preview-list .exercise-name { overflow-wrap: anywhere; }
 .workout-preview-detail, .workout-preview-note { font-size: var(--font-label); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .workout-preview-detail { color: var(--text-soft); }
 .workout-preview-note { color: var(--muted); }
 .workout-feature-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
-.workout-feature-actions .start-workout-button { margin-top: 0; }
+.workout-feature-actions .start-workout-button { flex: 1 1 100%; margin-top: 0; }
+@media (min-width: 701px) { .workout-feature-actions .start-workout-button { flex: 0 1 280px; } }
 .workout-feature-actions .button:not(.button-primary) { min-height: 48px; }
 .workout-feature-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin-top: var(--space-2); }
 .workout-feature-links .button-quiet { padding-inline: 0; color: var(--primary); font-size: var(--font-label); font-weight: var(--weight-text); }
@@ -166,19 +192,30 @@
    (bars kept invisible with no target, and the row under the calories reserved for "left / over" or the card's note),
    so the card is the same height before and after the read and nothing below it moves. Only the failure message may
    wrap to a second line below 360 px. Over a target is shown in the muted colour with a striped bar, never red (D25). */
-.home-food-kcal { display: grid; gap: var(--space-1); }
+/* The day's ring at the right of its number; empty (no target) it keeps its place, unseen. */
+.home-food-kcal { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: var(--space-1) var(--space-3); }
+.home-food-kcal > p { grid-area: 1 / 1; }
+.home-food-kcal > .home-food-rest { grid-row: 2; align-self: start; }
+.home-food-kcal:has(> .kcal-ring.is-empty) > .home-food-rest { grid-column: 1 / -1; }   /* no ring: a note has the whole row */
+@media (max-width: 359px) {
+  .home-food-kcal > .kcal-ring { --ring-size: 56px; --ring-width: 7px; }
+  .home-food-kcal .home-food-value { font-size: 1.75rem; }
+  .home-food-kcal .home-food-of { font-size: .8125rem; }
+}
+.home-food-kcal > .home-food-line { align-self: end; }
+.home-food-kcal > .kcal-ring { grid-area: 1 / 2 / span 2; align-self: center; margin-block: -8px 0; height: var(--ring-size); overflow: visible; background: none; }
 .home-food-kcal p { margin: 0; }
 .home-food-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
-.home-food-value { font-size: 2rem; font-weight: var(--weight-title); line-height: 1.1; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
+.home-food-value { font-size: 2.25rem; font-weight: var(--weight-title); line-height: 1.1; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
 .home-food-of { color: var(--muted); font-size: var(--font-label); }
 .home-food-rest { min-height: 1.45em; font-size: var(--font-label); }
 .home-food-rest [data-food-rest] { color: var(--primary); font-weight: var(--weight-text); }
 .home-food-rest [data-food-rest].is-over { color: var(--muted); }
 .home-food-rest [data-food-note] { color: var(--muted); }
 .home-food-bar { position: relative; height: 6px; overflow: hidden; border-radius: var(--radius-full); background: var(--surface-raised); }
-.home-food-bar-kcal { height: 8px; }
-.home-food-bar i { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); border-radius: inherit; background: var(--food-bar, var(--primary)); }
-.home-food-bar.is-over i { background: repeating-linear-gradient(135deg, var(--food-bar, var(--primary)) 0 6px, color-mix(in srgb, var(--food-bar, var(--primary)) 55%, var(--surface-raised)) 6px 12px); }
+.home-food-bar-kcal { --ring-size: 76px; --ring-width: 9px; }
+.home-food-bar:not(.kcal-ring) i { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); border-radius: inherit; background: var(--food-bar, var(--primary)); }
+.home-food-bar.is-over:not(.kcal-ring) i { background: repeating-linear-gradient(135deg, var(--food-bar, var(--primary)) 0 6px, color-mix(in srgb, var(--food-bar, var(--primary)) 55%, var(--surface-raised)) 6px 12px); }
 .home-food-bar.is-empty { visibility: hidden; }
 /* P3: a bar fills from where it was to the new value when the numbers land (from empty on the first read). */
 @media (prefers-reduced-motion: no-preference) {

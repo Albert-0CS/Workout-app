@@ -15,22 +15,33 @@
   font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
   /* Neutral graphite surfaces (2026-11-29); teal lives in the accent, selection and the current chart bar. */
   --bg: #121314;
-  --surface: #18191b;
-  --surface-raised: #1f2022;
+  --surface: #1b1d1f;
+  --surface-raised: #26292c;
   --surface-tonal: #15302c;
-  --border: #27292b;
+  --border: #2c2f32;
   --border-strong: #4c5054;
   /* Outlines of text fields, number fields, selects and text areas: at least 3:1 against the page, a card and a
-     raised surface (3.57, 3.38, 3.13:1), as WCAG asks of a control's edge. Cards and chips keep --border-strong. */
-  --field-border: #696d72;
-  --text: #ececed;
-  --muted: #a4a7ac;
+     raised surface (4.72, 4.27, 3.69:1), as WCAG asks of a control's edge. Cards and chips keep --border-strong. */
+  --field-border: #7b8086;
+  /* Fills (design refresh, 2026-12-22). --fill-soft: a quiet button on any surface. --thumb: the picked part of a switch.
+     --card-shine: the light on a card's top edge. Teal is kept for the main action, links and where you are. */
+  --fill-soft: color-mix(in srgb, #fff 9%, transparent);
+  --fill-soft-hover: color-mix(in srgb, #fff 14%, transparent);
+  --thumb: #3d4246;
+  --tab-here: #33373b;    /* the tab you are on: seen on the glass and on the solid bar; teal on it is 6.4:1 */
+  --tab-quiet: #d7d8da;   /* the tabs you are not on: 5.2:1 even with a white picture behind the glass */
+  --thumb-shadow: 0 1px 3px #0006, inset 0 1px 0 #ffffff14;
+  --card-shine: inset 0 1px 0 #ffffff0d;
+  /* The light behind an exercise picture: a soft studio spot. */
+  --spot: radial-gradient(closest-side, #ffffff1f, #ffffff0a 55%, transparent);
+  --text: #f2f3f4;
+  --muted: #a6aab0;
   --text-soft: var(--muted);
   --primary: #2dd4bf;
   --on-primary: #06201c;
   --primary-hover: #62e4d4;
   --primary-border: #27867a;
-  --error: #f43f5e;
+  --error: #ff647c;
   --chart-weight: #2dd4bf;
   --chart-workouts: #60a5fa;
   --chart-sets: #a78bfa;
@@ -42,10 +53,10 @@
   --fat: var(--chart-sets);
   --amber: #ffb34d;
   --cyan: #4dc7f5;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
   --radius-full: 9999px;
   --space-1: 4px;
   --space-2: 8px;
@@ -245,7 +256,7 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
    and pinch zoom still work. */
 .button, .app-tab, .app-start, .home-calendar-day { touch-action: manipulation; }
 /* Hover looks are for a real pointer only: on a touch screen they stay on the last thing tapped (U3b review, S3). */
-.app-tab[aria-current] { background: var(--surface-raised); color: var(--primary); }
+.app-tab[aria-current] { background: var(--fill-soft); color: var(--primary); }
 @media (hover: hover) { .app-tab:hover { background: var(--surface-raised); color: var(--primary); } }
 /* "+" (2026-12-08): starts a workout through start-flow.js. A round teal button after the tabs, 44 px in the header
    and 52 px in the phone bar; its name, "Start a workout", is its aria-label. */
@@ -306,18 +317,18 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
     margin-inline: auto;
     padding: var(--space-1);
     border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-    border-radius: var(--radius-xl);
+    border-radius: 31px;
     background: var(--glass);
-    box-shadow: 0 8px 24px #0006, var(--glass-shine);
+    box-shadow: 0 12px 32px #0009, var(--glass-shine);
   }
   /* A named element is the limit of what a blur inside it can see, so on a phone, where the tab bar is glass, the header
      gives up its name (the tab bar keeps its own). */
   .site-header { view-transition-name: none; }
-  /* Inner radius = bar radius (20) minus its padding (4). The tabs are a little smaller than before "+" came
+  /* A little less than the bar's own curve, so the label never reaches the corner (contrast, 2026-12-22). The tabs are a little smaller than before "+" came
      (11 px labels, 22 px icons), so the five fit beside it from 360 px; below that, see the next rule. */
-  .app-tab { position: relative; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: var(--space-1) 2px; border-radius: var(--radius-lg); color: var(--text); font-size: .6875rem; line-height: 1.2; white-space: nowrap; }
+  .app-tab { position: relative; flex-direction: column; gap: 3px; min-width: 0; min-height: 52px; padding: var(--space-1) 2px; border-radius: 20px; color: var(--tab-quiet); font-size: .6875rem; line-height: 1.2; white-space: nowrap; }
   .app-tab .app-icon { --icon-size: 22px; }
-  .app-tab[aria-current] { background: var(--surface-tonal); color: var(--primary); }
+  .app-tab[aria-current] { background: var(--tab-here); color: var(--primary); }
   /* The highlight glides to the new tab (Feel plan, owner's decision) while the page fades. The tab you are on gives
      its fill a name of its own; each tab's icon and label have theirs, so the fill's picture is the fill alone and the
      icons are drawn over it, each fading in place from its old look to its new. */
@@ -332,7 +343,7 @@ p > .history-link { display: inline-block; min-height: 0; padding-block: 12px; m
   .app-tab:nth-child(3) .app-tab-label { view-transition-name: tab-label-3; }
   .app-tab:nth-child(4) .app-tab-label { view-transition-name: tab-label-4; }
   .app-tab:nth-child(5) .app-tab-label { view-transition-name: tab-label-5; }
-  ::view-transition-group(tab-glide) { border-radius: var(--radius-lg); }
+  ::view-transition-group(tab-glide) { border-radius: 20px; }
   @media (prefers-reduced-motion: no-preference) {
     ::view-transition-group(tab-glide) { animation-duration: var(--move-glide); animation-timing-function: var(--spring-glide); }
     ::view-transition-old(tab-glide), ::view-transition-new(tab-glide) { animation-duration: 200ms; }
@@ -448,7 +459,7 @@ body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--doc
   .app-tabs { -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
   /* While pages change, the browser shows pictures of the bars, taken without what is behind them: the blur goes on their
      frame, so the glass does not turn clear for the length of the fade. */
-  ::view-transition-group(app-tabs) { border-radius: var(--radius-xl); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+  ::view-transition-group(app-tabs) { border-radius: 31px; -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 }
 /* The running workout's bar is glass at every width, so its frame is too. */
 ::view-transition-group(workout-bar) { border-radius: var(--radius-lg); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
@@ -471,16 +482,16 @@ body:has(.add-dock:not([hidden])) .workout-bar { inset-block-end: calc(var(--doc
   ::view-transition-group(app-tabs), ::view-transition-group(workout-bar) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
-/* The installed app on a phone (2026-12-19, UX run U1): no brand row. The page's own title leads, with its gear or
-   ··· beside it; the tab bar (fixed) is unchanged. Desktop and browser tabs keep the row. */
-@media (display-mode: standalone) and (max-width: 700px) {
+/* On a phone (installed app 2026-12-19, UX run U1; browser tabs too since 2026-12-22): no brand row. The page's own title
+   leads, with its gear or ··· beside it; the tab bar (fixed) is unchanged. Wider screens keep the row. */
+@media (max-width: 700px) {
   .site-header .brand, .site-header .header-nav { display: none; }
   .site-header .header-inner { min-height: 0; }
   .app-back-row .history-link { display: inline-flex; }
 }
 
 /* A profile's "Log this exercise" (history.js puts it under the figure's hint) is a button (2026-12-19, UX run U1). */
-#rotation-hint + a.history-link { display: flex; width: fit-content; min-height: 44px; margin-top: var(--space-3); padding: 8px 16px; border: 1px solid var(--primary-border); border-radius: var(--radius-md); background: var(--surface-tonal); color: var(--text); font-weight: var(--weight-control); text-decoration: none; touch-action: manipulation; }
+#rotation-hint + a.history-link { display: flex; width: fit-content; min-height: 44px; margin-top: var(--space-3); padding: 8px 16px; border: 0; border-radius: var(--radius-md); background: var(--fill-soft); color: var(--text); font-weight: var(--weight-control); text-decoration: none; touch-action: manipulation; }
 @media (hover: hover) { #rotation-hint + a.history-link:hover { background: var(--surface-raised); color: var(--text); text-decoration: none; } }
 
 main { padding-block: var(--space-6) 48px; }
@@ -490,10 +501,10 @@ main { padding-block: var(--space-6) 48px; }
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 8px 14px;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--surface-tonal);
+  background: var(--fill-soft);
   color: var(--text);
   font: inherit;
   font-size: var(--font-label);
@@ -502,8 +513,8 @@ main { padding-block: var(--space-6) 48px; }
   cursor: pointer;
 }
 .button-primary:active { transform: scale(.98); }
-@media (hover: hover) { .button:hover { border-color: var(--primary-border); background: var(--surface-raised); } }
-.button-primary { padding: 12px 16px; background: var(--primary); color: var(--on-primary); }
+@media (hover: hover) { .button:hover { background: var(--fill-soft-hover); } }
+.button-primary { min-height: 48px; padding: 12px 18px; background: var(--primary); box-shadow: inset 0 1px 0 #ffffff40; color: var(--on-primary); font-weight: var(--weight-title); }
 @media (hover: hover) { .button-primary:hover { border-color: var(--primary-hover); background: var(--primary-hover); } }
 .button-quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .skip-link { position: fixed; z-index: 10; top: 12px; left: 16px; transform: translateY(-180%); }
@@ -524,7 +535,7 @@ main { padding-block: var(--space-6) 48px; }
   padding: 4px 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-full);
-  background: var(--surface-raised);
+  background: color-mix(in srgb, var(--tag-color, var(--amber)) 11%, transparent);
   color: var(--tag-color, var(--amber));
   font-size: .75rem;
   font-weight: var(--weight-control);
@@ -590,10 +601,15 @@ main { padding-block: var(--space-6) 48px; }
 @media (pointer: coarse) {
   .exercise-tags :is(a, button) { min-height: 44px; }
 }
+/* On a card or a profile a tag looks 30 px tall and still takes a 44 px tap: a clear border holds the rest. */
+@media (max-width: 650px), (pointer: coarse) {
+  :is(.exercise-result, .profile-heading) .exercise-tags { gap: 0; margin-inline-start: -4px; }
+  :is(.exercise-result, .profile-heading) .exercise-tags a { border: 7px solid transparent; border-inline-width: 4px; background-clip: padding-box; }
+}
 h1 {
-  font-size: clamp(1.5rem, 3.4vw, 2.25rem);
+  font-size: clamp(1.75rem, 1.25rem + 2.4vw, 2.5rem);
   font-weight: var(--weight-title);
-  line-height: 1.15;
+  line-height: 1.1;
   letter-spacing: var(--track-display);
   text-wrap: balance;
 }
@@ -750,7 +766,7 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 
 @media (max-width: 700px) {
   .shell { width: calc(100% - 32px); }
-  main { padding-block: var(--space-6) 40px; }
+  main { padding-block: var(--space-4) 40px; }
 }
 
 @media (max-width: 600px) {
@@ -810,7 +826,7 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 @media (hover: hover) { .home-calendar-day--off:hover .home-calendar-number { background: transparent; } }
 .home-calendar-weekday { color: var(--muted); font-size: .75rem; letter-spacing: var(--track-small); }
 .home-calendar-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-full); color: var(--text); font-size: var(--font-label); font-weight: var(--weight-control); font-variant-numeric: tabular-nums; }
-@media (hover: hover) { .home-calendar-day:hover .home-calendar-number { background: var(--surface-tonal); } }
+@media (hover: hover) { .home-calendar-day:hover .home-calendar-number { background: var(--fill-soft); } }
 .home-calendar-day[aria-current="date"] .home-calendar-number { color: var(--primary); }
 .home-calendar-day[aria-pressed="true"] .home-calendar-number { background: var(--primary); color: var(--on-primary); }
 .home-calendar-dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--primary); }
@@ -828,6 +844,41 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 .goal-ring-text.is-long { font-size: .5rem; letter-spacing: -.03em; }   /* a fit, not a style: "999%+" stays inside a 40 px ring */
 .goal-ring-water { --ring-color: var(--water); }
 .goal-ring-steps { --ring-color: var(--steps); }
+/* The calorie ring (2026-12-22): the same .bar-kcal element the bar was, drawn as a circle on Nutrition and on Home's card.
+   --fill is its percentage; --arc follows it and is registered, so it can glide. The <i> inside is the round end of the
+   arc, carried along the circle; ::after is its round start. Over the target the ring is full and striped, never red. */
+@property --arc { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+.kcal-ring.kcal-ring { --arc: var(--fill, 0%); --ring-color: var(--primary); position: relative; width: var(--ring-size); height: var(--ring-size); overflow: visible; border-radius: 50%; background: none; rotate: -90deg; }
+.kcal-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring-color) var(--arc), color-mix(in srgb, var(--ring-color) 16%, transparent) 0);
+  -webkit-mask: radial-gradient(farthest-side, #0000 calc(100% - var(--ring-width) - .5px), #000 calc(100% - var(--ring-width) + .5px));
+  mask: radial-gradient(farthest-side, #0000 calc(100% - var(--ring-width) - .5px), #000 calc(100% - var(--ring-width) + .5px));
+  rotate: 90deg;
+}
+.kcal-ring > i { display: none; }
+.kcal-ring.is-over::before { background: repeating-conic-gradient(var(--ring-color) 0 6deg, color-mix(in srgb, var(--ring-color) 50%, var(--surface)) 6deg 12deg); }
+@supports (offset-path: circle(10px)) {
+  .kcal-ring:not(.is-over, .is-empty)::after, .kcal-ring:not(.is-over) > i {
+    content: '';
+    display: block;
+    position: absolute;
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: var(--ring-width);
+    height: var(--ring-width);
+    border-radius: 50%;
+    background: var(--ring-color);
+    offset-path: circle(calc((var(--ring-size) - var(--ring-width)) / 2) at 50% 50%);
+    offset-distance: 0%;
+    offset-rotate: 0deg;
+  }
+  .kcal-ring:not(.is-over) > i { offset-distance: var(--arc); }
+}
 
 /* The start sheet (start-flow.js, 2026-12-08): "+" with a program workout open offers it first and an empty workout
    second. A bottom sheet on phones, a small centred panel wider than that. */
@@ -844,13 +895,13 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 .start-sheet::backdrop { background: #000b; }
 .start-sheet h2 { margin-bottom: var(--space-4); font-size: 1.25rem; }
 .start-sheet-actions { display: grid; gap: var(--space-2); }
-.start-sheet-actions .button { min-height: 48px; text-align: center; overflow-wrap: anywhere; }
+.start-sheet-actions .button { min-height: 52px; text-align: center; overflow-wrap: anywhere; }
 /* The logger's Discard workout question (discard-sheet.js, Feel run F3, 2026-12-21): the start sheet with the workout's own
    line, the red Discard workout and Keep going in the accent colour, the default, last (under the thumb on a phone). */
 .discard-sheet h2 { margin-bottom: var(--space-2); }
 .discard-sheet-line { color: var(--text); font-size: 1rem; font-weight: var(--weight-control); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .discard-sheet-loss { margin: var(--space-1) 0 var(--space-5); color: var(--text-soft); font-size: var(--font-label); }
-.discard-sheet-discard { border-color: var(--border-strong); background: transparent; color: #f54863; }   /* --error a step lighter: 4.65:1 on the sheet, not 4.44 (review C6) */
+.discard-sheet-discard { border-color: var(--border-strong); background: transparent; color: var(--error); }
 @media (hover: hover) { .discard-sheet-discard:hover { border-color: var(--error); background: transparent; } }
 /* No see-through scrim for anyone who asks for less transparency or more contrast. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .discard-sheet::backdrop { background: #000; } }
@@ -941,6 +992,7 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 
   /* A goal circle glides from its last value to the new one when the same circle gets a new --fill. */
   .goal-ring { transition: --ring-fill var(--motion-fill) var(--ease); }
+  .home-food .kcal-ring { transition: --arc var(--motion-fill) var(--ease); }
 
   /* Utilities for every track (planning/DESIGN_SYSTEM.md "Motion"). Add the class when the thing appears or lands. */
   .rise-in { animation: motion-rise var(--motion-rise) var(--ease) backwards; }
@@ -993,15 +1045,15 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
     bottom: var(--space-1);
     left: var(--space-1);
     width: calc((100% - 4 * var(--space-1)) / 3);
-    border: 1px solid var(--primary-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-tonal);
+    border-radius: calc(var(--radius-md) - 4px);
+    background: var(--thumb);
+    box-shadow: var(--thumb-shadow);
     transform: translateX(calc(var(--pill, 1) * (100% + var(--space-1))));
     pointer-events: none;
   }
   .history-views.pill-ready .history-views-pill { transition: transform var(--move-glide) var(--spring-glide); }
   .history-views.has-pill .button { position: relative; z-index: 1; transition: color var(--motion-quick) var(--ease); }
-  .history-views.has-pill .button[aria-pressed="true"] { border-color: transparent; background: transparent; }
+  .history-views.has-pill .button[aria-pressed="true"] { border-color: transparent; background: transparent; box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .history-views .button { transition: background-color var(--move-calm) linear, border-color var(--move-calm) linear, color var(--move-calm) linear; }

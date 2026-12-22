@@ -232,6 +232,22 @@ if (typeof document === 'object') (() => {
   const loggedSet = set => H.setText(set);
   const countLabel = (count, label) => `${count} ${label}${count === 1 ? '' : 's'}`;
 
+  // Pictures and main muscles for the workout card (2026-12-22), from the library's own list. The thumbnails are the ones
+  // saved for offline use, so the card looks the same with no signal.
+  const exerciseLook = new Map();   // exercise id -> { image, muscles }
+  const picture = (id, className) => {
+    const box = el('span', { class: className, 'aria-hidden': 'true' });
+    const src = exerciseLook.get(id)?.image;
+    if (src) {
+      const image = el('img', { src, alt: '', decoding: 'async' });
+      image.addEventListener('error', () => image.remove());
+      box.append(image);
+    }
+    return box;
+  };
+  // The main muscles of a workout in its exercises' order, at most four.
+  const mainMuscles = slot => [...new Set(slot.exercises.flatMap(({ exerciseId }) => exerciseLook.get(exerciseId)?.muscles ?? []))].slice(0, 4).join('\u00a0· ');   // the dot stays at a line's end
+
   function exerciseName(id) {
     return exerciseNames.get(id) || id.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
   }
@@ -376,7 +392,7 @@ if (typeof document === 'object') (() => {
       const planned = `${countLabel(plan.sets, 'set')} · ${plan.repRange[0]}–${plan.repRange[1]} reps`;
       const target = withTargets && !waitsOn ? targetText(model, exerciseId, plan, slot.date > model.today ? slot.date : model.today) : null;
       const waits = withTargets && waitsOn ? `Target set after ${waitsOn.date ? `${weekdayWord(waitsOn.date)}'s` : 'your next'} ${waitsOn.name}` : null;
-      return el('li', {}, el('span', { class: 'exercise-name' }, exerciseName(exerciseId)),
+      return el('li', { class: 'has-picture' }, picture(exerciseId, 'workout-preview-picture'), el('span', { class: 'exercise-name' }, exerciseName(exerciseId)),
         el('span', { class: 'workout-preview-detail' }, target ? `Target: ${target}` : planned),
         waits ? el('span', { class: 'workout-preview-note' }, waits) : null);
     });
@@ -385,6 +401,12 @@ if (typeof document === 'object') (() => {
     details.addEventListener('toggle', () => { view.previewOpen = details.open; });
     return details;
   }
+
+  // Under a planned workout's name: how much it is, and its main muscles in the colour they have on the figures. The line
+  // of muscles is there before the library is read, so nothing moves when it lands.
+  const about = slot => slot.exercises.length ? [
+    detail(`${countLabel(slot.exercises.length, 'exercise')} · ${countLabel(slot.exercises.reduce((sum, { plan }) => sum + plan.sets, 0), 'set')}`),
+    el('p', { class: 'workout-feature-muscles' }, mainMuscles(slot))] : [];
 
   const planOf = (model, dayId) => {
     try { return P.plans(model.program, dayId).map(entry => ({ ...entry, waitsOn: null })); } catch { return []; }
@@ -463,8 +485,8 @@ if (typeof document === 'object') (() => {
       const line = open.missed
         ? `Planned for ${longDate(open.date)}. Do it or skip it${missed.length > 1 ? ' to reach the next one' : waiting ? `, and today's ${waiting.name} opens` : ' to move on'}.`
         : agenda.schedule === 'flexible' ? 'You train on your own schedule. This is the next one in order.' : null;
-      return { children: [status(open.missed ? (missed.length > 1 ? `Missed workout, 1 of ${missed.length}` : 'Missed workout') : agenda.schedule === 'flexible' ? 'Your next workout' : 'Today\'s workout'),
-        el('h3', {}, open.name), line ? detail(line) : null,
+      return { art: slot, children: [status(open.missed ? (missed.length > 1 ? `Missed workout, 1 of ${missed.length}` : 'Missed workout') : agenda.schedule === 'flexible' ? 'Your next workout' : 'Today\'s workout'),
+        el('h3', {}, open.name), ...about(slot), line ? detail(line) : null,
         el('div', { class: 'workout-feature-actions' }, ...actions), el('div', { class: 'workout-feature-links' }, custom, edit),
         previewList(model, slot, true)] };
     }
@@ -523,10 +545,11 @@ if (typeof document === 'object') (() => {
       return { rest: true, children };
     }
     const soon = model.upcoming.find(slot => slot.dayId === entry.dayId && slot.date === date);
-    children.push(el('h3', {}, entry.name), detail(`Planned for ${weekdayWord(date)}. A workout can't be started before its day, or before a missed one is done or skipped.`),
-      previewList(model, soon ?? { exercises: planOf(model, entry.dayId) }, Boolean(soon)),
+    const slot = soon ?? { exercises: planOf(model, entry.dayId) };
+    children.push(el('h3', {}, entry.name), ...about(slot), detail(`Planned for ${weekdayWord(date)}. A workout can't be started before its day, or before a missed one is done or skipped.`),
+      previewList(model, slot, Boolean(soon)),
       soon ? null : detail('Targets show for the next 7 days.'));
-    return { children };
+    return { art: slot, children };
   }
 
   function renderPanel(model) {
@@ -544,7 +567,10 @@ if (typeof document === 'object') (() => {
     if (foodTitle) foodTitle.textContent = date === model.today ? 'Nutrition today' : `Nutrition, ${weekdayWord(model.today)}`;
     const feature = $('.workout-feature');
     feature.classList.toggle('workout-feature--rest', Boolean(panel.rest));
-    $('[data-workout-panel]').replaceChildren(...panel.children.filter(Boolean));
+    // The first exercise's picture stands behind the workout's name.
+    const lead = panel.art?.exercises[0]?.exerciseId;
+    feature.classList.toggle('has-art', Boolean(lead));
+    $('[data-workout-panel]').replaceChildren(...[lead ? picture(lead, 'workout-art') : null, ...panel.children].filter(Boolean));
   }
 
   function renderDashboard(recenter = false) {
@@ -594,7 +620,10 @@ if (typeof document === 'object') (() => {
   async function loadLibrary() {
     try {
       const catalog = await window.loadExerciseCatalog();
-      for (const { id, name } of catalog) exerciseNames.set(id, name);
+      for (const { id, name, image, tags } of catalog) {
+        exerciseNames.set(id, name);
+        exerciseLook.set(id, { image, muscles: tags.filter(tag => tag.key.startsWith('muscle-group:') && tag.muscleRole !== 'secondary').map(tag => tag.label) });
+      }
     } catch {
       // Keep the readable fallback names.
     }

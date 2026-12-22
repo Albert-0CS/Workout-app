@@ -9,7 +9,7 @@
 
 .rotation-layout .profile-heading h1 {
   max-width: 24ch;
-  font-size: clamp(1.5rem, 4vw, 2.75rem);
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
   overflow-wrap: anywhere;
 }
 
@@ -26,6 +26,7 @@
     calc(var(--figure-column-width) / var(--rotation-frame-ratio)));
   --movement-image-height: calc(var(--rotation-figure-height) * .978 / var(--movement-content));
   container-type: inline-size;
+  background: radial-gradient(closest-side, #ffffff1a, #ffffff08 60%, transparent);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;

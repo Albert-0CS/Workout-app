@@ -12,7 +12,7 @@
 /* Phosphor magnifying-glass, bold (MIT), for the online search row (2e). */
 .nutrition-page [data-icon="magnifying-glass"] { --icon: url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M232.49%2C215.51%2C185%2C168a92.12%2C92.12%2C0%2C1%2C0-17%2C17l47.53%2C47.54a12%2C12%2C0%2C0%2C0%2C17-17ZM44%2C112a68%2C68%2C0%2C1%2C1%2C68%2C68A68.07%2C68.07%2C0%2C0%2C1%2C44%2C112Z%22%2F%3E%3C%2Fsvg%3E'); }
 .food { max-width: 560px; padding-bottom: calc(var(--dock-height) + var(--space-6)); }
-.food h1 { margin-inline-end: auto; font-size: 1.5rem; }
+.food h1 { margin-inline-end: auto; }
 .food-top { display: flex; align-items: center; gap: var(--space-2); }
 .food-menu-button { width: 44px; padding: 0; background: var(--surface); font-size: 1.25rem; line-height: 1; letter-spacing: .05em; }
 .food-message { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); }
@@ -20,7 +20,7 @@
 /* .segmented is copied from home.css (its three rules), which this page does not load. */
 .segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--weight-control); }
-.segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.segmented .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 
 .button-link { border-color: transparent; background: transparent; color: var(--primary); padding-inline: var(--space-2); }
 @media (hover: hover) { .button-link:hover { border-color: transparent; background: transparent; color: var(--primary-hover); text-decoration: underline; text-underline-offset: .25em; } }
@@ -39,7 +39,26 @@
 .under-date:not(:empty) { margin-top: var(--space-1); }
 
 /* Summary card */
-.summary { display: grid; gap: var(--space-4); margin-top: var(--space-4); padding: var(--space-5); border: 1px solid var(--primary-border); border-radius: var(--radius-xl); background: var(--surface); }
+.summary { display: grid; gap: var(--space-4); margin-top: var(--space-4); padding: var(--space-5); border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--card-shine); }
+/* With a target (2026-12-22): the day as a ring with the calories inside it, the macros stacked beside it. The ring is
+   .kcal-ring in styles.css; without a target the card is plain totals, one under the other. */
+.summary:has(> [data-kcal] > .kcal-ring) > :not([data-kcal], .macros) { grid-column: 1 / -1; }
+[data-kcal]:has(> .kcal-ring) { --ring-size: clamp(132px, 42vw, 176px); --ring-width: 14px; position: relative; display: grid; align-content: center; justify-items: center; width: var(--ring-size); height: var(--ring-size); padding: 20px; text-align: center; }
+[data-kcal] > .kcal-ring { position: absolute; inset: 0; margin: 0; }
+[data-kcal]:has(> .kcal-ring) .kcal-line { flex-direction: column; align-items: center; gap: 2px; }
+[data-kcal]:has(> .kcal-ring) .kcal-value { font-size: clamp(1.75rem, 8.6vw, 2.375rem); }
+[data-kcal]:has(> .kcal-ring) .kcal-of { font-size: .75rem; }
+@media (min-width: 360px) {
+  .summary:has(> [data-kcal] > .kcal-ring) { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-4) var(--space-5); }
+  .summary:has(> [data-kcal] > .kcal-ring) .macros { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .summary:has(> [data-kcal] > .kcal-ring) .macro { grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--space-2); align-items: baseline; }
+  .summary:has(> [data-kcal] > .kcal-ring) .macro .bar { grid-column: 1 / -1; grid-row: 2; height: 6px; }
+  .summary:has(> [data-kcal] > .kcal-ring) .macro-nums { grid-row: 3; font-size: .8125rem; }
+  .summary:has(> [data-kcal] > .kcal-ring) .macro-left { grid-row: 1; grid-column: 2; color: var(--text); white-space: nowrap; }
+  .summary:has(> [data-kcal] > .kcal-ring) .macro-nums small { display: inline; }
+}
+/* The smallest phones keep the macros in a row under the ring. */
+@media (max-width: 359px) { [data-kcal]:has(> .kcal-ring) { justify-self: center; } }
 .kcal-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); }
 .kcal-value { font-size: 2.25rem; font-weight: var(--weight-title); line-height: 1.05; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; }
 .kcal-of { color: var(--muted); font-size: var(--font-label); }
@@ -49,7 +68,6 @@
 .bar i { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); border-radius: inherit; background: var(--bar-color, var(--primary)); }
 /* Over a target the bar stays full and striped, never red (D25). */
 .bar.is-over i { background: repeating-linear-gradient(135deg, var(--bar-color, var(--primary)) 0 6px, color-mix(in srgb, var(--bar-color, var(--primary)) 55%, var(--surface-raised)) 6px 12px); }
-.bar-kcal { height: 12px; margin-top: var(--space-3); }
 .macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .macro { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .macro-head { display: flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: var(--weight-text); }
@@ -142,7 +160,7 @@ dialog.sheet::backdrop { background: #000b; }
 .sheet-top .button { flex: none; }
 .slot-choice { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
 .slot-choice .button { min-width: 0; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); font-size: .8125rem; }
-.slot-choice .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.slot-choice .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 .choice-label { margin-bottom: calc(var(--space-2) * -1); color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
 .field { display: grid; align-content: start; gap: var(--space-1); min-width: 0; color: var(--muted); font-size: var(--font-label); }
 .field input, .search-input { width: 100%; min-width: 0; min-height: 48px; padding: 0 var(--space-3); border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 1rem; }
@@ -216,7 +234,8 @@ dialog.sheet::backdrop { background: #000b; }
 .choice-list .button { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; justify-items: start; gap: 2px; width: 100%; padding: var(--space-2) var(--space-3); border-color: var(--border); background: var(--surface-raised); text-align: left; }
 .choice-list .button small { color: var(--muted); font-size: .75rem; font-weight: var(--weight-text); }
 .choice-name { overflow-wrap: anywhere; }
-.choice-row .button[aria-pressed="true"], .choice-list .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.choice-row .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
+.choice-list .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
 .choice-list .button[aria-pressed="true"] .choice-name { color: var(--primary); }
 .choice-list .button .choice-name { color: var(--text); font-weight: var(--weight-control); }
 .choice-row .button[aria-disabled="true"] { opacity: .4; cursor: default; text-decoration: line-through; }

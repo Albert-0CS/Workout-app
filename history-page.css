@@ -110,7 +110,7 @@
 .history-views, .nh-frames, .nh-pick, .history-periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface); }
 .history-views { max-width: 420px; margin: var(--space-3) 0 var(--space-4); }
 .history-views .button, .nh-frames .button, .nh-pick .button, .history-periods .button { min-width: 0; min-height: 44px; padding: 4px 2px; border-color: transparent; background: transparent; color: var(--muted); }
-.history-views .button[aria-pressed="true"], .nh-frames .button[aria-pressed="true"], .nh-pick .button[aria-pressed="true"], .history-periods .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.history-views .button[aria-pressed="true"], .nh-frames .button[aria-pressed="true"], .nh-pick .button[aria-pressed="true"], .history-periods .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 @media (hover: hover) { .history-views .button:hover, .nh-frames .button:hover, .nh-pick .button:hover, .history-periods .button:hover { border-color: var(--primary-border); } }
 /* One tray for both time-frame pickers and the graph's measure (review 1, S7); --count is its number of buttons. */
 .history-periods { grid-template-columns: repeat(var(--count, 3), minmax(0, 1fr)); max-width: 420px; margin-bottom: var(--space-3); background: var(--surface-raised); }
@@ -157,7 +157,7 @@
 .progress-stats { display: grid; gap: var(--space-3); }
 .segmented { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .segmented .button { padding-inline: var(--space-3); border-color: transparent; background: transparent; color: var(--muted); font-weight: var(--weight-control); }
-.segmented .button[aria-pressed="true"] { border-color: var(--primary-border); background: var(--surface-tonal); color: var(--primary); }
+.segmented .button[aria-pressed="true"] { border-color: transparent; border-radius: calc(var(--radius-md) - 4px); background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 .stats-period { color: var(--muted); font-size: var(--font-label); }
 .stat-groups { display: grid; gap: var(--space-3); }
 .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
@@ -168,9 +168,14 @@
 .stat dd .stat-before { display: block; margin: var(--space-1) 0 0; font-size: .8125rem; line-height: 1.3; }
 @media (max-width: 559px) {
   .stat-grid .stat { align-content: start; gap: var(--space-1); padding: var(--space-3); }
-  .stat-grid .stat dt { font-size: .75rem; }
-  .stat-grid .stat dd { font-size: 1.25rem; }
-  .stat-grid .stat dd small { display: block; margin: 0; font-size: .75rem; }
+  .stat-grid .stat dt { font-size: .8125rem; }
+  .stat-grid .stat dd { font-size: 1.75rem; }
+  /* Weight lifted leads, across the card; workouts and the streak stand side by side under it. */
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-grid .stat { padding: var(--space-4); }
+  .stat-grid [data-metric="weight"] { order: -1; grid-column: 1 / -1; }
+  .stat-grid [data-metric="weight"] dd { font-size: 2.5rem; letter-spacing: var(--track-display); }
+  .stat-grid .stat dd small { font-size: .8125rem; letter-spacing: 0; }
 }
 .stat-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: var(--space-3) 0; border-radius: var(--radius-lg); background: var(--surface); }
 .stat-strip .stat { align-content: start; gap: var(--space-1); padding: var(--space-1) var(--space-4); border-radius: 0; background: none; }

@@ -7,12 +7,12 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
 .logger-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; }
 .logger-nav .app-back { margin: 0 0 0 -4px; }
 .logger-heading h1 { text-wrap: initial; overflow-wrap: anywhere; }
-.logger-date { margin-top: var(--space-2); color: var(--muted); }
+.logger-date { margin-top: var(--space-1); color: var(--muted); }
 .workout-clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); margin-top: var(--space-3); }
 .workout-clock-label, .workout-clock-start { color: var(--muted); font-size: var(--font-label); }
 /* Proportional digits: tabular figures give Segoe UI a slab-footed "1" that reads as typewriter type.
    workout.js sets a min-width per length so the ticking clock doesn't nudge the text beside it. */
-.workout-clock time { display: inline-block; font-size: clamp(1.5rem, 5vw, 2rem); font-weight: var(--weight-title); line-height: 1.1; letter-spacing: var(--track-display); }
+.workout-clock time { display: inline-block; font-size: clamp(1.75rem, 6vw, 2.25rem); font-weight: var(--weight-title); line-height: 1.1; letter-spacing: var(--track-display); }
 .footer-clock { font-weight: var(--weight-text); }
 .footer-clock time { display: inline-block; }
 .logger-layout { display: grid; gap: clamp(16px, 3vw, 32px); align-items: start; }
@@ -52,10 +52,12 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
 .focus-group-title { margin: var(--space-4) 0 var(--space-2); color: var(--muted); font-size: var(--font-label); font-weight: var(--weight-title); }
 .focus-group:first-child .focus-group-title { margin-top: var(--space-2); }
 .focus-options, .workout-focus { display: flex; flex-wrap: wrap; gap: 7px; }
-.workout-focus { margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+/* The running workout's muscles: one quiet amber line, like the muscles on Home's card (chips until 2026-12-22). */
+.workout-focus { gap: 0; margin: var(--space-1) 0 0; padding: 0; list-style: none; }
+.workout-focus li:not(:last-child)::after { content: '·'; margin-inline: 6px; color: var(--muted); }
 .focus-option { position: relative; cursor: pointer; }
 .focus-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.focus-option span, .workout-focus span {
+.focus-option span {
   display: inline-flex;
   align-items: center;
   min-height: 36px;
@@ -69,7 +71,7 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
   line-height: 1.3;
 }
 .focus-option span { min-height: 44px; }
-.workout-focus span { font-weight: var(--weight-text); }
+.workout-focus span { color: var(--amber); font-size: var(--font-label); }
 @media (hover: hover) { .focus-option:hover span { border-color: var(--primary); } }
 .focus-option input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 3px; }
 .focus-option input:checked + span { border-color: var(--primary); background: var(--primary); color: var(--bg); }
@@ -103,22 +105,28 @@ html:has(.exercise-picker[open]) { overflow: hidden; }
 .group-label { margin: var(--space-3) 2px 0; color: var(--muted); font-size: .75rem; font-weight: var(--weight-title); letter-spacing: var(--track-caps); line-height: 1.4; text-transform: uppercase; }
 .group-label:first-child { margin-top: 0; }
 .ex-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.ex-box { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.ex-box { min-width: 0; border: 1px solid transparent; border-radius: var(--radius-lg); background: var(--surface); }
 .ex-done, .ex-next { cursor: pointer; }
 @media (hover: hover) { .ex-done:hover, .ex-next:hover { border-color: var(--border-strong); } }
 .ex-row { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-2) var(--space-1) var(--space-2) 14px; }
 .ex-info { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .ex-info h3, .now-head h3, .sheet-head h2 { margin: 0; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
 .ex-sub { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-/* The exercise's name: teal, and the only part of the box that leaves for the profile. */
-.ex-name { color: var(--primary); font-weight: var(--weight-title); text-decoration: none; }
+/* The exercise's name: bold white (teal until 2026-12-22), and the only part of the box that leaves for the profile. */
+.ex-name { color: var(--text); font-weight: var(--weight-title); text-decoration: none; }
 @media (hover: hover) { a.ex-name:hover { text-decoration: underline; text-underline-offset: .2em; } }
 /* The padding makes a 44 px tall target; the negative margin keeps the line where it was. */
 a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
-.ex-badge { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; }
-.ex-done .ex-badge { background: var(--surface-tonal); color: var(--green); }
-.ex-next .ex-badge { border: 2px solid var(--border-strong); }
-.ex-badge svg, .tick svg { width: 18px; height: 18px; overflow: visible; }
+/* Its picture, with the check on its corner once it is done. */
+.ex-picture { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: none; width: 52px; height: 52px; padding: 4px; border-radius: var(--radius-md); background: radial-gradient(circle at 50% 35%, #ffffff24, #ffffff0a 75%); }
+.ex-picture img { width: 100%; height: 100%; object-fit: contain; }
+.ex-mark { display: grid; flex: none; }
+.ex-mark > * { grid-area: 1 / 1; }
+.ex-badge { display: grid; flex: none; place-items: center; place-self: end; width: 22px; height: 22px; margin: 0 -5px -5px 0; border-radius: 50%; }
+.ex-next .ex-badge { display: none; }
+.ex-done .ex-badge { background: var(--green); box-shadow: 0 0 0 3px var(--surface); color: #06251a; }
+.tick svg { width: 18px; height: 18px; overflow: visible; }
+.ex-badge svg { width: 14px; height: 14px; overflow: visible; }
 .ex-badge path, .tick path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ex-open { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted); font: inherit; font-size: 1.375rem; cursor: pointer; }
 @media (hover: hover) { .ex-open:hover { color: var(--text); } }
@@ -126,8 +134,8 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 
 /* The open exercise's muscle tags, compact: plain words in the library card's colours (amber main, cyan helper), not
    links, so the Now box stays short. */
-.ex-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 0; padding: 0; list-style: none; }
-.ex-tags span { display: inline-block; padding: 1px 8px; border-radius: var(--radius-full); background: var(--surface); color: var(--amber); font-size: .75rem; font-weight: var(--weight-text); line-height: 1.5; }
+.ex-tags { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 2px 0 0; padding: 0; list-style: none; }
+.ex-tags span { display: inline-block; color: var(--amber); font-size: .75rem; font-weight: var(--weight-text); line-height: 1.5; }
 .ex-tags [data-muscle-role="secondary"] { color: var(--cyan); }
 /* The open exercise's joint action, teal under its name, as on its library card. Plain words here: its menu has the link. */
 .ex-joint-actions { margin: 0; color: var(--primary); font-size: var(--font-label); line-height: 1.4; }
@@ -140,14 +148,16 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .chip-best small { margin-inline-start: 4px; color: var(--chart-strength); font-size: .6875rem; font-weight: var(--weight-text); }
 /* The open exercise. */
 .now-slot { display: grid; gap: var(--space-2); }
-.ex-now { display: grid; gap: var(--space-3); padding: 14px; border-color: var(--primary); background: var(--surface-raised); }
-.now-head { display: flex; align-items: flex-start; gap: var(--space-2); }
-.now-head h3 { font-size: 1.125rem; letter-spacing: var(--track-title); }
+.ex-now { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-xl); border-color: transparent; background: radial-gradient(90% 220px at 14% 0, #ffffff14, transparent 72%), var(--surface); box-shadow: var(--card-shine); }
+.now-head { display: flex; align-items: flex-start; gap: var(--space-3); }
+.now-head .ex-picture { width: 76px; height: 76px; padding: 5px; }
+@media (max-width: 359px) { .now-head .ex-picture { display: none; } }   /* the words and the first set need the room */
+.now-head h3 { font-size: 1.25rem; line-height: 1.2; letter-spacing: var(--track-title); }
 .now-head h3:focus { outline: none; }
 .now-head h3:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .now-plan, .set-target { color: var(--muted); font-size: var(--font-label); font-variant-numeric: tabular-nums; }
 .set-target { color: var(--text-soft); }
-.now-more { flex: none; width: 44px; min-height: 44px; padding: 0; border-color: var(--border); background: var(--surface); font-size: 1.25rem; line-height: 1; }
+.now-more { flex: none; width: 44px; min-height: 44px; padding: 0; font-size: 1.25rem; line-height: 1; }
 .ex-now > .exercise-question, .ex-now > .exercise-note { margin: 0; }
 
 /* The sets: Set | Last | weight unit | Reps | RIR | tick (Feel plan, 2026-12-21). Fixed columns, so the row never
@@ -184,7 +194,7 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .row-planned { color: var(--muted); }
 
 .row-entry th { color: var(--primary); }
-.set-table input { width: 100%; min-width: 0; height: 44px; padding: 0 2px; border: 1px solid var(--field-border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1rem; font-weight: var(--weight-text); font-variant-numeric: tabular-nums; text-align: center; appearance: textfield; }
+.set-table input { width: 100%; min-width: 0; height: 44px; padding: 0 2px; border: 1px solid var(--field-border); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 1.1875rem; font-weight: var(--weight-title); font-variant-numeric: tabular-nums; text-align: center; appearance: textfield; }
 .set-table input::-webkit-inner-spin-button, .set-table input::-webkit-outer-spin-button { appearance: none; }
 .set-table input:invalid:not(:placeholder-shown):focus { border-color: var(--field-border); }
 /* The W toggle: the set's number, or W while it is a warm-up. Dashed, so it reads as something to tap. */
@@ -235,7 +245,7 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .set-editor .edit-actions .button, .sheet-editor .edit-actions .button { min-height: 44px; }
 .effort-nudge { margin: 0; }
 .now-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.now-actions .button { flex: 1 1 120px; min-height: 44px; border-color: var(--border-strong); background: var(--surface); }
+.now-actions .button { flex: 1 1 120px; min-height: 44px; }
 .now-actions .button[hidden] { display: none; }
 .finish-exercise { width: 100%; min-height: 48px; font-size: 1rem; }
 .next-exercise { display: grid; justify-items: start; gap: var(--space-2); padding: 14px; border-color: var(--primary-border); background: var(--surface-raised); }

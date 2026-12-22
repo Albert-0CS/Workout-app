@@ -427,7 +427,7 @@
         h('span', { class: 'kcal-of', text: kcal.of }),
         styleName ? h('span', { class: 'kcal-style', 'data-day-style': true, text: styleName }) : null),
       kcal.progress ? h('p', { class: `kcal-left${kcal.progress.isOver ? ' is-over' : ''}`, text: kcal.rest, 'aria-hidden': 'true' }) : null,
-      kcal.progress ? bar(kcal.progress, 'bar-kcal', 'kcal') : null);
+      kcal.progress ? bar(kcal.progress, 'bar-kcal kcal-ring', 'kcal') : null);
     // No targets for this day: plain totals, no bars and no "left" (the words are worked out in food-glance.js).
     const { note } = view;
     // With no targets today, Set your targets opens the setup; About your targets is always there (Day Log note).

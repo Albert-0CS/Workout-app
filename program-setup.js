@@ -952,6 +952,21 @@
   // program's weekdays) and the mark of today's, a missed or the next one. The whole card opens the workout's page; in
   // a new program's setup it opens the day to fill in.
   const MARK_ORDER = ['Missed', 'Today', 'Done today', 'Next'];
+  // An exercise's picture from the library, on a soft tile; nothing for a screen reader, and nothing if it cannot load.
+  const picture = id => {
+    const tile = el('span', { class: 'program-picture', 'aria-hidden': 'true' });
+    const src = catalog.get(id)?.image;
+    if (src) {
+      const image = el('img', { src, alt: '', loading: 'lazy', decoding: 'async' });
+      image.addEventListener('error', () => image.remove());
+      tile.append(image);
+    }
+    return tile;
+  };
+  const PICTURES = 4;   // on a card; the rest are counted
+  const pictures = exercises => exercises.length ? el('div', { class: 'program-pictures', 'aria-hidden': 'true' },
+    ...exercises.slice(0, PICTURES).map(entry => picture(entry.exerciseId)),
+    exercises.length > PICTURES ? el('span', { class: 'program-pictures-more' }, `+${exercises.length - PICTURES}`) : null) : null;
   function workoutCard(program, card, marked) {
     const fresh = state.mode === 'new';
     const mark = MARK_ORDER.find(word => card.dayIds.some(id => marked[id] === word)) ?? null;
@@ -968,7 +983,8 @@
           days ? el('span', { class: 'program-card-days' }, el('span', { 'aria-hidden': 'true' }, days), el('span', { class: 'program-sr' }, `, ${spokenDays}`)) : null,
           fresh && empty ? el('span', { class: 'program-card-empty' }, el('span', { class: 'program-sr' }, ', '), 'Add exercises') : null)),
         mark ? el('span', { class: 'program-chip' }, mark) : null,
-        el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›')));
+        el('span', { class: 'program-go', 'aria-hidden': 'true' }, '›')),
+      pictures(day?.exercises ?? []));
   }
 
   function weekStep() {
@@ -1283,7 +1299,7 @@
         day.exercises.length
           ? el('ol', { class: 'program-workout-list' }, ...day.exercises.map(entry => {
             const range = rangeOf(program, entry.exerciseId);
-            return el('li', {}, el('span', { class: 'program-workout-name' }, exerciseName(entry.exerciseId)),
+            return el('li', {}, picture(entry.exerciseId), el('span', { class: 'program-workout-name' }, exerciseName(entry.exerciseId)),
               el('span', { class: 'program-workout-plan' }, `${entry.sets} × ${range[0]}–${range[1]}`));
           }))
           : el('p', { class: 'program-day-empty' }, 'No exercises yet.'),

@@ -180,10 +180,14 @@
 }
 .exercise-result > img {
   display: block;
-  width: 100%;
+  grid-area: 1 / 1;
+  place-self: center;
+  width: calc(100% - 12px);
   height: clamp(116px, 14vw, 148px);
   object-fit: contain;
 }
+/* The lit tile behind the picture is the card's own, so the picture can move to its profile without it. */
+.exercise-result:has(> img)::before { content: ''; grid-area: 1 / 1; align-self: stretch; min-height: 100%; border-radius: var(--radius-md); background: radial-gradient(circle at 50% 38%, #ffffff26, #ffffff0a 72%); }
 .exercise-result--pending:not(:has(> img)) { grid-template-columns: minmax(0, 1fr); }
 .exercise-status { margin-top: var(--space-1); color: var(--muted); font-size: var(--font-label); }
 .exercise-result-body { min-width: 0; padding-block: var(--space-1); }
@@ -213,7 +217,7 @@
   .library-field :is(input, select) { padding-inline: var(--space-2); }
   .library-actions .button { padding-inline: var(--space-2); }
   .library-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  .exercise-result { grid-template-columns: clamp(68px, 20vw, 106px) minmax(0, 1fr); padding-inline: var(--space-2); }
-  .exercise-result > img { height: clamp(108px, 26vw, 128px); }
+  .exercise-result { grid-template-columns: clamp(84px, 28vw, 124px) minmax(0, 1fr); padding: var(--space-3); }
+  .exercise-result > img { height: clamp(108px, 30vw, 140px); }
   .exercise-result .exercise-tags { gap: var(--space-1); }
 }

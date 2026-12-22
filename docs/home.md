@@ -12,7 +12,7 @@ Home draws again when it comes back into view on a new day.
 If an older saved `index.html` meets newer scripts as an update lands, `home.js` reloads once (a sessionStorage flag, never a loop).
 Home has no Exercise library box (the library is the Library tab) and no Coach box (the coach switch is in program setup and on the Program page).
 
-**Nutrition today** ("Nutrition, Tuesday", today's own day name, while another day is picked in the strip; `home-nutrition.js`, its markup in `index.html`, its styles in `home.css` with a `home-food-` prefix; `nutrition.css` is not loaded on Home) is a compact preview since 2026-12-09: today's calories with a bar, and protein, carbs and fat, worded by `nutritionData.daySummary` and read through `nutritionStorage`, which it closes after reading.
+**Nutrition today** ("Nutrition, Tuesday", today's own day name, while another day is picked in the strip; `home-nutrition.js`, its markup in `index.html`, its styles in `home.css` with a `home-food-` prefix; `nutrition.css` is not loaded on Home) is a compact preview since 2026-12-09: today's calories with a ring, and protein, carbs and fat, worded by `nutritionData.daySummary` and read through `nutritionStorage`, which it closes after reading.
 The whole card opens `nutrition.html` (its title link covers the card); **Add food**, a quiet button above that link, opens `nutrition.html?add=1`, which opens the add sheet once and drops `?add=1` from the address.
 It always shows on the real Home and is hidden in `?preview=sample`.
 Before targets it shows "kcal eaten" and grams; with targets, what is left or over, over in the muted colour and striped, never red.

@@ -1350,6 +1350,17 @@
   }
   // Its muscle tags, compact (the owner's direction, 2026-12-08: on the Now exercise only, never on Done or Up next
   // boxes): the same order and colours as its library card, as plain words.
+  // The exercise's library picture on a soft tile (2026-12-22): decoration, so a screen reader skips it.
+  function exercisePicture(id) {
+    const tile = hidden(element('span', { className: 'ex-picture' }));
+    const src = names.get(id)?.image;
+    if (src) {
+      const image = element('img', { src, alt: '', decoding: 'async' });
+      image.addEventListener('error', () => image.remove());
+      tile.append(image);
+    }
+    return tile;
+  }
   function compactTags(id) {
     const tags = muscleTagsOf(names.get(id));
     if (!tags.length) return [];
@@ -1389,7 +1400,7 @@
     // P16 (2026-12-09): a Done box says how its top set compares with last time's.
     const change = kind === 'done' && item.sets.length ? changeFromLast(item) : null;
     const box = element('li', { className: 'ex-box ex-' + kind + (kind === 'done' && justFinished === item.exerciseId ? ' just-finished' : '') },
-      element('div', { className: 'ex-row' }, badge,
+      element('div', { className: 'ex-row' }, element('span', { className: 'ex-mark' }, exercisePicture(item.exerciseId), badge),
         element('div', { className: 'ex-info' }, element('h3', {}, nameLink(item.exerciseId)),
           kind === 'done' && item.sets.length ? setChips(item) : element('p', { className: 'ex-sub' }, kind === 'done' ? doneSummary(item) : planSummary(item)),
           ...(change ? [element('p', { className: 'ex-change ex-change-' + change.change }, change.text)] : [])),
@@ -1539,7 +1550,7 @@
       why[0].addEventListener('click', event => openSheet(item.exerciseId, 'why', event));
     }
     const box = element('section', { className: 'ex-box ex-now' },
-      element('header', { className: 'now-head' },
+      element('header', { className: 'now-head' }, exercisePicture(item.exerciseId),
         element('div', { className: 'ex-info' }, element('h3', { id: 'now-title', tabIndex: -1 }, nameLink(item.exerciseId)), ...actionLine(item.exerciseId), ...compactTags(item.exerciseId), ...plan, ...why, $('#set-target')), more));
     box.dataset.exerciseId = item.exerciseId;
     box.setAttribute('aria-labelledby', 'now-title');

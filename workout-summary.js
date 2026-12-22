@@ -8,7 +8,7 @@
 
   // The picture: 1080 x 1350 (4:5, what phones' share targets crop least), the app's colours (styles.css).
   const CARD = { width: 1080, height: 1350, pad: 80 };
-  const COLORS = { bg: '#121314', surface: '#1f2022', border: '#2b2d30', text: '#ececed', muted: '#a4a7ac', primary: '#2dd4bf',
+  const COLORS = { bg: '#121314', surface: '#26292c', border: '#2c2f32', text: '#f2f3f4', muted: '#a6aab0', primary: '#2dd4bf',
     green: '#34d399', best: '#fb7185', onPrimary: '#06201c' };
   const FONT = '"Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif';
 

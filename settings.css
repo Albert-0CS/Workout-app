@@ -1,7 +1,7 @@
 /* Settings (settings.html, 2026-12-19, UX run U1). Grouped rows on the surface, as the phone's own Settings: a small
    heading above each group, rows 52 px or more with a chevron when they open another screen. Tokens from styles.css. */
 .settings { max-width: 640px; }
-.settings h1 { margin-bottom: var(--space-5); font-size: 1.5rem; }
+.settings h1 { margin-bottom: var(--space-5); }
 .settings-group { margin-top: var(--space-6); }
 .settings-group > h2 { margin: 0 0 var(--space-2) var(--space-4); color: var(--muted); font-size: .8125rem; font-weight: var(--weight-control); letter-spacing: var(--track-text); }
 .settings-card { margin: 0; padding: 0; border-radius: var(--radius-lg); background: var(--surface); list-style: none; overflow: hidden; }
@@ -23,7 +23,7 @@
 /* Units: lb | kg, two buttons, the one in use teal. */
 .settings-units { display: inline-grid; grid-template-columns: 1fr 1fr; flex: none; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--surface-raised); }
 .settings-units .button { min-width: 56px; background: transparent; color: var(--muted); }
-.settings-units .button[aria-pressed="true"] { background: var(--surface-tonal); color: var(--primary); }
+.settings-units .button[aria-pressed="true"] { background: var(--thumb); box-shadow: var(--thumb-shadow); color: var(--text); }
 
 /* The coach: a native radio per choice, the whole row its label. */
 .settings-choices { margin: 0; padding: 0; border: 0; }
