@@ -101,6 +101,7 @@
         <p class="week-range" data-week-range aria-live="polite"></p>
         <button class="button week-step" type="button" data-week-step="1" aria-label="Later"><span aria-hidden="true">›</span></button>
       </div>
+      <div class="week-shown" data-week-shown>
       <p class="week-summary" data-week-summary></p>
       <div class="week-body">
         <!-- Paint only (muscle-stimulus.js paints it): the box beside it names the muscles, for screen readers and for reading. -->
@@ -128,6 +129,7 @@
           </details>
         </div>
       </div>
+      </div>
     </section>
 
     <!-- Stats (moved from Home's Recent stats, 2026-12-09): a time frame, the numbers and the graph. -->
@@ -154,6 +156,8 @@
           <button class="button week-step" type="button" data-nw-step="1" aria-label="Next week"><span aria-hidden="true">›</span></button>
         </div>
 
+        <!-- The week shown: it slides as one (progress-nutrition.js). -->
+        <div class="nw-week" data-nw-week>
         <section class="nh-card" aria-labelledby="nw-calories-title" data-nw-calories>
           <h2 id="nw-calories-title">Calories</h2>
           <p class="nh-headline" data-nw-headline="calories"></p>
@@ -164,9 +168,11 @@
         <section class="nh-card" aria-labelledby="nw-macros-title" data-nw-macros>
           <h2 id="nw-macros-title">Protein, carbs and fat</h2>
           <div class="nh-pick" role="group" aria-label="Graph of" data-nw-macro-pick></div>
+          <div class="nw-macro" data-nw-macro>
           <p class="nh-headline" data-nw-headline="macros"></p>
           <div class="nh-chart" data-nw-chart="macros"></div>
           <p class="nh-note" data-nw-key="macros"></p>
+          </div>
           <details class="nh-values"><summary>Day by day</summary><table data-nw-table></table></details>
         </section>
 
@@ -183,6 +189,7 @@
             </div>
           </div>
         </section>
+        </div>
       </div>
     </div>
   </main>

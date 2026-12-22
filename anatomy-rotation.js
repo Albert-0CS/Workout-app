@@ -40,7 +40,7 @@
       });
     }
 
-    function turn(steps) {
+    function turn(steps, dragged = false) {
       const next = ((frameIndex + steps) % frames.length + frames.length) % frames.length;
       if (next === frameIndex) return;
 
@@ -48,8 +48,11 @@
       if (frames[frameIndex].contains(document.activeElement)) {
         rotate.focus({ preventScroll: true });
       }
+      const from = frames[frameIndex];
       frameIndex = next;
-      showFrame();
+      // A tap or an arrow turns the figure (pageMotion, app-navigation.js); under a finger it follows at once.
+      if (dragged || !window.pageMotion) showFrame();
+      else pageMotion.slide(from, showFrame, steps < 0, { soft: true, frame: null, to: frames[next] });
       status.textContent = `${frames[frameIndex].dataset.rotationFrame} view`;
     }
 
@@ -97,7 +100,7 @@
       if (!steps) return;
 
       pointer.lastStepX += steps * pointer.stepSize;
-      turn(steps);
+      turn(steps, true);
     }, { passive: true });
 
     function finishPointer(id) {

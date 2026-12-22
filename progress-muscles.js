@@ -43,20 +43,23 @@
     const button = el('button', { class: 'button', type: 'button', 'data-week-period': period.key, 'aria-pressed': String(period.key === state.key) }, period.name);
     button.addEventListener('click', () => {
       if (state.key === period.key) return;
+      const keys = P.figurePeriods.map(each => each.key);
+      const forward = keys.indexOf(period.key) > keys.indexOf(state.key);
       state.key = period.key;
       state.offset = 0;
-      draw();
+      glide($('[data-week-shown]'), draw, forward, { soft: true });
     });
     return button;
   }));
 
+  const glide = (box, draw, forward, options) => (window.pageMotion ? pageMotion.slide(box, draw, forward, options) : draw());   // app-navigation.js
   function step(by) {
     const today = isoDate(new Date());
     const first = state.workouts.at(-1)?.date ?? null;
     const next = state.offset + by;
     if (next > 0 || next < P.firstOffset(state.key, today, first)) return;
     state.offset = next;
-    draw();
+    glide($('[data-week-shown]'), draw, by > 0);
     // A button that just became unusable hands focus to the other one, so the keyboard isn't lost.
     const used = $(`[data-week-step="${by}"]`);
     if (used.disabled) $(`[data-week-step="${-by}"]`).focus();

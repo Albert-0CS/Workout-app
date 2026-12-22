@@ -85,7 +85,9 @@
   // The move is worked out from the two pages, never from the browser's history: iPhones before iOS 26.2 cannot say
   // which way a page change went. from, to: "file.html?query" or a full address. leavingCover: the old page opened as
   // the logger, which may since have turned into its summary in place (workout.js replaceState), so it still leaves
-  // as a cover. Gives 'push', 'reverse', 'fade', 'rise' or 'lower'.
+  // as a cover. Gives 'push', 'reverse', 'next', 'prev', 'fade', 'rise' or 'lower'.
+  // Tabs are side by side (the owner's direction, 2026-12-22): going to a tab on the right slides the page left with the
+  // tab bar's highlight ('next'), to one on the left the other way ('prev'), whatever was tapped.
   const pageDepths = { 'index.html': 0, 'nutrition.html': 0, 'history.html': 0, 'program.html': 0, 'library.html': 0, 'offline.html': 0,
     'settings.html': 1, 'about.html': 2, 'coach.html': 2 };
   function pagePlace(address) {
@@ -96,36 +98,54 @@
     if (Object.hasOwn(pageDepths, file)) return { file, depth: pageDepths[file] };
     return { file, depth: 2, profile: true };   // any other page is an exercise profile
   }
+  const opposite = { push: 'reverse', reverse: 'push', next: 'prev', prev: 'next', rise: 'lower', lower: 'rise', fade: 'fade' };
+  // Where a page stands along the tab bar: its own tab, the Library for a profile, and Home for the pages opened from it.
+  const tabSpot = place => place.profile ? 4 : place.depth === 0 ? destinations.findIndex(([href]) => href === place.file) : 0;
   // overCover: the old page is a profile opened on top of the logger (from it, or from another such profile), so the
   // logger is under it and going to it is the way back. A profile opened from anywhere else starts the logger as a
   // cover, which rises (review S1). belowCover: the new page is a profile the logger was opened from, so coming back to
   // it from the logger lowers the cover.
   // uaVisual (Release 2, G3): the browser has already animated this change itself (the iPhone's edge-swipe Back,
   // hasUAVisualTransition), so the page's own move is skipped: 'none'.
-  function pageMove(from, to, { leavingCover = false, overCover = false, belowCover = false, uaVisual = false } = {}) {
+  // tab: the tab bar itself was tapped, so the page goes the way its highlight does, from a deeper page too.
+  // back: the browser went back a page (its Back, or the app's Back link), so it is the opposite of the way there.
+  function pageMove(from, to, { leavingCover = false, overCover = false, belowCover = false, uaVisual = false, tab = false, back = false } = {}) {
     if (uaVisual) return 'none';
     if (from == null || to == null) return 'fade';
     const a = pagePlace(from), b = pagePlace(to);
     const fromCover = Boolean(a.cover || leavingCover);
-    if (a.file === b.file) return 'fade';   // the same page at another address
+    if (a.file === b.file) return tab ? 'reverse' : 'fade';   // the same page at another address; its own tab goes to its start
     if (b.cover) return a.profile && overCover ? 'reverse' : fromCover ? 'fade' : 'rise';
     if (fromCover) return b.profile && !belowCover ? 'push' : 'lower';
-    return b.depth > a.depth ? 'push' : b.depth < a.depth ? 'reverse' : 'fade';
+    if (back) return opposite[pageMove(to, from)];
+    if (a.depth === 0 || b.depth === 0) {
+      const [here, there] = [tabSpot(a), tabSpot(b)];
+      if (here < 0 || there < 0) return 'fade';   // the offline page is no tab
+      if (a.depth === b.depth || (tab && here !== there)) return there > here ? 'next' : 'prev';
+    }
+    // A row of Settings that opens a tab's sheet (targets, water, steps, photos) goes on, not back.
+    if (a.file === 'settings.html' && b.depth === 0 && b.file !== 'index.html' && !tab) return 'push';
+    return b.depth >= a.depth ? 'push' : 'reverse';
   }
-  // The exercise picture (Release 2, G3): Library to a profile is a push with the picture matched, the card's picture
-  // growing into the profile's, and the way back the reverse. Only between the Library and a profile, only for a push
-  // or its reverse, never under Reduce Motion (the page then fades and the picture with it).
+  // The exercise picture (Release 2, G3; every page since 2026-12-22): an exercise's picture on the page left becomes its
+  // picture on the page arriving. Between a profile and any page that shows the exercise (Library, logger, summary,
+  // Program), and between the logger and the page it rises from or lowers to. Never under Reduce Motion.
   function matchesPicture(from, to, move) {
     if (from == null || to == null) return false;
     const [a, b] = [pagePlace(from), pagePlace(to)];
-    return (move === 'push' && a.file === 'library.html' && b.profile === true)
-      || (move === 'reverse' && a.profile === true && b.file === 'library.html');
+    if (a.profile && b.profile) return false;
+    if (move === 'push') return b.profile === true;
+    if (move === 'reverse') return a.profile === true;
+    return move === 'rise' || move === 'lower';
   }
+  // Today's calorie ring is on Home and on Nutrition: one ring that goes from its place on the one to the other's.
+  const matchesRing = (from, to, move) => (move === 'next' || move === 'prev') &&
+    [from, to].map(address => pagePlace(address).file).sort().join() === 'index.html,nutrition.html';
 
   // Node (tools/test-start-flow.cjs, tools/test-app-shell.cjs, tools/test-page-moves.cjs) reads the list and the rules;
   // a page builds the bar.
   if (typeof module === 'object' && module.exports) {
-    module.exports = { destinations, currentTab, startLabel, plusRoute, backLink, workoutBar, elapsedText, pageMove, pagePlace, matchesPicture };
+    module.exports = { destinations, currentTab, startLabel, plusRoute, backLink, workoutBar, elapsedText, pageMove, pagePlace, matchesPicture, matchesRing };
     return;
   }
 
@@ -219,8 +239,10 @@
   // Where this page is going, for the matched picture: the browser's word for it where it has one, else the last link
   // or Back link tapped (a link's click comes before the page change it starts).
   let lastLink = null;
+  let tapped = null;   // what was last tapped, for the picture that goes with it
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
+    tapped = event.target.closest?.('a, button') ?? null;
     lastLink = link && !link.getAttribute('href').startsWith('#') ? { href: link.href, at: Date.now() } : null;
   }, { capture: true });
   const goingTo = event => {
@@ -229,11 +251,15 @@
       return to.origin === location.origin ? placeOf(to) : null;
     } catch { return null; }
   };
+  const tabTapped = () => Boolean(lastTap && Date.now() - lastTap.at < 5000);
+  // Whether the browser is going back a page: its own word where it has one (the Navigation API), else what is known.
+  const goingBack = activation => activation?.navigationType === 'traverse' && Boolean(activation.entry && activation.from) && activation.entry.index < activation.from.index;
   // leftPicture: this page named its picture as it was left (review M1). The page arriving names its own only then.
-  let leftPicture = false;
+  let leftPicture = null;   // the exercise's id, or null
+  let leftRing = false;
   const leaving = () => {
     // pagehide after pageswap writes the same note again; the browser's own move and the picture are kept from the first.
-    const written = note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(), ua: uaVisual, picture: leftPicture,
+    const written = note.write('feel-from', { from: openedAt, cover: openedAsCover, overCover, at: Date.now(), ua: uaVisual, picture: leftPicture, ring: leftRing,
       tap: lastTap && Date.now() - lastTap.at < 5000 ? lastTap : null });
     // A link is used once (Fable review S2): a page kept for Back must not take its old link for where it goes next.
     lastLink = null;
@@ -243,21 +269,24 @@
     // A name left by an earlier change that did not happen (a second tap while the page was being left) or by a move
     // still arriving goes first: the browser's picture of this page holds only what this change named (Fable review S1).
     clearPicture();
-    leftPicture = false;
+    leftPicture = null;
+    leftRing = false;
     if (event.viewTransition && uaVisual) event.viewTransition.skipTransition();
     else if (event.viewTransition) {
       // The old side of the matched picture, named before the browser takes its picture of this page. Only a picture
       // that has loaded: a broken one would carry its words (review C2).
       const to = goingTo(event);
-      const move = to && pageMove(openedAt, to, { overCover });
+      const move = to && pageMove(openedAt, to, { overCover, leavingCover: openedAsCover, tab: tabTapped(), back: goingBack(event.activation) });
       if (to && matchesPicture(openedAt, to, move) && !calmMotion()) {
-        const picture = pagePlace(openedAt).profile ? profilePicture() : libraryPicture(to);
-        if (picture && pictureLoaded(picture)) { namePicture(picture); leftPicture = true; }
+        const id = pictureFor(to);
+        const picture = id && findPicture(id);
+        if (picture && pictureLoaded(picture)) { namePicture(picture); leftPicture = id; }
       }
+      if (to && matchesRing(openedAt, to, move) && !calmMotion()) leftRing = nameRing();
     }
     // The page arriving names its side only from the note: if the note could not be written, nothing is named here
     // either, so no picture goes loose (Fable review C2).
-    if (!leaving() && leftPicture) { clearPicture(); leftPicture = false; }
+    if (!leaving() && (leftPicture || leftRing)) { clearPicture(); leftPicture = null; leftRing = false; }
   });
   window.addEventListener('pagehide', leaving);
   // ---------- the matched picture (matchesPicture above) ----------
@@ -277,11 +306,26 @@
     const box = node.getBoundingClientRect();
     return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
   };
-  function libraryPicture(profile) {
-    const file = pagePlace(profile).file;
-    const link = [...document.querySelectorAll('.exercise-result-link')].find(each => each.getAttribute('href') === file);
-    const picture = link?.closest('.exercise-result')?.querySelector(':scope > img');
-    return picture && inSight(picture) ? picture : null;
+  const profileId = address => pagePlace(address).file.replace(/\.html$/, '');
+  // Which exercise's picture this page hands on to the page at `to`: the exercise of the profile at either end; for the
+  // logger, the exercise it is on, or the first one shown in the card that opens it.
+  const cards = '.workout-feature, .home-preview, .program-workout-page, [data-workout-page], .workout-row, .summary-exercise, main';
+  function pictureFor(to) {
+    if (pagePlace(to).profile) return profileId(to);
+    if (pagePlace(openedAt).profile) return profileId(openedAt);
+    const asked = new URLSearchParams(to.split('?')[1] ?? '').get('exercise');
+    if (asked) return asked;
+    if (openedAsCover) return document.querySelector('.now-head [data-exercise-picture]')?.dataset.exercisePicture ?? null;
+    return tapped?.isConnected ? tapped.closest(cards)?.querySelector('[data-exercise-picture]')?.dataset.exercisePicture ?? null
+      : document.querySelector('.workout-art[data-exercise-picture]')?.dataset.exercisePicture ?? null;
+  }
+  // The picture of an exercise on this page, as far as it is in sight: the largest, but the tapped card's own first.
+  function findPicture(id) {
+    if (pagePlace(openedAt).profile) return id === profileId(openedAt) ? profilePicture() : null;
+    const card = [...document.querySelectorAll('.exercise-result-link')].find(each => each.getAttribute('href') === `${id}.html`)?.closest('.exercise-result');
+    const all = [card?.querySelector(':scope > img'), ...document.querySelectorAll(`[data-exercise-picture="${CSS.escape(id)}"] img`)].filter(node => node && inSight(node));
+    const near = tapped?.isConnected && all.find(node => tapped.contains(node) || node.closest('li, article, section, tr')?.contains(tapped));
+    return near || all.sort((x, y) => y.offsetWidth - x.offsetWidth)[0] || null;
   }
   function profilePicture() {
     const figure = document.querySelector('.profile-movement');
@@ -289,33 +333,49 @@
   }
   const pictureLoaded = node => { const img = node.matches('img') ? node : node.querySelector(':scope > img'); return Boolean(img?.complete && img.naturalWidth); };
   let named = null;
+  let namedRing = null;
+  function nameRing() {
+    const ring = document.querySelector('.home-food .kcal-ring, [data-kcal] > .kcal-ring');
+    if (!ring || !inSight(ring)) return false;
+    ring.style.viewTransitionName = 'calorie-ring';
+    namedRing = ring;
+    return true;
+  }
   function namePicture(picture) {
     clearPicture();
-    if (picture.closest('.exercise-result') && picture.naturalWidth && picture.naturalHeight) {
+    if (picture.matches('img') && picture.naturalWidth && picture.naturalHeight) {
       // Its laid-out size, not as drawn: a pressed card is scaled down a little (.is-pressed), and the move keeps that.
       const box = { width: picture.offsetWidth, height: picture.offsetHeight };
       const ratio = picture.naturalWidth / picture.naturalHeight;
       let width = box.width, height = width / ratio;
       if (height > box.height) { height = box.height; width = height * ratio; }
+      // Where the picture sits in its box (object-position): in the middle, or at the right on Home.
+      const across = (Number.parseFloat(getComputedStyle(picture).objectPosition) || 0) / 100;
+      const spare = box.width - width;
       Object.assign(picture.style, { width: `${width.toFixed(2)}px`, height: `${height.toFixed(2)}px`,
-        marginBlock: `${((box.height - height) / 2).toFixed(2)}px`, marginInline: `${((box.width - width) / 2).toFixed(2)}px` });
+        marginBlock: `${((box.height - height) / 2).toFixed(2)}px`, marginInline: `${(spare * across).toFixed(2)}px ${(spare * (1 - across)).toFixed(2)}px` });
     }
     picture.style.viewTransitionName = PICTURE;
     named = picture;
   }
   function clearPicture() {
     delete document.documentElement.dataset.picture;
+    namedRing?.style.removeProperty('view-transition-name');
+    namedRing = null;
     if (!named) return;
     for (const property of ['view-transition-name', 'width', 'height', 'margin-block', 'margin-inline']) named.style.removeProperty(property);
     named = null;
   }
   // A page kept by the browser (Back to it) still carries the name it had when it was left. Only such a page: on a fresh
   // one pageshow comes mid-move, and would take the arriving picture's name (review S2).
-  window.addEventListener('pageshow', event => { if (event.persisted && leftPicture) { clearPicture(); leftPicture = false; } });
+  window.addEventListener('pageshow', event => { if (event.persisted && (leftPicture || leftRing)) { clearPicture(); leftPicture = null; leftRing = false; } });
   window.addEventListener('pagereveal', event => {
     // Safari may reveal a kept page before its pageshow: the name is cleared here, so pageshow must not clear again (fix check F2).
     clearPicture();
-    leftPicture = false;
+    leftPicture = null;
+    leftRing = false;
+    const went = window.navigation?.activation;
+    const comeBack = went ? goingBack(went) : revealed || performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
     const left = note.read('feel-from');
     note.write('feel-from', null);
     const fresh = left && Date.now() - left.at < 5000 ? left : null;
@@ -337,7 +397,8 @@
         } catch { /* not known: a plain fade */ }
       }
       move = pageMove(from, openedAt, { leavingCover: Boolean(fresh?.cover), overCover: Boolean(fresh?.overCover),
-        belowCover: isProfile && !overCover && Boolean(fresh?.cover), uaVisual: Boolean(fresh?.ua) });
+        belowCover: isProfile && !overCover && Boolean(fresh?.cover), uaVisual: Boolean(fresh?.ua),
+        tab: Boolean(fresh?.tap), back: comeBack && !fresh?.tap });
       if (move === 'none') transition.skipTransition();
       else {
         const root = document.documentElement;
@@ -349,12 +410,13 @@
         // The new side of the matched picture. A profile's picture that has not loaded yet has nothing to show, so the
         // card's picture is carried to its place and stays until the move ends (data-picture="early", styles.css).
         if (fresh?.picture && matchesPicture(from, openedAt, move) && !calmMotion()) {
-          const picture = isProfile ? profilePicture() : libraryPicture(from);
+          const picture = findPicture(fresh.picture);
           if (picture) {
             namePicture(picture);
             if (!pictureLoaded(picture)) root.dataset.picture = 'early';
           } else root.dataset.picture = 'alone';
         }
+        if (fresh?.ring && matchesRing(from, openedAt, move) && !calmMotion()) nameRing();
         const done = () => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; clearPicture(); } };
         transition.finished.then(done, done);
       }
@@ -397,6 +459,207 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', drawTiming, { once: true });
     else drawTiming();
   }
+
+  // ---------- Moves inside a page (the owner's direction, 2026-12-22: no tap swaps a screen without a move) ----------
+  // window.pageMotion, for every page's own changes. draw() makes the change; it always runs, at once, whatever else fails.
+  //   slide(box, draw, forward, { frame, soft })  another day, week or month: the old content leaves one way as the new
+  //        comes in from the other, and the frame's height follows. soft: a short slide with a fade, for a choice of view
+  //        (a range, a unit). box moves inside frame (its parent; null: the screen). to: the node that takes box's place
+  //        when draw() makes a new one (or a function that finds it).
+  //   shift(root, draw, { items, key, pop })  a list redrawn: what stays glides to its new place, what is new opens (pop:
+  //        grows in), what is gone closes. key(node) says which old node a new one is.
+  //   pop(...nodes)  something small that changed in its place.
+  //   page(move, draw)  a whole screen swapped inside one page: it moves as pages do (push, reverse, rise, lower ...).
+  //   Every <details> opens and closes by its height (below).
+  // They start from what is on the screen, so a second tap part-way carries on from there. Only what is in sight moves.
+  // Reduce Motion: what is new fades in for 150 ms, and nothing moves.
+  window.pageMotion = (() => {
+    const TIME = 380;
+    const SPRING = 'linear(0, .097, .282, .466, .619, .736, .821, .881, .921, .949, .967, .979, .986, .991, 1)';   // --spring-glide
+    const able = typeof Element.prototype.animate === 'function';
+    const play = (node, frames, { time = TIME, easing = SPRING } = {}) => {
+      try { return node.animate(frames, { duration: time, easing, fill: 'backwards' }); } catch { return node.animate(frames, { duration: time, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: 'backwards' }); }
+    };
+    const settled = runs => Promise.allSettled(runs.map(run => run.finished));
+    const fadeIn = nodes => nodes.forEach(node => play(node, { opacity: [0, 1] }, { time: 150, easing: 'linear' }));
+    const drawn = node => Boolean(node?.isConnected && node.getClientRects().length);
+    // A still copy: never read out, never pressed, and never found by an id or by its name.
+    const copy = node => {
+      const ghost = node.cloneNode(true);
+      for (const each of [ghost, ...ghost.querySelectorAll('[id], [name], [aria-live], [role="status"]')]) for (const name of ['id', 'name', 'aria-live', 'role']) each.removeAttribute(name);
+      ghost.setAttribute('aria-hidden', 'true');
+      ghost.dataset.motionGhost = '';
+      ghost.inert = true;
+      const from = node.querySelectorAll('canvas');   // a copied canvas is blank
+      ghost.querySelectorAll('canvas').forEach((canvas, i) => { try { canvas.getContext('2d').drawImage(from[i], 0, 0); } catch { /* left blank */ } });
+      return ghost;
+    };
+
+    const slides = new WeakMap();
+    function slide(box, draw, forward = true, { frame = box?.parentElement, soft = false, to = null } = {}) {
+      if (!able || !drawn(box) || document.visibilityState === 'hidden') return draw();
+      const arrived = () => (typeof to === 'function' ? to() : to) ?? box;
+      if (calmMotion()) { const result = draw(); if (drawn(arrived())) fadeIn([arrived()]); return result; }
+      const tall = frame?.getBoundingClientRect().height;
+      const key = frame ?? box;
+      slides.get(key)?.();
+      // A card hides what is past its edges; a frame with no surface of its own lets it run to the screen's edges.
+      const look = frame && getComputedStyle(frame);
+      const card = Boolean(look) && !(look.backgroundImage === 'none' && /^(transparent|rgba\(.*, 0\))$/.test(look.backgroundColor));
+      // The copy is placed from the frame, so what clips the frame (or the page) clips the copy too.
+      const holder = frame ?? box.parentElement;
+      const marks = [card ? 'motion-frame' : frame ? 'motion-wide' : 'motion-page'];
+      holder.classList.add(...marks);
+      const place = { top: box.offsetTop, left: box.offsetLeft, width: box.offsetWidth, height: box.offsetHeight };
+      const ghost = copy(box);
+      const result = draw();
+      const next = arrived();
+      if (!drawn(next)) { holder.classList.remove(...marks); return result; }
+      ghost.classList.add('motion-ghost');
+      Object.assign(ghost.style, { top: `${place.top}px`, left: `${place.left}px`, width: `${place.width}px`, height: `${place.height}px` });
+      next.after(ghost);
+      const way = (forward ? 1 : -1) * (soft ? 32 : (card ? frame.clientWidth : window.innerWidth) + 16);
+      const runs = soft
+        ? [play(ghost, { translate: ['0 0', `${-way}px 0`], opacity: [1, 0] }, { time: 160, easing: 'ease-out' }), play(next, { translate: [`${way}px 0`, '0 0'], opacity: [0, 1] })]
+        : [play(ghost, { translate: ['0 0', `${-way}px 0`] }), play(next, { translate: [`${way}px 0`, '0 0'] })];
+      runs[0].finished.then(() => ghost.remove(), () => {});
+      const now = frame?.getBoundingClientRect().height;
+      if (frame && Math.abs(now - tall) > 1) runs.push(play(frame, { height: [`${tall}px`, `${now}px`] }));
+      const end = () => {
+        ghost.remove();
+        for (const run of runs) run.cancel();
+        holder.classList.remove(...marks);
+        if (slides.get(key) === end) slides.delete(key);
+      };
+      slides.set(key, end);
+      settled(runs).then(() => { if (slides.get(key) === end) end(); });
+      return result;
+    }
+
+    // What a node is, when no key is given: its own mark, else its kind and its heading, else its place among its kind.
+    const nameOf = node => {
+      const { exerciseId, exercise, card, key } = node.dataset;
+      if (exerciseId) return `exercise:${exerciseId}`;
+      return `${node.localName}.${node.classList[0] ?? ''}:${exercise ?? card ?? key ?? (node.id || node.querySelector(':scope > :is(h2, h3, legend)')?.textContent || '')}`;
+    };
+    const waiting = new WeakMap();
+    const shifts = new WeakMap();
+    function shift(root, draw, { items = ':scope > *', key = nameOf, pop = false } = {}) {
+      if (!able || !drawn(root) || document.visibilityState === 'hidden' || waiting.has(root)) return draw();
+      const read = () => {
+        const seen = new Map();
+        const names = new Map();
+        const found = new Map();
+        for (const node of root.querySelectorAll(items)) {
+          if (node.closest('[data-motion-ghost]')) continue;
+          const box = node.getBoundingClientRect();
+          if (!box.width || !box.height) continue;
+          let name = key(node);
+          if (typeof name === 'string') { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); name += `#${n}`; }
+          // The nearest item it stands in, if any: what moves that one moves it too.
+          let parent = null;
+          if (!pop) for (let up = node.parentElement; up && up !== root && parent === null; up = up.parentElement) parent = names.get(up) ?? null;
+          names.set(node, name);
+          found.set(name, { node, box, parent });
+        }
+        return found;
+      };
+      const before = read();
+      shifts.get(root)?.();
+      const result = draw();
+      // The rest waits for the frame about to be drawn, so the scrolling and the focus the page does next are in it.
+      waiting.set(root, requestAnimationFrame(() => {
+        waiting.delete(root);
+        if (root.isConnected) glide(root, before, read(), pop);
+      }));
+      return result;
+    }
+    function glide(root, before, after, pop) {
+      const inView = box => box.bottom > -40 && box.top < innerHeight + 40;
+      const fresh = [...after].filter(([name, { box, parent }]) => !before.has(name) && inView(box) && (parent === null || before.has(parent)));
+      if (calmMotion()) { fadeIn(fresh.map(([, { node }]) => node)); return; }
+      // The copies of what is gone go in first, so that every place is read before anything moves.
+      const gone = [...before].filter(([name, { box, parent }]) => !after.has(name) && inView(box) && (parent === null || after.has(parent))).slice(0, 12).map(([, { node, box, parent }]) => {
+        const ghost = copy(node);
+        ghost.hidden = false;
+        ghost.classList.add('motion-ghost');
+        Object.assign(ghost.style, { top: '0px', left: '0px', width: `${box.width}px`, height: `${box.height}px` });
+        (after.get(parent)?.node ?? (pop && node.parentElement?.isConnected ? node.parentElement : root)).append(ghost);
+        return { ghost, box, parent };
+      });
+      for (const each of gone) each.at = each.ghost.getBoundingClientRect();
+      const reach = innerHeight;
+      const near = distance => Math.max(-reach, Math.min(reach, distance));
+      const runs = [];
+      const moved = new Map();
+      for (const [name, { node, box, parent }] of after) {
+        const old = before.get(name)?.box;
+        const carried = moved.get(parent) ?? { x: 0, y: 0 };
+        if (!old) { moved.set(name, carried); continue; }
+        const by = { x: old.left - box.left, y: near(old.top - box.top) };
+        if (!inView(old) && !inView(box)) { moved.set(name, carried); continue; }
+        moved.set(name, by);
+        const [x, y] = [by.x - carried.x, by.y - carried.y];
+        if (Math.abs(x) > .5 || Math.abs(y) > .5) runs.push(play(node, { translate: [`${x}px ${y}px`, '0 0'] }));
+        if (!pop && box.height > old.height + 1) runs.push(play(node, { clipPath: [`inset(-24px -100vw ${box.height - old.height}px)`, 'inset(-24px -100vw 0px)'] }));
+      }
+      for (const [, { node }] of fresh) runs.push(pop ? play(node, { opacity: [0, 1], scale: ['.92', '1'] })
+        : play(node, { opacity: [0, 1], clipPath: ['inset(0 -100vw 100%)', 'inset(0 -100vw 0%)'] }));
+      for (const { ghost, box, at, parent } of gone) {
+        const carried = moved.get(parent) ?? { x: 0, y: 0 };
+        ghost.style.translate = `${box.left - at.left - carried.x}px ${box.top - at.top - carried.y}px`;
+        const run = play(ghost, pop ? { opacity: [1, 0], scale: ['1', '.92'] } : { opacity: [1, 0], clipPath: ['inset(0 -100vw 0%)', 'inset(0 -100vw 100%)'] }, pop ? { time: 160, easing: 'ease-out' } : {});
+        run.finished.then(() => ghost.remove(), () => ghost.remove());
+        runs.push(run);
+      }
+      const end = () => { for (const run of runs) run.cancel(); for (const { ghost } of gone) ghost.remove(); if (shifts.get(root) === end) shifts.delete(root); };
+      shifts.set(root, end);
+      settled(runs).then(() => { if (shifts.get(root) === end) end(); });
+    }
+    // Something small that changed where it stands (a unit, a number): it comes in anew.
+    const pop = (...nodes) => { if (able) for (const node of nodes) if (drawn(node)) play(node, calmMotion() ? { opacity: [.3, 1] } : { opacity: [.2, 1], scale: ['.86', '1'] }, { time: 220 }); };
+
+    // Every <details>: it opens and closes by its height, and turns back part-way on a second tap. While it closes, its
+    // content stays drawn (::details-content, styles.css .is-folding); a browser without that closes it at the end.
+    const folds = new WeakMap();
+    const styled = Boolean(window.CSS?.supports?.('selector(::details-content)'));
+    document.addEventListener('click', event => {
+      if (event.defaultPrevented || !able || calmMotion()) return;
+      const summary = event.target.closest?.('summary');
+      const details = summary?.parentElement;
+      if (details?.localName !== 'details' || event.target.closest('a, button, input, select') || !drawn(details)) return;
+      event.preventDefault();
+      const now = details.getBoundingClientRect().height;
+      const running = folds.get(details);
+      const opening = running ? !running.opening : !details.open;
+      running?.stop();
+      details.classList.remove('is-folding');
+      const wasOpen = details.open;
+      if (details.open !== opening) details.open = opening;
+      const then = details.getBoundingClientRect().height;
+      if (!opening) { if (styled) details.classList.add('is-folding'); else details.open = wasOpen; }
+      details.classList.add('motion-fold');
+      const run = play(details, { height: [`${now}px`, `${then}px`] });
+      const stop = () => { run.cancel(); folds.delete(details); details.classList.remove('motion-fold', 'is-folding'); };
+      folds.set(details, { opening, stop });
+      run.finished.then(() => { if (folds.get(details)?.stop !== stop) return; stop(); if (!opening) details.open = false; }, () => {});
+    });
+    // Drawn by the same rules as a move between pages (styles.css, html[data-move]), in a same-page view transition.
+    // Settles once the new screen is drawn. Only this move's end clears its mark.
+    let moves = 0;
+    function page(move, draw) {
+      if (!move || typeof document.startViewTransition !== 'function' || document.visibilityState === 'hidden') return Promise.resolve(draw());
+      const root = document.documentElement;
+      const mark = `step-${moves += 1}`;
+      root.dataset.move = move;
+      root.dataset.moveId = mark;
+      const transition = document.startViewTransition(draw);
+      transition.ready.catch(() => {});
+      transition.finished.catch(() => {}).finally(() => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; } });
+      return transition.updateCallbackDone;
+    }
+    return Object.freeze({ slide, shift, pop, page });
+  })();
 
   const header = document.querySelector('.site-header .header-inner');
   if (!header) return;
@@ -454,6 +717,13 @@
     text.className = 'app-tab-label';
     text.textContent = label;
     link.append(glyph, text);
+    // The tab you are on: nothing is loaded again. The page goes back to its start (today, every exercise) where it knows
+    // how (a 'tab-again' listener that takes the event), and glides to its top.
+    if (href === page) link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || window.dispatchEvent(new CustomEvent('tab-again', { cancelable: true }))) return;
+      event.preventDefault();
+      window.scrollTo({ top: 0, behavior: calmMotion() ? 'auto' : 'smooth' });
+    });
     tabs.append(link);
   }
 
@@ -476,6 +746,19 @@
     setTimeout(() => reject(new Error('timed out: ' + src)), 3000);
     document.head.append(script);
   });
+  // The sheet rises on its springs (sheet-motion.js) on every page: those that don't load them get them here, from the
+  // first touch, and the sheet opens without them if they don't come.
+  const sheetStyle = () => document.querySelector('link[href="sheet-motion.css"]') ? Promise.resolve() : new Promise(resolve => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'sheet-motion.css';
+    link.onload = link.onerror = resolve;
+    setTimeout(resolve, 1000);
+    document.head.append(link);
+  });
+  let springs = null;
+  const loadSprings = () => springs ??= Promise.all([sheetStyle(), load(() => window.motion, 'motion.js').then(() => load(() => window.sheetMotion, 'sheet-motion.js'))]).catch(() => {});
+  plus.addEventListener('pointerdown', () => { if (!isStale()) loadSprings(); }, { passive: true });
   let busy = false;
   plus.addEventListener('click', async () => {
     if (busy) return;
@@ -489,6 +772,7 @@
       await load(() => window.workoutProgram, 'program.js');
       await load(() => window.workoutStorage, 'workout-storage.js');
       await load(() => window.startFlow, 'start-flow.js');
+      await loadSprings();
       window.startFlow.start(plus);
     } catch {
       location.assign('workout.html');

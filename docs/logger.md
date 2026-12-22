@@ -33,7 +33,7 @@ an Up next exercise's target for today (or, with none, last time's sets and note
 Every pop-up has **Move up** / **Move down** (Done among Done, Up next among Up next; the first of Up next moving up, or the open one moving down, changes which one is open) and **Remove from workout**.
 **Moving on from an exercise in progress** (sets in but not every planned one) asks first in the page (`dialog#logger-confirm`: "You have a current exercise in progress.
 Do you want to do this?"; never `confirm()`); yes finishes it with its sets as they are, still editable from its Done pop-up.
-**Animations:** a logged tick pops and draws its check, the row flashes green, a set that is a new best bursts in its row (400 ms, clipped to its cell, once per exercise per workout, remembered in memory only; `f4-burst.cjs`), the finished exercise's check pops with a ring in Done, and the banner rises; each under 800 ms, none waits, and under reduced motion the still state shows.
+**Animations:** a logged tick pops and draws its check, the row flashes green, a set that is a new best bursts in its row (400 ms, clipped to its cell, once per exercise per workout, remembered in memory only; `f4-burst.cjs`), the finished exercise's check pops with a ring in Done, and the exercises glide from Now to Done and from Up next to Now (`pageMotion.shift` around `drawWorkout`; after a logged set the open box is whole at once, so the next tick can be tapped straight away, `s-rir-fast.cjs`); each under 800 ms, none waits, and under reduced motion the still state shows.
 A picked exercise joins Up next when one is open (and opens when none is).
 **No setup step** (2026-12-08): an empty workout opened with no exercise is held in memory and saved with its first exercise (its clock starts then), so opening the logger and leaving leaves nothing in progress;
 a bare `workout.html`, a profile's `?exercise=<id>` link (adding that exercise), `?quick=1` (the picker opens) and the offline page's link start an empty workout at once;
@@ -55,7 +55,8 @@ A Back that stays in the page instead reloads it once (`popstate`), which opens 
 On a phone the page's scroll bar is hidden.
 **The summary moment** (Release 2, 2026-12-21) plays once, right after Finish: the address then says `?summary=`, so a reload, Back or a redraw shows the plain summary and nothing is stored.
 Once the summary is drawn, `.celebrate` is set on it for at most 1.2 s (`MOMENT_MS`) and taken off at the first pointerdown, key, wheel or touchmove, which still does its job (a tap on Back to home goes home at once).
-Every picture ends by 1.1 s.
+The summary slides in first (`pageMotion.page`); the badge and the checks wait, paused, until it lands, and the 1.2 s starts then.
+Every picture ends by 1.1 s after that.
 Words and numbers never fade: the title and the bests block settle 6 px, New best pops from full size.
 Nothing that can be tapped moves: the exercise rows hold still and only their checks pop.
 Under Reduce Motion only the badge fades in, over 150 ms.
@@ -79,6 +80,7 @@ A set logged unrated by an older version (only its drafts hold one) is still owe
 The **rest timer** (`logger-extras.js` `window.restTimer`, run from `workout.js`) starts when a new set is logged: 2:00, or 1:00 after a warm-up, and from the full length again when the next set is logged early.
 It floats at the top of the screen (following `visualViewport` when the iPhone keyboard pans the page), so it never covers the row being typed. −15 and +15 change this rest and the length remembered on this device (`workout-optimizer:rest-lengths`, 15 s to 10 min); one tap on ✕ dismisses it.
 It is worked out from a saved end time (`workout-optimizer:rest-timer`), so a reload or a locked phone keeps it right; neither key is in a backup.
+The bar drops in from the top edge and leaves the same way (a CSS transition on `display`, `workout.css`).
 At the end it buzzes where `navigator.vibrate` exists and turns solid teal with "Rest over", which is all an iPhone gets.
 It is cleared on Finish and Discard, and every step fails quietly: it must never stop a set being logged.
 **A note on each exercise** (`exercise.note`, one line, 140 characters): typed on the open exercise with **+ Note**, kept in the draft entry for a reload, and saved by the next save of any kind (it has no save of its own, so a tap on a row's tick is never swallowed).

@@ -29,7 +29,8 @@ window.workoutEdit = (() => {
 
   // form: the <form> to fill. workout: the saved workout. name: exercise id to its name.
   // onSaved(updated) and onCancel() are called when the editor closes.
-  function open({ form, workout, name, onSaved, onCancel }) {
+  // leave(draw): how the page goes from the editor back to the summary (workout.js moves it).
+  function open({ form, workout, name, onSaved, onCancel, leave = async draw => draw() }) {
     let busy = false;
     let dirty = false;
     // A working copy. Each set keeps the saved set it started as, so an old unrated set may stay unrated.
@@ -173,11 +174,17 @@ window.workoutEdit = (() => {
     const cancel = element('button', { className: 'button button-quiet', type: 'button' }, 'Cancel');
     cancel.addEventListener('click', () => {
       if (busy || (dirty && !confirm('Discard your changes to this workout?'))) return;
-      close();
-      onCancel();
+      busy = true;
+      leave(() => { close(); onCancel(); });
     });
 
+    // A set added or removed: it opens or closes, and the rest glides (pageMotion, app-navigation.js).
     function draw(focusId) {
+      if (!window.pageMotion || !form.childElementCount) return drawForm(focusId);
+      pageMotion.shift(form, () => drawForm(focusId), { items: ':scope > *, .edit-exercise > *, .edit-set', key: node => node.getAttribute('aria-label')
+        ?? `${node.localName}.${node.className}:${node.closest('.edit-exercise')?.querySelector('h3')?.textContent ?? ''}` });
+    }
+    function drawForm(focusId) {
       form.replaceChildren(
         element('h2', { id: 'edit-title', tabIndex: -1 }, 'Edit workout'),
         element('p', { className: 'field-hint' }, 'Fix a set, add one or remove one, or change a note. Your targets, stats and personal bests are worked out again from what you save.'),
@@ -215,8 +222,8 @@ window.workoutEdit = (() => {
       let message = '';
       try {
         const updated = await workoutStorage.updateWorkout(workout.id, { exercises: result.exercises, note: note.value, opened: workout });
-        close();
-        onSaved(updated);
+        await leave(() => { close(); onSaved(updated); });
+        return;
       } catch (error) {
         message = error?.message === 'changed' ? 'This workout was changed in another tab. Cancel and open it again to see the latest. Your changes here weren\'t saved.'
           : error?.message === 'not-found' ? 'This workout is no longer saved in this browser. It may have been deleted in another tab.'
@@ -236,16 +243,16 @@ window.workoutEdit = (() => {
       }
     }
 
-    const leave = event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
+    const warn = event => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
     function close() {
       form.removeEventListener('submit', submit);
-      window.removeEventListener('beforeunload', leave);
+      window.removeEventListener('beforeunload', warn);
       form.replaceChildren();
       form.hidden = true;
     }
 
     form.addEventListener('submit', submit);
-    window.addEventListener('beforeunload', leave);
+    window.addEventListener('beforeunload', warn);
     form.hidden = false;
     draw('edit-title');
     return { close, isDirty: () => dirty };

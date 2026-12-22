@@ -51,7 +51,8 @@ a program workout open now (today's, a missed one, or the next on your own sched
 otherwise the logger opens straight on an empty workout named "Workout" (`workout.html?quick=1`) with Add exercise open;
 the logger has no setup step, so a bare `workout.html` and a profile's `?exercise=` start straight too, and an empty workout is held in memory until its first exercise (Home shows no Resume card for it until then).
 Home's card shows the program workout with **Start workout** (its first primary button, which the browser checks click) and **Start an empty workout** as a text link; with no program, a broken one or a rest day its button is **Start a new workout**.
-Show **Resume workout** with the workout name, start date and logged set count when a draft exists.
+Show **Resume workout** with the workout name, start date and logged set count when a draft exists, with the picture of the exercise it is on, which flows into the logger and back.
+Picking another day slides the workout card's content sideways (`pageMotion.slide`).
 Show friendly empty states until the first workout is logged.
 Use the labeled `?preview=sample` mode for sample numbers.
 

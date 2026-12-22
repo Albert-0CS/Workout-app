@@ -383,7 +383,12 @@
     const words = kind === 'credit' ? [A.needsYou.credit, ' ', outside('https://platform.claude.com/spending/billing', 'Add credit'), ', then tap Check again.'] : [A.needsYou[kind]];
     box.replaceChildren(el('p', {}, ...words), el('div', { class: 'coach-actions' }, replace, check));
   }
+  // A change of what the coach shows: what stays glides, new cards open, old ones close (pageMotion, app-navigation.js).
   function draw() {
+    if (window.pageMotion && body.childElementCount && view !== 'chat') pageMotion.shift(body, drawView, { items: ':scope > *, .coach-card > *' });
+    else drawView();
+  }
+  function drawView() {
     const state = client.state();
     problem(state);
     const open = state.supported && state.on && state.hasKey;
@@ -397,13 +402,13 @@
     if (open && view === 'week') tasks.seeWeeks();
   }
   for (const node of document.querySelectorAll('[data-coach-view]')) node.addEventListener('click', () => {
+    if (view === node.dataset.coachView) return;
+    const order = [...document.querySelectorAll('[data-coach-view]')].map(each => each.dataset.coachView);
+    const forward = order.indexOf(node.dataset.coachView) > order.indexOf(view);
     view = node.dataset.coachView;
     if (!keyIssue) replacing = false;
     history.replaceState(null, '', view === 'chat' ? 'coach.html' : `coach.html?view=${view}`);
-    draw();
-    body.classList.remove('fade-in');
-    void body.offsetWidth;
-    body.classList.add('fade-in');
+    if (window.pageMotion) pageMotion.slide(body, drawView, forward, { frame: null }); else drawView();
   });
 
   async function start() {

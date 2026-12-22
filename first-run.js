@@ -217,7 +217,11 @@
         line.append(...nodes);
       });
       draw([el('div', { class: 'home-welcome-head first-run-line' }, line,
-        button('Got it', 'done', () => { over(); hide(); leave(); }))], moved ? '16px' : null);
+        button('Got it', 'done', () => {
+          over();
+          if (root.pageMotion) root.pageMotion.shift(box.parentElement, hide); else hide();
+          leave();
+        }))], moved ? '16px' : null);
     }
     function hide() {
       showing = 'none';

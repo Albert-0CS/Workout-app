@@ -1,8 +1,8 @@
 // The Progress page's switch (2026-12-09): Body | Workout | Nutrition, three aria-pressed buttons in a named group, as the
 // two-way switch before it. ?view=body|workout|nutrition keeps the choice on reload and Back (replaceState: a switch is
 // not a page); the old ?view=workouts opens Workout; with no view the page opens on the section used last on this device
-// (P11), else Workout. Switching slides the new section in from the side the switch moved toward (P8), never under
-// reduced motion. Body's cards read the food log only when Body is first shown.
+// (P11), else Workout. Switching slides the old section out and the new one in, side by side (pageMotion; a fade under
+// reduced motion). Body's cards read the food log only when Body is first shown.
 (() => {
   'use strict';
 
@@ -15,7 +15,6 @@
   const key = 'workout-optimizer:progress-view';
   const remembered = () => { try { return localStorage.getItem(key); } catch { return null; } };
   const remember = view => { try { localStorage.setItem(key, view); } catch { /* not kept */ } };
-  const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let current = null;
   // The switch's pill (Release 2, G3; styles.css "The Progress switch's pill"): one fill that glides to the button
   // pressed, a matched move, instead of each button lighting on its own. Drawn in place first, gliding from the next frame.
@@ -34,19 +33,16 @@
     current = view;
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.historyView === view));
     if (pill) group.style.setProperty('--pill', String(Math.max(0, buttons.findIndex(button => button.dataset.historyView === view))));
-    for (const [name, panel] of Object.entries(panels)) {
-      panel.hidden = name !== view;
-      panel.classList.remove('is-entering-forward', 'is-entering-back');
-    }
-    // Body's box is hidden with its section, so its cards stop listening and its photos close (D115).
-    if (bodyBox) bodyBox.hidden = view !== 'body';
-    if (animate && from && !reduced()) {
-      const forward = P.sections.indexOf(view) > P.sections.indexOf(from);
-      const panel = panels[view];
-      void panel.offsetWidth;
-      panel.classList.add(forward ? 'is-entering-forward' : 'is-entering-back');
-      panel.addEventListener('animationend', () => panel.classList.remove('is-entering-forward', 'is-entering-back'), { once: true });
-    }
+    const draw = () => {
+      for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== view;
+      // Body's box is hidden with its section, so its cards stop listening and its photos close (D115).
+      if (bodyBox) bodyBox.hidden = view !== 'body';
+      if (view === 'body') window.foodProgress?.open();
+      if (view === 'nutrition') window.progressNutrition?.show(); else window.progressNutrition?.hide();
+    };
+    // The sections lie side by side: one slides out as the other slides in, with the switch's pill.
+    if (animate && from && window.pageMotion) pageMotion.slide(panels[from], draw, P.sections.indexOf(view) > P.sections.indexOf(from), { frame: null, to: panels[view] });
+    else draw();
     const url = new URL(location.href);
     url.searchParams.set('view', view);
     if (url.href !== location.href) history.replaceState(history.state, '', url);
@@ -60,10 +56,11 @@
         toast.querySelector('[data-undo]').hidden = true;
       }
     }
-    if (view === 'body') window.foodProgress?.open();
-    if (view === 'nutrition') window.progressNutrition?.show(); else window.progressNutrition?.hide();
   }
   for (const button of buttons) button.addEventListener('click', () => { if (current !== button.dataset.historyView) show(button.dataset.historyView, { animate: true }); });
+
+  // The Progress tab, on Progress: back to the top (app-navigation.js), with the section as it is.
+  window.addEventListener('tab-again', event => event.preventDefault());
 
   // A new day while Body stays open (a phone on a stand, a tab left overnight): Body reads again, so its date fields move
   // to the new today (review 2, S1; the Nutrition tab's checkToday did this before the move). Not while a sheet is open.

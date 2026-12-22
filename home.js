@@ -194,7 +194,11 @@ if (typeof document === 'object') (() => {
     const device = platform === 'both' ? 'device' : 'phone';
     box.querySelector('[data-welcome-device]').textContent = device;
     const showInstall = on => { box.hidden = !on || !H.showWelcome({ dismissed: dismissed(), installed, preview }); };
-    box.querySelector('[data-welcome-done]').addEventListener('click', () => { dismiss(); box.hidden = true; leave(); });
+    box.querySelector('[data-welcome-done]').addEventListener('click', () => {
+      const close = () => { dismiss(); box.hidden = true; };
+      if (window.pageMotion) pageMotion.shift($('#main-content'), close); else close();
+      leave();
+    });
     // With nothing saved here, the three steps of the first run (first-run.js, 2026-12-19); else this install card.
     if (window.firstRun) window.firstRun.start({ box: steps, preview, installed, dismissed, device, how, showInstall, dismiss, leave });
     else showInstall(true);
@@ -236,7 +240,7 @@ if (typeof document === 'object') (() => {
   // saved for offline use, so the card looks the same with no signal.
   const exerciseLook = new Map();   // exercise id -> { image, muscles }
   const picture = (id, className) => {
-    const box = el('span', { class: className, 'aria-hidden': 'true' });
+    const box = el('span', { class: className, 'aria-hidden': 'true', 'data-exercise-picture': id });
     const src = exerciseLook.get(id)?.image;
     if (src) {
       const image = el('img', { src, alt: '', decoding: 'async' });
@@ -361,11 +365,21 @@ if (typeof document === 'object') (() => {
   }
 
   function selectDate(date, recenter = false) {
+    const forward = date >= view.selected;
+    const same = date === view.selected;
     view.selected = date;
     renderCalendar(view.model, recenter);
-    renderPanel(view.model);
+    // Another day slides in from its side of the calendar, inside the card.
+    const draw = () => renderPanel(view.model);
+    if (window.pageMotion && !same) pageMotion.slide($('[data-workout-panel]'), draw, forward, { frame: $('.workout-feature') }); else draw();
     window.calendarStrip.show($('[data-calendar-days]'), date);
   }
+
+  // The Home tab, on Home: today again.
+  window.addEventListener('tab-again', event => {
+    event.preventDefault();
+    if (view.model && view.selected !== view.model.today) selectDate(view.model.today, true);
+  });
 
   // What the rules ask for next time, in a line. null when they can't say.
   // date: the day the workout will be done, because a break is counted up to that day.
@@ -456,8 +470,11 @@ if (typeof document === 'object') (() => {
       // A quick-start workout is named "Workout", the card's own heading: then the title says it is in progress, once,
       // instead of "Workout / Workout in progress / Workout" (review 1, optional 1).
       const plain = !draft.name || draft.name === 'Workout';
-      return { children: [plain ? null : status('Workout in progress'), el('h3', {}, plain ? 'Workout in progress' : draft.name),
+      // The exercise it is on stands behind the name, so Resume and the way back carry its picture (app-navigation.js).
+      const on = draft.exercises.find(entry => entry.exerciseId === draft.active) ?? draft.exercises.find(entry => !entry.sets?.length) ?? draft.exercises[0];
+      return { art: on ? { exercises: [on] } : null, children: [plain ? null : status('Workout in progress'), el('h3', {}, plain ? 'Workout in progress' : draft.name),
         detail(`Started ${fmt(parseDate(draft.date), { month: 'short', day: 'numeric', year: 'numeric' })} · ${countLabel(draft.exercises.length, 'exercise')} · ${countLabel(everySet(draft).length, 'set')} logged`),
+        on ? el('p', { class: 'workout-feature-muscles' }, mainMuscles(draft)) : null,
         el('div', { class: 'workout-feature-actions' }, primaryLink(flow.RESUME, 'Resume workout'))] };
     }
     if (agenda.kind === 'none') {

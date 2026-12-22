@@ -1353,6 +1353,7 @@
   // The exercise's library picture on a soft tile (2026-12-22): decoration, so a screen reader skips it.
   function exercisePicture(id) {
     const tile = hidden(element('span', { className: 'ex-picture' }));
+    tile.dataset.exercisePicture = id;
     const src = names.get(id)?.image;
     if (src) {
       const image = element('img', { src, alt: '', decoding: 'async' });
@@ -1589,7 +1590,26 @@
   }
 
   // keepTyped: a set typed in the open exercise's row stays as it is (the draw was for something else).
-  function render({ opening = false, entry = null, keepTyped = false } = {}) {
+  // Every redraw of a workout that is on the screen: boxes glide to their new place (Now to Done, Up next to Now), new
+  // rows open and gone ones close (pageMotion, app-navigation.js).
+  // Inside the open exercise's box only while it stays the open one: another exercise's box opens whole.
+  const BOXES = '#workout-empty, #exercise-stack, .group-label, .ex-box, .finish-banner, .workout-exercises, .logger-footer';
+  const AROUND = '.group-label, .ex-box:not(.ex-now), .finish-banner, .workout-exercises, .logger-footer';
+  let drawnSets = 0;   // the open exercise's sets at the last drawing
+  function render(options) {
+    const logger = $('#logger');
+    if (window.pageMotion && !options?.opening && !logger.hidden) {
+      const same = $('.ex-now')?.dataset.exerciseId === draft?.active;
+      // A set just logged: its row pops and flashes, and the open box is whole at once, so the next tick can be tapped
+      // straight away (s-rir-fast.cjs). Only what is around the box glides.
+      const count = (draft?.exercises.find(entry => entry.exerciseId === draft.active)?.sets ?? []).length;
+      const logged = same && count > drawnSets;
+      drawnSets = count;
+      return pageMotion.shift(logger, () => drawWorkout(options), { items: logged ? AROUND : same ? `${BOXES}, .ex-now > *, .set-row` : BOXES });
+    }
+    return drawWorkout(options);
+  }
+  function drawWorkout({ opening = false, entry = null, keepTyped = false } = {}) {
     labelPlus();
     // A swap choice whose exercise can no longer be swapped (its planned sets are in, or it is gone) is dropped.
     if (swap?.toId && !swappable(findItem(swap.fromId))) swap = null;
@@ -2146,7 +2166,9 @@
     endMoment();
     summary.classList.add('celebrate');
     const skip = () => endMoment();
-    moment = { skip, types: ['pointerdown', 'keydown', 'wheel', 'touchmove'], timer: setTimeout(skip, MOMENT_MS) };
+    moment = { skip, types: ['pointerdown', 'keydown', 'wheel', 'touchmove'],
+      // The badge and the checks wait for the summary to land (workout.css), so the moment ends that much later.
+      timer: setTimeout(skip, MOMENT_MS + (document.documentElement.dataset.move ? 450 : 0)) };
     for (const type of moment.types) document.addEventListener(type, skip, { capture: true, passive: true });
   }
 
@@ -2245,7 +2267,8 @@
 
   // ---------- editing and deleting a finished workout (added 2026-11-28) ----------
   // The summary page is the one place a finished workout is changed. workout-edit.js draws the editor.
-  function openEdit(shown) {
+  const pageMove = (move, draw) => window.pageMotion ? pageMotion.page(move, draw) : Promise.resolve(draw());
+  function openEdit(shown, moving = true) {
     // The editor starts from what is saved now, as every page reads it, so a save can tell if another tab changed it.
     let workout = null;
     try { workout = workoutStorage.readWorkouts().find(saved => saved.id === shown.id) ?? null; } catch { /* below */ }
@@ -2253,19 +2276,21 @@
       alert('This workout is no longer saved in this browser. It may have been deleted in another tab.');
       return;
     }
-    $('#workout-summary').hidden = true;
-    window.workoutEdit.open({
-      form: $('#workout-edit'), workout, name: exerciseName,
-      onSaved: updated => {
-        workouts = workouts.map(saved => saved.id === updated.id ? updated : saved);
-        showSummary(updated);
-        announce('Changes saved.');
-        $('#summary-title').focus();
-      },
-      onCancel: () => {
-        $('#workout-summary').hidden = false;
-        $('#edit-workout').focus();
-      },
+    pageMove(moving && 'push', () => {
+      $('#workout-summary').hidden = true;
+      window.workoutEdit.open({
+        form: $('#workout-edit'), workout, name: exerciseName, leave: draw => pageMove('reverse', draw),
+        onSaved: updated => {
+          workouts = workouts.map(saved => saved.id === updated.id ? updated : saved);
+          showSummary(updated);
+          announce('Changes saved.');
+          $('#summary-title').focus();
+        },
+        onCancel: () => {
+          $('#workout-summary').hidden = false;
+          $('#edit-workout').focus();
+        },
+      });
     });
   }
 
@@ -2284,14 +2309,16 @@
       return;
     }
     workouts = workouts.filter(saved => saved.id !== workout.id);
-    $('#workout-summary').hidden = true;
-    $('#workout-deleted').hidden = false;
-    $('#workout-deleted p').textContent = deleted ? 'It no longer counts in your history, stats or personal bests.'
-      : 'It was already deleted, perhaps in another tab.';
-    $('#workout-focus').hidden = true;
-    document.title = 'Workout deleted · Workout Optimizer';
-    history.replaceState(null, '', 'workout.html');
-    $('#deleted-title').focus();
+    await pageMove('lower', () => {
+      $('#workout-summary').hidden = true;
+      $('#workout-deleted').hidden = false;
+      $('#workout-deleted p').textContent = deleted ? 'It no longer counts in your history, stats or personal bests.'
+        : 'It was already deleted, perhaps in another tab.';
+      $('#workout-focus').hidden = true;
+      document.title = 'Workout deleted · Workout Optimizer';
+      history.replaceState(null, '', 'workout.html');
+      $('#deleted-title').focus();
+    });
   }
 
   function bindLogger() {
@@ -2433,6 +2460,7 @@
         clearedForWarmup = false;
       }
       renderEffort();
+      window.pageMotion?.pop(warmupButton, weightInput, repsInput, rirBox);
       if (tickWaiting) rirBox.classList.add('rir-wanted');
       const tick = $('#set-rows .tick-log');
       tick?.setAttribute('aria-label', warmup ? 'Log warm-up set' : 'Log set ' + tick.dataset.number);
@@ -2459,9 +2487,9 @@
     // next save of any kind: Log set, another exercise, Finish exercise or Finish workout. It has no save of its own,
     // because a save running when you tap Log set would make that tap do nothing.
     $('#exercise-note-open').addEventListener('click', () => {
-      noteOpenFor = noteInput.dataset.exerciseId;
-      renderNoteBox();
-      noteInput.focus();
+      const open = () => { noteOpenFor = noteInput.dataset.exerciseId; renderNoteBox(); noteInput.focus(); };
+      if (window.pageMotion) pageMotion.shift($('#logger'), open, { items: `${BOXES}, .ex-now > *, .set-row` });
+      else open();
     });
     noteInput.addEventListener('input', persistEntry);
     noteInput.addEventListener('keydown', event => {
@@ -2509,6 +2537,7 @@
       persistEntry();
     });
     unitSelect.addEventListener('change', () => {
+      window.pageMotion?.pop(unitSelect, weightInput);
       const nextUnit = unitSelect.value;
       // A new set's unit is a saved preference, so switching it on an untouched form isn't typed data.
       // (While editing a logged set it is a real change, so the discard prompt stays.)
@@ -2750,8 +2779,10 @@
         targetSource: item.targetSource ?? 'rules', finished: true }));
       window.removeEventListener('beforeunload', beforeLeaving);
       history.replaceState(null, '', '?summary=' + encodeURIComponent(id));
-      showSummary(completed, true);
-      heading.focus();
+      await pageMove('push', () => {
+        showSummary(completed, true);
+        heading.focus();
+      });
       announce('Workout complete. ' + totals(completed) + '.');
     };
     $('#finish-workout').addEventListener('click', finishWorkout);
@@ -2838,7 +2869,7 @@
         // "Fix it now" after a typo answer opens the editor straight away.
         if (params.get('edit') === '1') {
           history.replaceState(null, '', '?summary=' + encodeURIComponent(summaryId));
-          openEdit(completed);
+          openEdit(completed, false);
         }
         return;
       }

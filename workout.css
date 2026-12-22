@@ -266,7 +266,6 @@ a.ex-name { display: inline-block; padding-block: 12px; margin-block: -12px; }
   .tick-pop path { stroke-dasharray: 1; animation: check-draw 260ms 90ms ease-out both; }
   .tick-pop::after { content: ''; position: absolute; inset: -2px; border: 2px solid var(--green); border-radius: 12px; pointer-events: none; animation: ripple 620ms 60ms ease-out both; }
   .row-pop > * { animation: row-flash 700ms ease-out; }
-  .just-finished { animation: rise-in 320ms ease-out; }
   .just-finished .ex-badge { position: relative; animation: pop-in 460ms 80ms cubic-bezier(.34, 1.56, .64, 1) both; }
   .just-finished .ex-badge path { stroke-dasharray: 1; animation: check-draw 300ms 300ms ease-out both; }
   .just-finished .ex-badge::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--green); border-radius: 50%; pointer-events: none; animation: ripple 700ms 260ms ease-out both; }
@@ -369,7 +368,7 @@ html:has(.exercise-sheet[open]) { overflow: hidden; }
 .confirm-actions .button { flex: 1 1 140px; min-height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
   .exercise-sheet[open] { animation: sheet-rise var(--motion-rise) var(--ease); }
-  .exercise-sheet[open]::backdrop, .logger-confirm[open]::backdrop { animation: fade-in var(--motion-rise) var(--ease); }
+  .exercise-sheet[open]::backdrop { animation: fade-in var(--motion-rise) var(--ease); }
 }
 @keyframes sheet-rise { from { opacity: 0; transform: translateY(24px); } }
 @keyframes fade-in { from { opacity: 0; } }
@@ -431,6 +430,8 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
   .celebrate .summary-badge path { stroke-dasharray: 1; animation: check-draw 320ms 200ms ease-out both; }     /* -520 */
   .celebrate .summary-badge::after { animation: ripple 700ms 260ms ease-out; }                                  /* -960 */
   .celebrate .summary-badge::before { animation: burst 640ms 280ms cubic-bezier(.2, .7, .3, 1); }               /* -920 */
+  /* The summary slides in first (pageMotion.page): the badge and the checks start when it has landed. */
+  html[data-move] .celebrate :is(.summary-badge svg, .summary-badge path, .summary-check), html[data-move] .celebrate .summary-badge:is(::before, ::after) { animation-play-state: paused; }
   .celebrate .summary-hero h2 { animation: settle 360ms ease-out both; }                                        /* -360 */
   /* The rows hold still: they hold links, and a tap that skips the moment must open what it was drawn over (G4 review
      S3). Only their checks pop, capped at the ninth (--i, workout.js): 260 + 8 × 60 + 360 = 1100. */
@@ -595,6 +596,12 @@ body:has(.app-tabs) .logger-footer { bottom: var(--app-tabs-offset, 0px); }
   border-radius: var(--radius-md);
   background: var(--glass);
   box-shadow: 0 8px 24px #0008, var(--glass-shine);
+}
+/* It drops in from the top edge and leaves the same way. */
+@media (prefers-reduced-motion: no-preference) {
+  .rest-timer { transition: translate 380ms var(--spring-glide), opacity 200ms ease-out, display 380ms allow-discrete; }
+  .rest-timer[hidden] { translate: 0 calc(-100% - env(safe-area-inset-top, 0px) - 16px); opacity: 0; }
+  @starting-style { .rest-timer:not([hidden]) { translate: 0 calc(-100% - env(safe-area-inset-top, 0px) - 16px); opacity: 0; } }
 }
 /* Whatever the page scrolls to (the set form, a question) stops below the timer, not under it. */
 html:has(#rest-timer:not([hidden])) { scroll-padding-top: 84px; }

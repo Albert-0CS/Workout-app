@@ -32,6 +32,7 @@ In the logger's Add exercise list it is plain words, so a tap anywhere on a row 
 
 Let users stack exercise tags as filters.
 Results must match every active filter.
+A tag on a card filters the Library where it stands (`pushState`, no page load), and the cards glide to their new places.
 Joint actions are the exception: an exercise has only one, so picking another replaces the first, and an old link with two shows exercises with either.
 Show a folder-style breadcrumb trail, such as **All exercises → Hamstrings → Hip Extension**.
 Selecting an earlier step keeps the filters through that step and clears the later ones, so users can continue browsing from that point.

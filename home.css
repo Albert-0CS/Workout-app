@@ -83,10 +83,6 @@
 .has-art .workout-feature-muscles { min-height: 3.9em; }
 .workout-feature-muscles { margin-top: var(--space-2); color: var(--amber); font-size: .8125rem; line-height: 1.45; }
 .has-art .workout-feature-muscles ~ .workout-feature-detail { max-width: 54ch; margin-top: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .workout-art img { animation: home-art 420ms var(--ease) backwards; }
-  @keyframes home-art { from { opacity: 0; transform: translateX(18px) scale(.97); } }
-}
 .workout-feature-status { margin-bottom: var(--space-2); color: var(--primary); font-size: .8125rem; font-weight: var(--weight-control); }
 .workout-feature-copy > h3 { margin: 0; font-size: clamp(1.75rem, 8.2vw, 2.25rem); font-weight: var(--weight-title); line-height: 1.08; letter-spacing: var(--track-display); overflow-wrap: anywhere; }
 .workout-feature-detail { max-width: 54ch; margin-top: var(--space-2); color: var(--muted); }

@@ -121,27 +121,30 @@ button, select { font: inherit; }
 h1, h2, p, figure, dl, dd { margin: 0; }
 [hidden] { display: none !important; }
 section[id] { scroll-margin-top: 18px; }
+html, body { overflow-x: clip; }   /* what slides past the screen's edge never makes the page wider (body too: a phone would zoom out for it) */
 .shell { width: min(1080px, calc(100% - 64px)); margin-inline: auto; }
 
-/* Moving between pages fades instead of flashing blank, and the header and tab bar stay put
-   (where the browser supports it: Chrome 126+, Safari 18.2+). */
 /* One move per tap (Feel plan, Release 2 prototype, 2026-12-21). app-navigation.js works out the move from the two
-   pages (pageMove: push, reverse, fade, rise, lower) and marks it on <html data-move> before the new page's first
+   pages (pageMove: push, reverse, next, prev, fade, rise, lower) and marks it on <html data-move> before the new page's first
    frame; the rules below draw it. Push and reverse: 350 ms, no bounce, the page underneath moves 30 % and dims but
-   never leaves. Tabs: a quick fade while the highlight glides (below, with the tab bar). The logger (rise, lower) is a
+   never leaves. Tabs (next, prev; the owner's direction, 2026-12-22): the pages lie side by side in the tab bar's order and
+   slide together, on the same spring as the highlight. The logger (rise, lower) is a
    full cover from the bottom. The tab bar and the running workout's bar have names of their own, so they stay put.
    Reduce Motion: every move is a 150 ms fade, nothing slides. A move between pages is a film that cannot be caught
    part-way, so they stay short. */
 @view-transition { navigation: auto; }
 :root { --move-page: 350ms; --move-tab: 180ms; --move-calm: 150ms; --ease-page: cubic-bezier(.32, .72, 0, 1); --move-dim: brightness(.6);
   /* A spring, response 0.3, no bounce (Feel plan's numbers, Release 2 G3): 1 - (1 + wt)e^(-wt), w = 2pi / 0.3, sampled
-     over the 350 ms it takes to settle. The tab highlight's glide and the Progress switch's pill use it. */
-  --spring-glide: linear(0, .097, .282, .466, .619, .736, .821, .881, .921, .949, .967, .979, .986, .991, 1); --move-glide: 350ms; }
+     over the 350 ms it takes to settle; drawn over 420 ms it is response 0.36. The tab highlight, the page under it and the
+     Progress switch's pill use it. */
+  --spring-glide: linear(0, .097, .282, .466, .619, .736, .821, .881, .921, .949, .967, .979, .986, .991, 1); --move-glide: 420ms; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--move-calm); }
 @keyframes page-in-right { from { transform: translateX(100%); } }
 @keyframes page-out-right { to { transform: translateX(100%); } }
 @keyframes page-under-left { to { transform: translateX(-30%); filter: var(--move-dim); } }
 @keyframes page-back-left { from { transform: translateX(-30%); filter: var(--move-dim); } }
+@keyframes page-in-left { from { transform: translateX(-100%); } }
+@keyframes page-out-left { to { transform: translateX(-100%); } }
 @keyframes page-in-bottom { from { transform: translateY(100%); } }
 @keyframes page-out-bottom { to { transform: translateY(100%); } }
 @keyframes page-dim { to { filter: var(--move-dim); } }
@@ -155,6 +158,18 @@ section[id] { scroll-margin-top: 18px; }
     animation-timing-function: var(--ease-page);
     animation-fill-mode: both;
   }
+  /* Two tabs side by side, one move for both and for the highlight. */
+  html:is([data-move="next"], [data-move="prev"])::view-transition-old(root),
+  html:is([data-move="next"], [data-move="prev"])::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation-duration: var(--move-glide);
+    animation-timing-function: var(--spring-glide);
+    animation-fill-mode: both;
+  }
+  html[data-move="next"]::view-transition-old(root) { animation-name: page-out-left; }
+  html[data-move="next"]::view-transition-new(root) { animation-name: page-in-right; }
+  html[data-move="prev"]::view-transition-old(root) { animation-name: page-out-right; }
+  html[data-move="prev"]::view-transition-new(root) { animation-name: page-in-left; }
   /* The page coming on top is drawn over the one going under; on the way back the one leaving is on top. */
   html[data-move="push"]::view-transition-old(root) { animation-name: page-under-left; }
   html[data-move="push"]::view-transition-new(root) { animation-name: page-in-right; }
@@ -167,11 +182,17 @@ section[id] { scroll-margin-top: 18px; }
   /* The edge that slides carries a soft shadow, so the page on top reads as on top. */
   html[data-move="push"]::view-transition-new(root), html[data-move="reverse"]::view-transition-old(root) { box-shadow: -12px 0 32px #0008; }
   html[data-move="rise"]::view-transition-new(root), html[data-move="lower"]::view-transition-old(root) { box-shadow: 0 -12px 32px #0008; }
-  /* Library to an exercise (Release 2, G3): the card's picture grows into the profile's with the push, and back with the
-     reverse (app-navigation.js names the two). It moves as the page does; both pictures keep their shape. Until the
+  /* An exercise's picture (Release 2, G3; on every page since 2026-12-22): it goes from its place on one page to its place
+     on the next with the page's move, and back (app-navigation.js names the two). It moves as the page does; both pictures keep their shape. Until the
      profile's picture has loaded, the card's is carried all the way and the new one stays hidden (data-picture). */
   ::view-transition-group(exercise-picture) { animation-duration: var(--move-page); animation-timing-function: var(--ease-page); }
   ::view-transition-old(exercise-picture), ::view-transition-new(exercise-picture) { height: 100%; object-fit: contain; animation-duration: var(--move-page); animation-timing-function: var(--ease-page); }
+  /* Today's calorie ring between Home and Nutrition, with the slide. */
+  ::view-transition-group(calorie-ring) { animation-duration: var(--move-glide); animation-timing-function: var(--spring-glide); }
+  ::view-transition-old(calorie-ring), ::view-transition-new(calorie-ring) { height: 100%; object-fit: contain; animation-duration: var(--move-glide); }
+  /* The other page's ring is out of sight: this one goes with its page. */
+  html[data-move="next"]::view-transition-old(calorie-ring):only-child { animation: ring-out-left var(--move-glide) var(--spring-glide) both; }
+  html[data-move="prev"]::view-transition-old(calorie-ring):only-child { animation: picture-out-right var(--move-glide) var(--spring-glide) both; }
   html[data-picture="early"]::view-transition-old(exercise-picture) { animation: none; opacity: 1; }
   html[data-picture="early"]::view-transition-new(exercise-picture) { animation: none; opacity: 0; }
   /* A picture only the page left has: its card is out of sight here, or it has none (data-picture="alone", review M1),
@@ -182,15 +203,29 @@ section[id] { scroll-margin-top: 18px; }
      to the group's place. */
   html[data-move="reverse"]::view-transition-old(exercise-picture):only-child { animation: picture-out-right var(--move-page) var(--ease-page) both; }
   html[data-move="push"]::view-transition-old(exercise-picture):only-child { animation: picture-under-left var(--move-page) var(--ease-page) both, picture-gone 80ms linear both; }
-  html:not([data-move="push"], [data-move="reverse"])::view-transition-old(exercise-picture):only-child { animation: picture-gone 80ms linear both; }
+  html[data-move="lower"]::view-transition-old(exercise-picture):only-child { animation: picture-out-bottom var(--move-page) var(--ease-page) both; }
+  html:not([data-move="push"], [data-move="reverse"], [data-move="lower"])::view-transition-old(exercise-picture):only-child { animation: picture-gone 80ms linear both; }
 }
 @keyframes picture-under-left { to { translate: -30vw 0; filter: var(--move-dim); } }
 @keyframes picture-out-right { to { translate: 100vw 0; } }
+@keyframes ring-out-left { to { translate: -100vw 0; } }
+@keyframes picture-out-bottom { to { translate: 0 100vh; } }
 @keyframes picture-gone { to { opacity: 0; } }
 /* The bars stay over everything that moves, the matched picture included. */
 ::view-transition-group(*) { z-index: 2; }
 ::view-transition-group(root) { z-index: auto; }
-::view-transition-group(exercise-picture) { z-index: 1; }
+/* The tab bar's icons and names stay over the highlight that glides under them, whichever way it goes. */
+::view-transition-group(tab-icon-1), ::view-transition-group(tab-icon-2), ::view-transition-group(tab-icon-3), ::view-transition-group(tab-icon-4), ::view-transition-group(tab-icon-5),
+::view-transition-group(tab-label-1), ::view-transition-group(tab-label-2), ::view-transition-group(tab-label-3), ::view-transition-group(tab-label-4), ::view-transition-group(tab-label-5) { z-index: 3; }
+::view-transition-group(exercise-picture), ::view-transition-group(calorie-ring) { z-index: 1; }
+/* Moves inside a page (window.pageMotion, app-navigation.js): the still copy of what leaves, the frame that hides what is
+   past its edges, and a <details> on its way. */
+.motion-ghost.motion-ghost { position: absolute; z-index: 0; margin: 0; pointer-events: none; }
+.motion-frame { position: relative; overflow: clip; }
+.motion-page { position: relative; }
+.motion-wide { position: relative; clip-path: inset(0 -100vw); }
+.motion-fold { overflow: clip; }
+.is-folding::details-content { display: block; content-visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
   /* Nothing moves or glides: the bars land in place and every picture fades for 150 ms. */
   ::view-transition-group(*) { animation: none; }
@@ -946,24 +981,26 @@ h2 { font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.2; le
 @media (prefers-reduced-motion: no-preference) {
   /* Sheets, the page menu and the start sheet rise in (a menu drops from its button) and leave the same way. */
   /* The fade is shorter than the rise (review D1-1 C5), so the page does not show through the sheet for long. */
-  dialog:is(.sheet, .start-sheet, .menu) { transition: opacity 100ms var(--ease), translate var(--motion-rise) var(--ease); }
-  dialog:is(.sheet, .start-sheet, .menu)::backdrop { transition: opacity var(--motion-rise) var(--ease); }
+  dialog:is(.sheet, .start-sheet, .menu, .exercise-picker, .logger-confirm) { transition: opacity 100ms var(--ease), translate var(--motion-rise) var(--ease); }
+  dialog:is(.sheet, .start-sheet, .menu, .exercise-picker, .logger-confirm)::backdrop { transition: opacity var(--motion-rise) var(--ease); }
   @starting-style {
-    dialog:is(.sheet, .start-sheet)[open] { opacity: 0; translate: 0 24px; }
+    dialog:is(.sheet, .start-sheet, .logger-confirm)[open] { opacity: 0; translate: 0 24px; }
+    dialog.exercise-picker[open] { opacity: 0; translate: 0 40vh; }
     dialog.menu[open] { opacity: 0; translate: 0 -8px; }
-    dialog:is(.sheet, .start-sheet, .menu)[open]::backdrop { opacity: 0; }
+    dialog:is(.sheet, .start-sheet, .menu, .exercise-picker, .logger-confirm)[open]::backdrop { opacity: 0; }
   }
   /* The way out needs the browser to keep a closing dialog on top while it leaves (overlay: Chrome, Edge); elsewhere
      it closes at once, as before. */
   @supports (overlay: auto) {
-    dialog:is(.sheet, .start-sheet, .menu):not([open]) {
+    dialog:is(.sheet, .start-sheet, .menu, .exercise-picker, .logger-confirm):not([open]) {
       opacity: 0;
       translate: 0 24px;
       transition: opacity var(--motion-exit) var(--ease-exit), translate var(--motion-exit) var(--ease-exit),
         overlay var(--motion-exit) allow-discrete, display var(--motion-exit) allow-discrete;
     }
     dialog.menu:not([open]) { translate: 0 -8px; }
-    dialog:is(.sheet, .start-sheet, .menu):not([open])::backdrop { opacity: 0; transition: opacity var(--motion-exit) var(--ease-exit), overlay var(--motion-exit) allow-discrete, display var(--motion-exit) allow-discrete; }
+    dialog.exercise-picker:not([open]) { translate: 0 40vh; }
+    dialog:is(.sheet, .start-sheet, .menu, .exercise-picker, .logger-confirm):not([open])::backdrop { opacity: 0; transition: opacity var(--motion-exit) var(--ease-exit), overlay var(--motion-exit) allow-discrete, display var(--motion-exit) allow-discrete; }
   }
   /* A toast rises in when it gets its words (and when it moves into an open sheet); see .is-leaving above for its exit. */
   .toast[data-empty] { translate: 0 8px; }

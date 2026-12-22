@@ -78,6 +78,8 @@
       </nav>
       <input class="date-input" type="date" data-date-input tabindex="-1" aria-hidden="true">
       <div class="under-date" data-under-date></div>
+      <!-- What belongs to the day shown: it slides as one when another day is picked (pageMotion, app-navigation.js). -->
+      <div class="day-body" data-day-body>
       <p class="day-chip" data-chip hidden></p>
 
       <section class="summary" aria-label="This day's totals" data-summary></section>
@@ -86,6 +88,7 @@
       <section class="extras" aria-label="Water, steps and weight" data-extras></section>
       <div class="slots" data-slots></div>
       <p class="note skipped-note" data-skipped hidden></p>
+      </div>
     </div>
   </main>
 

@@ -149,7 +149,15 @@
   }
   const entryOf = () => ({ step: state.step, dayId: state.dayId, work: workNow() });
 
+  // The step drawn last: a redraw inside it glides what stays, opens what is new and closes what is gone (pageMotion).
+  let drawnStep = null;
   function render(focus) {
+    const again = drawnStep === `${state.step} ${state.dayId}` && !morphing;
+    drawnStep = `${state.step} ${state.dayId}`;
+    if (again && window.pageMotion) pageMotion.shift(main, () => drawStep(focus), { items: MOVING }); else drawStep(focus);
+  }
+  const MOVING = ':scope > *, .program-exercise, .program-exercise > *, .program-exercise-edit > *, .program-custom-day, .program-card, .program-box, fieldset > *';
+  function drawStep(focus) {
     const steps = { list: listStep, split: splitStep, schedule: scheduleStep, questions: questionsStep, week: weekStep, workout: workoutStep, day: dayStep };
     for (const kept of [statusLine, spoken, saveBar]) kept.classList.remove('swap-in');   // kept across redraws, and must not slide again
     main.replaceChildren(...steps[state.step]().flat().filter(Boolean), statusLine, spoken, saveBar);
@@ -367,19 +375,19 @@
   // rises from the bottom over its workout's page and leaves the same way (Done, Back). A new program's setup steps
   // through its days as before, so there it is no drawer. modeBefore: what was being worked on before the change, as the
   // list resets the mode (Fable review C4): a new program's day left for the list lowers nothing it did not raise.
+  // From one day's editor to another's: sideways, in the program's order. The same view read again does not move.
+  function besides() {
+    const days = state.program?.days.map(day => String(day.id)) ?? [];
+    const [was, is] = [days.indexOf(drawnStep?.split(' ').slice(1).join(' ')), days.indexOf(String(state.dayId))];
+    return was < 0 || is < 0 || was === is ? null : is > was ? 'next' : 'prev';
+  }
   function stepMove(before, after, draw, modeBefore = state.mode) {
-    const inProgram = step => ['week', 'workout'].includes(step);
     const drawer = before !== after && (after === 'day' ? state.mode !== 'new' : before === 'day' && modeBefore !== 'new');
     const move = drawer ? (after === 'day' ? 'rise' : 'lower')
-      : before === 'list' && inProgram(after) ? 'push' : inProgram(before) && after === 'list' ? 'reverse' : null;
-    if (!move || typeof document.startViewTransition !== 'function' || zoom.running()) return draw();
-    const root = document.documentElement;
-    const mark = `step-${performance.now()}`;   // only this move's end clears its mark (review Could 7)
-    root.dataset.move = move;
-    root.dataset.moveId = mark;
-    const transition = document.startViewTransition(() => { morphing = true; try { draw(); } finally { morphing = false; } });
-    transition.ready.catch(() => {});
-    transition.finished.catch(() => {}).finally(() => { if (root.dataset.moveId === mark) { delete root.dataset.move; delete root.dataset.moveId; } });
+      : before === null ? null : before === after ? besides()
+      : stepOrder.indexOf(after) > stepOrder.indexOf(before) ? 'push' : 'reverse';
+    if (!move || !window.pageMotion || typeof document.startViewTransition !== 'function' || zoom.running()) return draw();
+    pageMotion.page(move, () => { morphing = true; try { draw(); } finally { morphing = false; } });
   }
   // The card a day is on: its group's first day.
   const cardOf = dayId => {
@@ -954,7 +962,7 @@
   const MARK_ORDER = ['Missed', 'Today', 'Done today', 'Next'];
   // An exercise's picture from the library, on a soft tile; nothing for a screen reader, and nothing if it cannot load.
   const picture = id => {
-    const tile = el('span', { class: 'program-picture', 'aria-hidden': 'true' });
+    const tile = el('span', { class: 'program-picture', 'aria-hidden': 'true', 'data-exercise-picture': id });
     const src = catalog.get(id)?.image;
     if (src) {
       const image = el('img', { src, alt: '', loading: 'lazy', decoding: 'async' });

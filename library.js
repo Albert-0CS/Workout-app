@@ -207,7 +207,14 @@ function readLocation() {
   const kind = params.get('equipment');
   search.value = params.get('q') ?? '';
   equipment.value = Object.hasOwn(equipmentLabels, kind) ? kind : '';
-  renderLibrary();
+  glideLibrary();
+}
+// Another choice of exercises: the cards that stay glide to their new place, new ones grow in, the rest go (pageMotion).
+let shownOnce = false;
+function glideLibrary() {
+  if (shownOnce && window.pageMotion) pageMotion.shift(document.querySelector('.library-layout, .library') ?? results, renderLibrary, { items: '.exercise-result', key: node => node, pop: true });
+  else renderLibrary();
+  shownOnce = true;
 }
 
 function writeLocation(changes, { replace = false, clearTags = false } = {}) {
@@ -226,13 +233,29 @@ function writeLocation(changes, { replace = false, clearTags = false } = {}) {
 // Update the bookmark as the user types without adding every keystroke to the Back history.
 search.addEventListener('input', () => {
   writeLocation({ q: search.value.trim() }, { replace: true });
-  renderLibrary();
+  glideLibrary();
 });
 equipment.addEventListener('change', () => {
   writeLocation({ equipment: equipment.value });
-  renderLibrary();
+  glideLibrary();
 });
 discovery.addEventListener('submit', event => event.preventDefault());
+// A card's muscle or joint action filters this page in place, as the filters do; the address is the link's own.
+results.addEventListener('click', event => {
+  const link = event.target.closest('a[data-tag]');
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+  event.preventDefault();
+  if (link.href !== location.href) history.pushState(null, '', link.href);
+  readLocation();
+  window.scrollTo(0, 0);
+});
+// The Library tab, on the Library: every exercise again.
+window.addEventListener('tab-again', event => {
+  event.preventDefault();
+  if (!activeTags().length && !search.value && !equipment.value) return;
+  writeLocation({ q: '', equipment: '', tag: '' }, { clearTags: true });
+  readLocation();
+});
 
 const showResults = document.createElement('button');
 showResults.type = 'button';
@@ -250,12 +273,17 @@ function renderFilterPanel() {
 }
 filtersToggle.addEventListener('click', () => {
   filtersExpanded = !filtersExpanded;
-  renderFilterPanel();
+  foldFilters();
 });
+// The filters open and close by their height, and the exercises under them glide.
+function foldFilters() {
+  const layout = filters.parentElement;
+  if (window.pageMotion) pageMotion.shift(layout, renderFilterPanel, { items: ':scope > *' }); else renderFilterPanel();
+}
 showResults.addEventListener('click', () => {
   filtersExpanded = false;
   results.focus({ preventScroll: true });
-  renderFilterPanel();
+  foldFilters();
   results.scrollIntoView({ block: 'start' });
 });
 clearFilters.addEventListener('click', () => {

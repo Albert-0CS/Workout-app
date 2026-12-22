@@ -49,6 +49,7 @@
     tooltip.dataset.role = button.dataset.role;
     tooltip.style.setProperty('--tip-y', getComputedStyle(button).getPropertyValue('--tip-y'));
     tooltip.hidden = false;
+    window.pageMotion?.pop(tooltip);
   }
 
   for (const diagram of document.querySelectorAll('.anatomy-art')) {

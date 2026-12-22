@@ -213,8 +213,13 @@
         S.targetsOffOn(state.today), S.readSetting('recheckNotNow'), S.bodyFatReadings(), S.entryDaysBetween(month.from, month.monthEnd), S.dayExtras(shown),
         S.readSetting('waterGoal'), S.readSetting('stepGoal')]);
       if (ticket !== loadCount) return;
+      const was = isEarly() ? null : state.loaded;
       Object.assign(state, { entries, latest, target, foods, meals, yesterday, todayTarget, profile, targetsOff, notNow, bodyFats, dots, extras, waterGoal, stepGoal, loaded: shown });
-      render();
+      // Another day slides in from its side; a change to the day shown glides: a new food opens, a deleted one closes.
+      const dayBody = $('[data-day-body]');
+      if (!window.pageMotion || !dayBody || !was) render();
+      else if (was !== shown) pageMotion.slide(dayBody, render, shown > was, { frame: null });
+      else pageMotion.shift(dayBody, render, { items: ':scope > *, .slot, .slot > *, .entries > *' });
       // Records that failed their check are left out (D31); say so quietly rather than lose them silently.
       const skipped = Object.values(S.skipped()).reduce((sum, count) => sum + count, 0);
       skippedLine.hidden = !skipped;
@@ -271,6 +276,12 @@
     state.shown = key > lastDay() ? lastDay() : key;
     load();
   }
+
+  // The Nutrition tab, on Nutrition: today again.
+  window.addEventListener('tab-again', event => {
+    event.preventDefault();
+    if (state.shown !== state.today) goTo(state.today);
+  });
 
   // D30: an installed app stays in memory overnight. Back in the foreground on a new date, a screen that
   // showed today moves to the new today; a day picked on purpose stays (its "Today" label still updates).

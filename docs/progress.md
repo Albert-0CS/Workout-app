@@ -3,6 +3,7 @@
 `history.html` is the **Progress** tab (called History until 2026-12-08; file name and address unchanged; the word History now means only one exercise's past sets).
 Since 2026-12-09 it has three sections, **Body | Workout | Nutrition** (three `aria-pressed` buttons in a named group, `progress-page.js`).
 One pill (`.history-views-pill`, placed by `--pill`) glides to the button pressed on the tab bar's spring; it is a CSS transition, so a second tap turns it mid-way.
+The sections slide side by side with it (`pageMotion.slide`), and so do a week, a range and a metric in the cards below.
 Under Reduce Motion there is no pill, and the pressed button's own fill fades in over 150 ms.
 `?view=body|workout|nutrition` keeps the choice on reload and Back (`replaceState`); the old `?view=workouts`, a `?program=` with no view and `#history-scope` open Workout; with no view it opens on the section used last on this device (`workout-optimizer:progress-view`, device-only, never in a backup), else Workout.
 So a link meant for the workouts says `history.html?view=workout` (`tools/test-progress-page.cjs` fails on a page link without a view); the tab bar keeps the plain address.

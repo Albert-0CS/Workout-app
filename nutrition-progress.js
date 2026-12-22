@@ -137,7 +137,15 @@
   function rangeSwitch() {
     const group = h('div', { class: 'range-switch', role: 'group', 'aria-label': 'Chart range' });
     const draw = () => put(group, P.ranges.map(range => h('button', { class: 'button', type: 'button', 'data-range': range.key, 'aria-pressed': String(range.key === state.range), text: range.name,
-      onclick: () => { state.range = range.key; draw(); drawCharts(); } })));
+      onclick: () => {
+        const keys = P.ranges.map(each => each.key);
+        const forward = keys.indexOf(range.key) > keys.indexOf(state.range);
+        if (range.key === state.range) return;
+        state.range = range.key;
+        draw();
+        const chart = box.querySelector('[data-chart="weight"]');
+        if (window.pageMotion) pageMotion.slide(chart, drawCharts, forward, { soft: true, frame: null }); else drawCharts();
+      } })));
     draw();
     return group;
   }

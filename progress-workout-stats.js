@@ -117,7 +117,15 @@
     const group = el('div', { class: 'history-periods', role: 'group', 'aria-label': label },
       ...entries.map(([key, name]) => {
         const button = el('button', { class: 'button', type: 'button', 'aria-pressed': String(key === current), [data]: key }, name);
-        button.addEventListener('click', () => { pick(key); box.querySelector(`[${data}="${key}"]`)?.focus(); });
+        button.addEventListener('click', () => {
+          const keys = entries.map(([each]) => each);
+          const forward = keys.indexOf(key) > keys.indexOf(current);
+          // What the buttons choose slides in from the side the choice moved to; the buttons stay.
+          const shown = () => box.querySelector(data === 'data-metric-pick' ? '.stats-graph' : '.stats-shown');
+          const redraw = () => pick(key);
+          if (window.pageMotion && key !== current) pageMotion.slide(shown(), redraw, forward, { soft: true, to: shown }); else redraw();
+          box.querySelector(`[${data}="${key}"]`)?.focus();
+        });
         return button;
       }));
     group.style.setProperty('--count', String(entries.length));
@@ -156,8 +164,8 @@
     const range = `${fmt(start, { month: 'short', day: 'numeric' })} – ${fmt(addDays(end, -1), { month: 'short', day: 'numeric', year: 'numeric' })}`;
     const children = [
       segmented('Time frame', Object.entries(PERIODS).map(([key, period]) => [key, period.name]), state.back ? null : state.period, key => { state.period = key; state.back = 0; state.bucket = null; draw(); }, 'data-period'),
-      el('p', { class: 'stats-period', 'data-stats-period': '' }, `${periodLabel()} · ${range}`),
-      grid, chartFigure(buckets, inRange)];
+      el('div', { class: 'stats-shown' }, el('p', { class: 'stats-period', 'data-stats-period': '' }, `${periodLabel()} · ${range}`),
+        grid, chartFigure(buckets, inRange))];
     if (bests.length) {
       children.push(el('h3', { class: 'pb-title' }, 'Recent personal bests'), el('ul', { class: 'pb-list' },
         ...bests.slice(-5).reverse().map(record => el('li', {}, `${exerciseName(record.exerciseId)}: ${setLabel(record.set)} · ${shortDate(record.date)}`))));
@@ -207,14 +215,15 @@
       highlight = window.WorkoutChart.render(plot, {
         bars, current: current >= 0 ? current : null, selected: state.bucket, unit: metric.unit,
         ariaLabel: `${metric.label} by ${grouping}, ${periodLabel().toLowerCase()}.`,
-        emptyText: 'No workouts logged in this time frame yet', onSelect: showSessions,
+        emptyText: 'No workouts logged in this time frame yet',
+        onSelect: index => (window.pageMotion ? pageMotion.shift(box, () => showSessions(index), { items: ':scope > *, .stats-shown > *, .stats-sessions, .exercise-list > li', key: node => node.className || node.textContent }) : showSessions(index)),
       });
     };
     return el('figure', { class: 'stats-chart' },
       el('div', { class: 'chart-toolbar' }, el('h3', {}, metric.label),
         segmented('Graph data', Object.entries(METRICS).map(([key, m]) => [key, m.label]), state.metric, key => { state.metric = key; draw(); }, 'data-metric-pick')),
-      plot,
-      el('div', { class: 'stats-sessions' }, sessionStatus, sessionList));
+      el('div', { class: 'stats-graph' }, plot,
+        el('div', { class: 'stats-sessions' }, sessionStatus, sessionList)));
   }
 
   // The chart sizes to its box: drawn again when the width changes (and the section is shown).

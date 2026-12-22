@@ -158,12 +158,19 @@
     chartBox.nwKey = shown => { $('[data-nw-key="calories"]').textContent = keyText(target, shown, 'calorie target', kcalText); };
   }
 
+  const glide = (box, draw, forward, options) => (window.pageMotion ? pageMotion.slide(box, draw, forward, options) : draw());   // app-navigation.js
   function drawMacros(week) {
     const pick = $('[data-nw-macro-pick]');
     if (!pick.childElementCount) {
       pick.append(...Object.entries(macroNames).map(([key, name]) => {
         const button = el('button', { class: 'button', type: 'button', 'data-macro': key }, name);
-        button.addEventListener('click', () => { state.macro = key; drawMacros(model.week); drawCharts(); });
+        button.addEventListener('click', () => {
+          const keys = Object.keys(macroNames);
+          const forward = keys.indexOf(key) > keys.indexOf(state.macro);
+          if (key === state.macro) return;
+          state.macro = key;
+          glide($('[data-nw-macro]'), () => { drawMacros(model.week); drawCharts(); }, forward, { soft: true });
+        });
         return button;
       }));
     }
@@ -267,7 +274,7 @@
       const by = Number(button.dataset.nwStep);
       if (!model) return;
       state.offset += by;
-      drawWeek();
+      glide($('[data-nw-week]'), drawWeek, by > 0);
       if (button.disabled) $(`[data-nw-step="${-by}"]`).focus();
     });
   }

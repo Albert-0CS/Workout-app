@@ -160,7 +160,8 @@
     const url = new URL(location.href);
     if (scope === 'all') url.searchParams.delete('program'); else url.searchParams.set('program', scope);
     history.replaceState(history.state, '', url);
-    render();
+    // Show stays; the sections under it close, open and glide to their new places (pageMotion, app-navigation.js).
+    if (window.pageMotion) pageMotion.shift($('[data-view-panel="workout"]'), render, { items: ':scope > *, .scope-stats > *, .history-month' }); else render();
     $('[data-history-scope]').focus();
   });
 

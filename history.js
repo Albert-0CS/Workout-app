@@ -228,6 +228,7 @@
         <p class="history-month-name" aria-live="polite"></p>
         <button type="button" data-month-step="1" aria-label="Next month"><span aria-hidden="true">›</span></button>
       </div>
+      <div class="history-shown">
       <div class="history-chart-heading">
         <div><h3></h3><p class="history-chart-note"></p></div>
         <p class="history-highlight" aria-live="polite"></p>
@@ -250,6 +251,7 @@
           <tbody></tbody>
         </table>
       </details>
+      </div>
     </div>
     <div id="history-day" hidden>
       <div class="history-date-controls"${lastSession ? '' : ' hidden'}>
@@ -400,7 +402,10 @@
     workoutList.replaceChildren(...[...period.workouts].reverse().map(workoutRow));
   }
 
-  function openPeriod(index, trigger) {
+  // A period's workouts open under the chart and close again; what is below glides.
+  const unfold = draw => (window.pageMotion ? pageMotion.shift(history, draw, { items: ':scope > *, .history-shown, .history-shown > *, .history-workouts > li' }) : draw());
+  const openPeriod = (index, trigger) => unfold(() => showPeriod(index, trigger));
+  function showPeriod(index, trigger) {
     if (!periods[index]) return;
     selectedPeriod = index;
     periodTrigger = trigger;
@@ -470,13 +475,19 @@
       selectedPeriod = null;
       periodTrigger = null;
       updateMonthStep();
-      updateTrends();
+      glide(trends.querySelector('.history-shown'), updateTrends, step > 0);
       // At the first or last month the button turns off, so the focus goes to the other one.
       if (button.disabled) monthStep.querySelector(`[data-month-step="${-step}"]`).focus();
     });
   }
 
+  const glide = (box, draw, forward, options) => (window.pageMotion ? pageMotion.slide(box, draw, forward, options) : draw());   // app-navigation.js
   function switchHistoryView(viewId) {
+    const [from, to] = trends.hidden ? [day, trends] : [trends, day];
+    if (to.id === viewId) glide(from, () => showView(viewId), to === day, { to, frame: from.parentElement });
+    else showView(viewId);
+  }
+  function showView(viewId) {
     for (const option of switches) option.setAttribute('aria-pressed', String(option.getAttribute('aria-controls') === viewId));
     trends.hidden = viewId !== trends.id;
     day.hidden = !trends.hidden;
@@ -496,23 +507,27 @@
 
   for (const button of rangeButtons) {
     button.addEventListener('click', () => {
-      range = button.dataset.range;
-      monthOffset = 0;
-      periods = buildPeriods(range);
-      updateMonthStep();
-      selectedPeriod = null;
-      periodTrigger = null;
-      for (const option of rangeButtons) option.setAttribute('aria-pressed', String(option === button));
-      updateTrends();
+      const order = [...rangeButtons].map(option => option.dataset.range);
+      const forward = order.indexOf(button.dataset.range) > order.indexOf(range);
+      const draw = () => {
+        range = button.dataset.range;
+        monthOffset = 0;
+        periods = buildPeriods(range);
+        updateMonthStep();
+        selectedPeriod = null;
+        periodTrigger = null;
+        for (const option of rangeButtons) option.setAttribute('aria-pressed', String(option === button));
+        updateTrends();
+      };
+      if (button.dataset.range === range) draw(); else glide(trends.querySelector('.history-shown'), draw, forward, { soft: true });
     });
   }
 
-  date.addEventListener('change', updateDay);
-  metric.addEventListener('change', updateTrends);
+  date.addEventListener('change', () => glide(setsGrid, updateDay, true, { soft: true }));
+  metric.addEventListener('change', () => glide(trends.querySelector('.history-shown'), updateTrends, metric.value === 'strength', { soft: true }));
   unit.addEventListener('change', () => {
-    updateLastSession();
-    updateDay();
-    updateTrends();
+    window.pageMotion?.pop(latest);
+    glide(trends.hidden ? day : trends.querySelector('.history-shown'), () => { updateLastSession(); updateDay(); updateTrends(); }, unit.value === 'kg', { soft: true });
   });
 
   if (lastSession) latest.addEventListener('click', () => openDay(lastSession.date));
@@ -526,8 +541,7 @@
   });
   drill.querySelector('.history-drill-close').addEventListener('click', () => {
     selectedPeriod = null;
-    updatePeriodWorkouts();
-    drawChart();
+    unfold(() => { updatePeriodWorkouts(); drawChart(); });
     (periodTrigger?.isConnected ? periodTrigger : chartHint).focus();
     periodTrigger = null;
   });

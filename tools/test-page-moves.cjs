@@ -1,5 +1,6 @@
 // Tests for the depth rule (pageMove in app-navigation.js): the one move each page change gets (Feel plan, Release 2
-// prototype, 2026-12-21). Every pair of pages gives push, reverse push or fade, or the logger's rise and lower.
+// prototype, 2026-12-21; the tabs side by side, 2026-12-22). Every pair of pages gives push, reverse, next, prev or fade,
+// or the logger's rise and lower.
 // Run: node tools/test-page-moves.cjs
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -7,7 +8,7 @@ const nav = require(path.join(__dirname, '..', 'app-navigation.js'));
 
 const passed = [];
 const test = (name, run) => { run(); passed.push(name); };
-const opposite = { push: 'reverse', reverse: 'push', fade: 'fade', rise: 'lower', lower: 'rise' };
+const opposite = { push: 'reverse', reverse: 'push', next: 'prev', prev: 'next', fade: 'fade', rise: 'lower', lower: 'rise' };
 
 // Every page the app has, by kind: the five tabs, Settings, About, the AI Coach, the offline page, two exercise
 // profiles, the logger (also with the addresses start-flow.js and the profile use) and finished workouts' summaries.
@@ -23,17 +24,41 @@ test('every pair of pages gives one move, and going back gives the opposite one'
     // Back from a profile opened on the logger is to a logger under it (overCover).
     // Back to a profile the logger rose from lowers it (belowCover).
     const [a, b] = [nav.pagePlace(from), nav.pagePlace(to)];
-    const back = { overCover: Boolean(a.cover && b.profile), belowCover: Boolean(a.profile && b.cover) };
+    const back = { overCover: Boolean(a.cover && b.profile), belowCover: Boolean(a.profile && b.cover), back: true };
     assert.equal(nav.pageMove(to, from, back), opposite[there], `${to} → ${from} is the opposite of ${there}`);
   }
 });
 
-test('between equals is a fade: the five tabs, and a page at another address', () => {
-  for (const a of tabs) for (const b of tabs) assert.equal(nav.pageMove(a, b), 'fade', `${a} → ${b}`);
+test('the five tabs lie side by side in the tab bar\'s order', () => {
+  for (const [i, a] of tabs.entries()) for (const [j, b] of tabs.entries())
+    assert.equal(nav.pageMove(a, b), i === j ? 'fade' : j > i ? 'next' : 'prev', `${a} → ${b}`);
+  assert.deepEqual(tabs, nav.destinations.map(([href]) => href));
+});
+
+test('a tap on the tab bar goes the way its highlight does, from a deeper page too', () => {
+  const tab = { tab: true };
+  assert.equal(nav.pageMove('flat-bench-press.html', 'index.html', tab), 'prev');   // Library is marked: to the left
+  assert.equal(nav.pageMove('flat-bench-press.html', 'library.html', tab), 'reverse');   // its own tab: back
+  assert.equal(nav.pageMove('settings.html', 'program.html', tab), 'next');   // opened from Home
+  assert.equal(nav.pageMove('settings.html', 'index.html', tab), 'reverse');
+  assert.equal(nav.pageMove('program.html?program=p1', 'program.html', tab), 'reverse');   // back to the tab's start
+  assert.equal(nav.pageMove('workout.html', 'program.html', tab), 'lower');   // the logger is a cover, whatever was tapped
+});
+
+test('a row of Settings that opens a tab\'s sheet goes on, and its Back link back', () => {
+  for (const to of ['nutrition.html?targets=1', 'nutrition.html?water=goal', 'history.html?view=body#progress-photos']) {
+    assert.equal(nav.pageMove('settings.html', to), 'push', to);
+    assert.equal(nav.pageMove(to, 'settings.html', { back: true }), 'reverse', to);
+  }
+  assert.equal(nav.pageMove('settings.html', 'index.html'), 'reverse');
+});
+
+test('a page at another address is a fade, and one page to another of its depth a push', () => {
   assert.equal(nav.pageMove('history.html?view=body', 'history.html'), 'fade');   // old addresses keep working
   assert.equal(nav.pageMove('library.html', 'library.html?tag=muscle-group:chest'), 'fade');
-  assert.equal(nav.pageMove('flat-bench-press.html', 'pull-ups.html'), 'fade');
-  assert.equal(nav.pageMove('about.html', 'coach.html'), 'fade');   // About's link to the AI Coach: both depth 2
+  assert.equal(nav.pageMove('flat-bench-press.html', 'pull-ups.html'), 'push');
+  assert.equal(nav.pageMove('about.html', 'coach.html'), 'push');   // About's link to the AI Coach: both depth 2
+  assert.equal(nav.pageMove('coach.html', 'about.html', { back: true }), 'reverse');
 });
 
 test('deeper is a push, and back up is the reverse', () => {
@@ -108,12 +133,12 @@ test('Release 2, G3: the browser\'s own move (edge-swipe Back) skips the page\'s
   assert.equal(nav.pageMove('about.html', 'settings.html', { uaVisual: false }), 'reverse');
 });
 
-test('Release 2, G3: Home\'s cards that lead to a tab are tab fades', () => {
+test('Release 2, G3: Home\'s cards that lead to a tab slide as the tabs do', () => {
   for (const to of ['history.html?view=workout', 'history.html?view=nutrition&week=2026-12-14', 'program.html', 'program.html?program=p1'])
-    assert.equal(nav.pageMove('index.html', to), 'fade', to);
+    assert.equal(nav.pageMove('index.html', to), 'next', to);
 });
 
-test('Release 2, G3: the picture is matched between the Library and a profile only, for the push and its reverse', () => {
+test('the picture is matched between a profile and any page that shows the exercise, and as the logger rises and lowers', () => {
   const profile = 'flat-bench-press.html';
   for (const library of ['library.html', 'library.html?tag=muscle-group:chest']) {
     assert.equal(nav.matchesPicture(library, profile, nav.pageMove(library, profile)), true, `${library} → ${profile}`);
@@ -121,10 +146,20 @@ test('Release 2, G3: the picture is matched between the Library and a profile on
   }
   assert.equal(nav.matchesPicture('library.html', profile, 'none'), false);   // the browser moved it
   assert.equal(nav.matchesPicture('library.html', profile, 'fade'), false);
-  assert.equal(nav.matchesPicture('workout.html', profile, nav.pageMove('workout.html', profile)), false);   // from the logger
+  for (const page of ['workout.html', 'workout.html?summary=w1', 'program.html?program=p1&workout=d1']) assert.equal(nav.matchesPicture(page, profile, 'push'), true, page);
+  assert.equal(nav.matchesPicture('index.html', 'workout.html?day=d1', 'rise'), true);
+  assert.equal(nav.matchesPicture('workout.html', 'index.html', 'lower'), true);
+  assert.equal(nav.matchesPicture('index.html', 'program.html', 'next'), false);
   assert.equal(nav.matchesPicture('index.html', 'settings.html', 'push'), false);
-  assert.equal(nav.matchesPicture(profile, 'pull-ups.html', 'fade'), false);
+  assert.equal(nav.matchesPicture(profile, 'pull-ups.html', 'push'), false);   // two exercises, two pictures
   assert.equal(nav.matchesPicture(null, profile, 'push'), false);
+});
+
+test('the calorie ring is matched between Home and Nutrition only', () => {
+  assert.equal(nav.matchesRing('index.html', 'nutrition.html?add=1', 'next'), true);
+  assert.equal(nav.matchesRing('nutrition.html', 'index.html', 'prev'), true);
+  assert.equal(nav.matchesRing('nutrition.html', 'program.html', 'next'), false);
+  assert.equal(nav.matchesRing('index.html', 'nutrition.html', 'fade'), false);
 });
 
 test('Release 2, G3 (Fable review C1): a lone old picture always goes with its page, whatever the script did', () => {
@@ -133,10 +168,11 @@ test('Release 2, G3 (Fable review C1): a lone old picture always goes with its p
   const rule = selector => lone.find(([, on]) => on === selector)?.[2] ?? '';
   assert.match(rule('[data-move="reverse"]'), /picture-out-right/);
   assert.match(rule('[data-move="push"]'), /picture-under-left[^,]*,\s*picture-gone 80ms/);
-  assert.match(rule(':not([data-move="push"], [data-move="reverse"])'), /picture-gone 80ms/);
+  assert.match(rule('[data-move="lower"]'), /picture-out-bottom/);
+  assert.match(rule(':not([data-move="push"], [data-move="reverse"], [data-move="lower"])'), /picture-gone 80ms/);
   // Not keyed on data-picture: a page that said nothing of the picture is covered too. Inside the motion query only.
   const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes picture-under-left'));
   for (const [whole] of lone) { assert.doesNotMatch(whole, /data-picture/); assert.ok(motion.includes(whole), whole); }
 });
 
-console.log(`PASS: ${passed.length} page move tests (the depth rule: push, reverse, fade, the logger's rise and lower).`);
+console.log(`PASS: ${passed.length} page move tests (the depth rule: push, reverse, the tabs' next and prev, fade, the logger's rise and lower).`);
