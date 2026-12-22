@@ -168,7 +168,7 @@
   // gone when the app closes: no saved data. The page arriving reads it at pagereveal, before its first frame, and
   // marks <html data-move> for the rules in styles.css. Where the browser knows the page before (the Navigation API,
   // Chrome and iOS 26.2) that is used when the note is missing. A browser without page-to-page transitions has no
-  // viewTransition here and changes page plainly, as before.
+  // viewTransition here: its new page slides in by itself (arriveAlone).
   const placeOf = (where = location) => (where.pathname.split('/').pop() || 'index.html') + where.search;
   // The address this page was opened at: a page may change its own before it shows (the logger drops a summary it
   // cannot find, Progress adds ?view=), and the move is for the page that was asked for.
@@ -369,7 +369,24 @@
   // A page kept by the browser (Back to it) still carries the name it had when it was left. Only such a page: on a fresh
   // one pageshow comes mid-move, and would take the arriving picture's name (review S2).
   window.addEventListener('pageshow', event => { if (event.persisted && (leftPicture || leftRing)) { clearPicture(); leftPicture = null; leftRing = false; } });
-  window.addEventListener('pagereveal', event => {
+  // No page-to-page transition here (an iPhone before iOS 18.2, or a browser that gave it up): the new page comes in by
+  // itself, from the side or the bottom its move says, so a tap never just swaps the screen. The bars stay where they are.
+  function arriveAlone(move) {
+    const from = { push: '100vw 0', next: '100vw 0', reverse: '-30vw 0', prev: '-100vw 0', rise: '0 60vh', lower: '0 -10vh' }[move];
+    const main = document.querySelector('main');
+    if (!from || !main || typeof main.animate !== 'function') return;
+    for (const node of main.children) {
+      const box = node.getBoundingClientRect();
+      if (!box.height || box.top > innerHeight || getComputedStyle(node).position === 'fixed') continue;
+      if (calmMotion()) node.animate({ opacity: [0, 1] }, { duration: 150 });
+      else node.animate({ translate: [from, '0 0'], opacity: [0, 1, 1] }, { duration: 380, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: 'backwards' });
+    }
+  }
+  // A browser with no pagereveal at all: the same work once the page shows. A page kept for Back is left alone, as the
+  // iPhone's own swipe has already moved it.
+  if (!('onpagereveal' in window)) window.addEventListener('pageshow', event => { if (!event.persisted) reveal({ viewTransition: null }); });
+  window.addEventListener('pagereveal', reveal);
+  function reveal(event) {
     // Safari may reveal a kept page before its pageshow: the name is cleared here, so pageshow must not clear again (fix check F2).
     clearPicture();
     leftPicture = null;
@@ -381,14 +398,15 @@
     const fresh = left && Date.now() - left.at < 5000 ? left : null;
     // A profile is on the logger when it was opened from it (not come back to by Back: then the logger was opened from it).
     const isProfile = pagePlace(openedAt).profile === true;
-    if (!revealed) {
+    const first = !revealed;
+    if (first) {
       revealed = true;
       const traversed = performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
       overCover = isProfile && !traversed && Boolean(fresh && (fresh.cover || (fresh.overCover && pagePlace(fresh.from).profile)));
     }
     const transition = event.viewTransition;
     let move = null;
-    if (transition) {
+    if (transition || (first && fresh)) {
       let from = fresh?.from ?? null;
       if (!from) {
         try {
@@ -399,7 +417,8 @@
       move = pageMove(from, openedAt, { leavingCover: Boolean(fresh?.cover), overCover: Boolean(fresh?.overCover),
         belowCover: isProfile && !overCover && Boolean(fresh?.cover), uaVisual: Boolean(fresh?.ua),
         tab: Boolean(fresh?.tap), back: comeBack && !fresh?.tap });
-      if (move === 'none') transition.skipTransition();
+      if (!transition) arriveAlone(move);
+      else if (move === 'none') transition.skipTransition();
       else {
         const root = document.documentElement;
         // Each move has its own mark, so the end of an earlier one never clears a later one's (review Could 7).
@@ -433,7 +452,7 @@
         drawTiming();
       }));
     }
-  });
+  }
   function drawTiming() {
     if (!timing || !document.body) return;
     let box = document.querySelector('.feel-timing');

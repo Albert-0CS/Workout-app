@@ -47,6 +47,12 @@ The copies carry `data-motion-ghost`, are `inert` and hidden from screen readers
 A second tap part-way starts from what is on the screen; under Reduce Motion the new content fades in over 150 ms.
 The page never gets wider while something slides past its edge: `html, body { overflow-x: clip; }`, and the copy is placed from its own frame.
 
+**Safari needs its stylesheets first (2026-12-22).**
+`blocking="render"` on `app-navigation.js` makes Safari stop waiting for ordinary stylesheets: it showed pages unstyled, found no `@view-transition` rule and dropped the move, on a phone nearly every time.
+So every page has `<script src="styles-ready.js"></script>`, an empty plain script, right after its last stylesheet and before every other script (`tools/test-page-moves.cjs`).
+Chrome never shows this fault: check page moves in WebKit too, with the stylesheets held back about 80 ms.
+Where there is no page-to-page transition at all (before iOS 18.2, or one the browser gave up), the new page slides in by itself (`arriveAlone`).
+
 **The timing readout.**
 `?timing=1` shows, for the session, each tab's time from the finger's lift to the new page's first frame, the hold beside it, with the median and count (sessionStorage `feel-timing` and `feel-timing-log`, the last 60).
 `?timing=0` hides and clears it.

@@ -3,6 +3,7 @@
 // or the logger's rise and lower.
 // Run: node tools/test-page-moves.cjs
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const nav = require(path.join(__dirname, '..', 'app-navigation.js'));
 
@@ -173,6 +174,23 @@ test('Release 2, G3 (Fable review C1): a lone old picture always goes with its p
   // Not keyed on data-picture: a page that said nothing of the picture is covered too. Inside the motion query only.
   const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@keyframes picture-under-left'));
   for (const [whole] of lone) { assert.doesNotMatch(whole, /data-picture/); assert.ok(motion.includes(whole), whole); }
+});
+
+// Safari (2026-12-22): blocking="render" on a script makes it stop waiting for the stylesheets, so it showed the page
+// unstyled and dropped every move. A plain script right after them holds the page until they are in.
+test('every page waits for its stylesheets before anything else (styles-ready.js)', () => {
+  const root = path.join(__dirname, '..');
+  let pages = 0;
+  for (const file of fs.readdirSync(root).filter(name => name.endsWith('.html'))) {
+    const html = fs.readFileSync(path.join(root, file), 'utf8');
+    if (!html.includes('blocking="render"')) continue;
+    pages += 1;
+    const head = html.slice(0, html.indexOf('</head>'));
+    const gate = head.indexOf('<script src="styles-ready.js"></script>');
+    assert.ok(gate > head.lastIndexOf('<link rel="stylesheet"'), `${file}: after every stylesheet`);
+    assert.equal(head.indexOf('<script'), gate, `${file}: before every other script`);
+  }
+  assert.ok(pages > 200, `${pages} pages`);
 });
 
 console.log(`PASS: ${passed.length} page move tests (the depth rule: push, reverse, the tabs' next and prev, fade, the logger's rise and lower).`);
